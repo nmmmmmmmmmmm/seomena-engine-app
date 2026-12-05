@@ -1,0 +1,69 @@
+# SEO MENA Engine v2.0 — محرك فحص المواقع (formerly Bayyen Engine)
+
+Our own website audit engine + technical SEO and GEO toolbox. The audit crawls a site like Google does and checks **technical SEO, on-page, content, local & trust signals, AI-search readiness, research-based GEO (AI-citation readiness) and mobile speed** (70 rules), scores each area 0–100 and writes a bilingual (Arabic / English) report with a "fix these first" list. The toolbox has single-purpose tools like technicalseo.com's, plus a GEO page checker and an AI visibility (share-of-voice) tracker.
+
+## Install (Windows / Mac / Linux)
+1. Install Node.js 18+ (nodejs.org).
+2. In this folder: `npm install`  ·  run all tests: `npm test`
+3. Optional for the `render` tool: `npm i playwright && npx playwright install chromium`
+
+## Audit
+`node cli.mjs audit arsiaeng.com --psi-key YOUR_KEY [--max 40] [--no-psi] [--whatsapp 9627XXXXXXXX] [--out reports]`
+→ `reports/<site>-<date>-report.html` (full), `-mini.html` (1-page check for prospects), `.json` (raw data).
+
+New in v2.0 (12 Nov 2026) — GEO from published research (`src/geo.js`):
+- **GEO-16 score per page** (Kumar & Palkhouski 2025, arXiv 2509.10762): 16 pillars, band 0–3 each, hit = band ≥ 2, G = Σbands / 48; the bar is **G ≥ 0.70 and ≥ 12 pillars** (78% cross-engine citation in the paper). The paper names 14 pillars and does not publish sub-signals, weights or cut-offs: pillars 15–16 (Canonical & Crawlability, Topic Focus) come from its principles and the weights are ours — the report says so.
+- **GEO methods** (Aggarwal et al., KDD 2024, arXiv 2311.09735): counts quotations (+41%), statistics (+30%), cited sources (+27%), fluency (sentence/paragraph length, +28%) and detects keyword stuffing (−8%). Arabic-aware (Arabic-Indic digits, article prefixes, Arabic stop words).
+- **AutoGEO rules** (Wu et al. 2025, arXiv 2510.11438): conclusion first, source citation, specific evidence, logical structure, one idea per paragraph, how/why, actionable steps, neutral tone, balanced view, up to date, topic focus, clear language, concise, accessible.
+- **Manipulation scan** (Kumar & Lakkaraju 2024, arXiv 2404.07981): prompt injection aimed at AI tools (visible, hidden, comments, meta, alt, JSON-LD), long hidden text, invisible Unicode (tag characters, bidi overrides, zero-width clusters) and random-symbol runs like "strategic text sequences". Accordions, responsive classes, sr-only labels and FAQ wording are not flagged.
+- 14 new rules (`geo_*`), a **geo** score category (weight 15; the lower of the average GEO-16 score and the issue-based score) and a "Will AI engines cite your pages?" section in the full report.
+- Empty alt is accepted on decorative images (icons ≤ 64 px, role=presentation, aria-hidden).
+
+v1.1: click depth (pages > 3 clicks from home), orphan pages (in the sitemap but not linked), and robots.txt blocking the CSS/JS/images Google needs.
+
+## Toolbox
+| Command | What it does | technicalseo.com equivalent |
+|---|---|---|
+| `robots <url> [--ua googlebot]` | Is the URL allowed, which rule decides, which page files are blocked for Google | robots.txt Tester |
+| `aibots <url>` | robots.txt + what GPTBot, OAI-SearchBot, ChatGPT-User, PerplexityBot, ClaudeBot, Bingbot, Googlebot actually receive (status, words) | AI Bot Access Tester |
+| `serp "<title>" "<desc>"` or `serp --url <url>` | Pixel width of title (600 px) and description (920 px desktop, 680 px mobile), truncated preview | SERP Simulator |
+| `schema <Type> data.json` | JSON-LD for LocalBusiness types, Organization, Service, Person, Article, FAQPage, BreadcrumbList + missing fields | Schema Generator |
+| `review-link <placeId>` or `--query "name city" --key KEY` | Google review link (finds the Place ID with the Places API if you have a key) | Review Link Generator |
+| `sitemap urls.csv [--out sitemap.xml]` | XML sitemap from CSV, with hreflang alternates (`url,lastmod,ar=…|en=…|x-default=…`) | Sitemap Generator (Google no longer accepts sitemap pings — submit in Search Console) |
+| `hreflang <url>` | Codes, self-reference, x-default, duplicates, return links, status + canonical of each alternate | hreflang Tags Tester |
+| `compare <url>` | Fetches as Chrome desktop/mobile, Googlebot smartphone/desktop, GPTBot, Arabic and English browsers; lists differences | Pre-rendering Tester · Mobile-First Index Tool · Locale-Adaptive Tester |
+| `render <url> [--shot page.png]` | Raw HTML vs JavaScript-rendered text and links (+ screenshot) — shows content AI crawlers miss | Fetch & Render |
+| `rss <feed-url>` | Items, links and dates from RSS/Atom | RSS Feed Parser |
+| `kg "<query>" --key KEY` | Google Knowledge Graph entities, IDs and scores | Knowledge Graph Search |
+| `algo` | Where to follow Google algorithm updates | Algo Update Tracker |
+| `geo <url \| page.html> [--json]` | GEO-16 score + pillar bands, GEO method counts, AutoGEO rule checks, manipulation risks and the top fixes for one page | — (ours) |
+| `visibility <config.json> [--out dir]` | **Share of AI voice:** asks ChatGPT (web search), Gemini (Google Search grounding), Perplexity (Sonar) and Claude (web search) your customers' questions, each several times, and reports mention rate with a 95% interval, rank vs competitors, whether your site is cited, top cited domains and the "gap" sources cited when you are not named. HTML + JSON report | — (ours) |
+Not rebuilt: .htaccess tester (test on staging; online testers send your rules to a third party), AMP validator (rarely needed), Mobile-Friendly Test (Google retired it — use the audit viewport check + PageSpeed mobile), Local Search Tool (needs a SERP data API — planned with DataForSEO Google Maps).
+
+## Keys (all free to start; keep them private, never in chat or code)
+- PageSpeed Insights API key — needed in practice (keyless calls hit a shared quota).
+- Places API key — only for `review-link --query`.
+- Knowledge Graph Search API key — only for `kg`.
+- AI visibility: `OPENAI_API_KEY`, `GEMINI_API_KEY`, `PERPLEXITY_API_KEY`, `ANTHROPIC_API_KEY` (engines without a key are skipped). Models are set in the config (`"models": {"openai": "…"}`) because model names change. Cost is roughly 20 questions × 4 engines × 3 runs = 240 calls a month per client.
+
+### visibility config example
+```json
+{ "brand": { "name": "Back On Track", "aliases": ["باك أون تراك", "Back On Track Physical Therapy"], "domain": "trackjo.com" },
+  "competitors": [{ "name": "Target Physiotherapy", "aliases": ["مركز نحو الهدف"] }, { "name": "Amman PT Center" }],
+  "prompts": ["best physiotherapy clinic in Marj Al Hamam", "أفضل مركز علاج طبيعي في عمان", "علاج الديسك بدون جراحة في عمان"],
+  "engines": ["openai", "gemini", "perplexity", "claude"], "runs": 3 }
+```
+
+## In the browser / through Claude
+- DevTools or bookmark: `npm run build` → paste `dist/seomena-browser.js` on any site, run `SeoMenaRun()` (or bookmark `dist/bookmarklet.txt`). `SeoMenaGeo()` checks the open page only.
+- Claude workflow: `dist/seomena-core.min.js` → `SeoMenaStart({maxPages:30})` → `JSON.stringify(SeoMenaExport())` → `node report-from-export.mjs export.json --psi psi.json --name client` (see the bayyen-engine-audit skill). The old `bayyen-*` file and function names still work.
+
+## Files
+`src/engine.js` audit core · `src/geo.js` GEO-16 / GEO / AutoGEO / manipulation scan · `src/visibility.js` AI visibility tracker · `src/report.js` bilingual reports · `src/tools.js` toolbox · `src/browser-runner.js` / `src/core-runner.js` in-page runners · `cli.mjs` · `build.mjs` · `report-from-export.mjs` · `test/run-test.mjs` (audit) · `test/tools-test.mjs` (toolbox) · `test/geo-test.mjs` (GEO module + visibility tracker with mocked APIs)
+
+## Test results (12 Nov 2026)
+GEO tests: a well-built English page passes (G 0.98, 16/16) and follows every AutoGEO rule; a stuffed page with hidden instructions fails (G 0.10) with all five risk types caught; an Arabic page is read correctly (answer first, Arabic-Indic digits, quote, sources, freshness); accordions, responsive classes, sr-only labels, citations, prices and FAQ wording raise no false alarms; the visibility tracker parses all four APIs (mocked) and computes mention rate, Wilson interval, rank and share of voice. In-browser bundles tested in Chromium (audit, GEO check, compact export → report). Real run: seo-mena.com build 86/100 locally, GEO-16 average 0.91, 24/24 pages above the bar.
+
+### 10 Nov 2026
+Audit test site: all expected findings found (incl. orphan page, blocked JS, broken + redirected links). Toolbox: robots rule matching, blocked resources, AI bot verdicts (robots block, server 403, OK), SERP truncation, schema, review link, sitemap with hreflang, hreflang return-link errors, UA/language differences, RSS, JavaScript-only content detection — all passed.
+Real runs: trackjo.com 97/100 (8 Nov); Arsia site build 87/100 locally (technical 100 except HTTPS before hosting).

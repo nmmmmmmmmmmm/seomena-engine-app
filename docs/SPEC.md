@@ -1,0 +1,111 @@
+# SEO MENA Engine desktop app: specification (v1)
+
+Owner: Abdelrahman (SEO MENA). Written 5 Dec 2026. English UI. Windows 10/11 x64.
+
+## 1. Purpose
+Today the engine is a command-line tool (`engine/cli.mjs`). The app puts all of it behind one window so Abdelrahman can:
+1. audit a prospect's or client's website and send the report,
+2. turn a Google Maps listing into the exact WhatsApp opener and follow-up we use,
+3. check one page for AI-citation readiness (GEO) and use the technical toolbox,
+4. measure a client's visibility in AI answers (ChatGPT, Gemini, Perplexity, Claude).
+
+## 2. Architecture
+```
+app/
+  main.mjs          Electron main (ESM): window, menu, IPC handlers, settings, file paths
+  backend/          pure Node modules called by IPC handlers (no Electron imports, so they are unit-testable)
+    audit.mjs       wraps engine runAudit + renderReport + summarize; progress + cancel
+    lead.mjs        opener / steps / offer generator + Google Maps text parser
+    geo.mjs         wraps engine tools.geoCheck
+    tools.mjs       wraps the toolbox functions
+    visibility.mjs  wraps engine trackVisibility + renderVisibility
+    reports.mjs     list / open / delete reports in the reports folder
+    settings.mjs    JSON settings + encrypted keys (safeStorage is injected from main)
+  preload.cjs       contextBridge: window.api.{audit, lead, geo, tools, visibility, reports, settings, shell}
+  renderer/         index.html, app.js, style.css, fonts/ (Readex Pro), img/
+build/icon.ico      generated from assets/brand/seomena-icon.svg (16, 24, 32, 48, 64, 128, 256 px)
+.github/workflows/windows-build.yml   builds the NSIS installer on windows-latest, uploads it as an artifact
+```
+- Engine calls run in the main process with `env = { runtime: 'node', parse: (h) => new DOMParser().parseFromString(h, 'text/html'), headers: { 'user-agent': 'Mozilla/5.0 (compatible; SEOMENAEngine/<version>)', 'accept-language': 'ar,en;q=0.8' }, log }` exactly like `engine/cli.mjs`.
+- Long jobs (audit, visibility) stream progress to the renderer over an IPC channel (`job:progress` with `{jobId, line, pct?}`) and can be cancelled (AbortController; add an optional `signal` to the engine if needed, with a test).
+- Only one audit and one visibility run at a time; the UI shows "running" state and disables the Run button.
+
+## 3. Files and settings
+- Reports folder: default `%USERPROFILE%\Documents\SEO MENA Engine\reports` (changeable in Settings). File names as in the CLI: `<host>-<YYYY-MM-DD>-report.html`, `-mini.html`, `.json`; visibility: `<brand>-ai-visibility-<date>.html/.json`.
+- Lead log: `leads.csv` in the reports folder (date, business, phone, search, rank, rating, reviews, issue, status). Status values: drafted, sent, replied-yes, replied-no, client.
+- Settings file: `userData/settings.json`. Keys stored encrypted (`safeStorage.encryptString`) in a separate `userData/keys.bin`; the renderer never receives a full key back, only "set / not set" and the last 4 characters.
+- Defaults: max pages 40, PageSpeed on, WhatsApp number for report buttons `962794455040`, visibility runs 3.
+
+## 4. Screens
+Left sidebar with the logo at the top and these items. The window remembers size and last screen.
+
+### 4.1 Audit
+- Inputs: website (domain or URL), max pages (10 to 200), PageSpeed on/off (needs the PSI key; if none, show a note and run without it), WhatsApp number for the report button.
+- Run shows a live log (the engine's `log` lines) and a progress bar (pages fetched / max).
+- Result card: overall score /100 and grade, the category scores (tech, onpage, content, local, ai, geo, speed), GEO-16 average and pages above the bar, PageSpeed numbers if present, the top 5 fixes (severity + English text + page count).
+- Buttons: Open full report, Open mini report (opens in an in-app viewer window with a "Open in browser" button), Show in folder, Copy WhatsApp summary (short Arabic text: score, 3 top fixes in plain words; no link), Re-run.
+
+### 4.2 Lead check (Google Maps)
+Purpose: produce the first WhatsApp message and the follow-ups exactly as in `docs/LEAD-MESSAGES.md`.
+- "Paste from Google Maps" box: the user pastes the text of a business card copied from Google Maps (name, rating like `4.8`, review count like `(54)`, category, address, plus code like `XWHC+JV`, phone like `+962 7 9833 5584` or `07 9833 5584`). A parser fills the form; the user can correct every field.
+- Form: search phrase (Arabic, as typed on Maps, e.g. «شركات نقل عفش»), business name, Maps rank, rating, reviews, most reviews among the first 20 results (leader), leader label («أعلى محل بنفس البحث» / «أعلى شركة بنفس البحث» / custom) and its gender (عنده / عندها), audience (customers / parents), issue (none, plus code + code, no street address, coordinates, Unnamed Road, main category mismatch + category + what customers search for), WhatsApp number.
+- Output 1, Opener: from `leadOpener()`; read-only Arabic text box (RTL), character count, Copy, "Open in WhatsApp" (`wa.me/<number>?text=` via `shell.openExternal`). A red warning if the text contains a link, a price, «اتصال» / «نتصل», or a phone number.
+- Output 2, Three steps (after the owner says yes): built from the same inputs using the templates in `docs/LEAD-MESSAGES.md` (address, reviews, category, low rating, photos and services), ending with the 39 JOD offer line. Editable before copying.
+- Output 3, Price answer: the standard answer when an owner asks the price.
+- Save to lead log (`leads.csv`) with status "drafted"; a small table below shows the last 20 leads and lets the user change status.
+- Daily counter: openers marked "sent" today; show a soft warning above 25 a day (protects the WhatsApp number).
+
+### 4.3 GEO check
+- Input: a URL, or "Open .html file". Output: GEO-16 score G and pillars hit (bar: G ≥ 0.70 and ≥ 12 pillars), a table of the 16 pillars with band 0 to 3, AutoGEO rules (✓ / ✗ / ·), GEO method metrics (quotes, statistics, sources, average sentence length, keyword stuffing, words), risks with samples, top fixes. Export JSON.
+
+### 4.4 Toolbox
+Tabs, each a small form calling the engine function and showing the result as a table or text:
+robots tester (`robotsTest`), AI bots access (`aiBotAccess`), SERP preview (`serpPreview`, draw the Google snippet with the pixel widths), schema generator (`makeSchema`: type dropdown, JSON editor, copy the `<script type="application/ld+json">` block, list missing fields), review link (`reviewLink`: place ID, or name + city with the Places key), sitemap from CSV (`makeSitemap`: pick a CSV, save sitemap.xml), hreflang (`hreflangTest`), compare fetch (`compareFetch`), RSS (`parseFeed`), Knowledge Graph (`kgSearch`, needs key), algorithm update links (`LINKS`). Hide `renderCompare` (needs Playwright).
+
+### 4.5 AI visibility
+- Client config form: brand name, aliases (one per line, Arabic and English), domain, competitors (name + aliases), questions (one per line, Arabic or English), engines (checkbox per engine; disabled with "add key in Settings" when its key is missing), runs (1 to 10, default 3), models (advanced; defaults from `ENGINES`).
+- Before running, show the call count and a cost note: questions × engines × runs calls.
+- Run with live log; result: mention rate with 95% interval, share of AI voice, average rank, site cited rate, per-engine and per-question tables, top cited domains, "gap" sources. Buttons: Open HTML report, Show in folder.
+- Save / load configs per client as JSON in `reports/visibility-configs/`.
+
+### 4.6 Reports
+Table of everything in the reports folder (newest first): date, site or brand, type (full, mini, visibility), score. Actions: open, show in folder, delete (to the Recycle Bin with `shell.trashItem`, after a confirm).
+
+### 4.7 Settings
+Reports folder; PageSpeed key; Places key; Knowledge Graph key; OpenAI, Gemini, Perplexity, Anthropic keys and model names; WhatsApp number used in reports; default max pages; prices (from the config file, read-only display with the "frozen until 14 Jan 2027" note). Each key field: Save, Clear, and a "Test" button that makes one cheap call and shows OK or the error text.
+
+## 5. Look and feel
+- Light theme, white background, ink `#0B1220`, blue `#0057FF` for primary buttons and active nav, greys for borders. Font: Readex Pro (bundled, see `docs/BRAND.md`). 8 px spacing grid, 10 px radius cards.
+- Score colours: 85+ green, 60 to 84 amber, below 60 red; always show the number, not colour alone.
+- Arabic text boxes `dir="rtl"`, everything else LTR. No emojis in the UI.
+- App and window title: "SEO MENA Engine". About box: version, engine version, link to seo-mena.com.
+
+## 6. Security
+- `contextIsolation`, `sandbox`, no `nodeIntegration`, CSP `default-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'none'` in the renderer (network is main-process only).
+- Validate every IPC input (URL must be http/https; numbers in range; file paths only from dialogs).
+- External links open in the default browser via `shell.openExternal`, only for https and `wa.me`.
+- Report viewer window: no preload, `sandbox: true`, `javascript: false` is acceptable if the reports render without JS.
+
+## 7. Packaging
+- `npm run dist` → electron-builder, target `nsis` x64, `oneClick: false`, `perMachine: false`, `allowToChangeInstallationDirectory: true`, desktop + Start menu shortcuts, icon `build/icon.ico`, artifact name `SEO-MENA-Engine-Setup-${version}.exe`.
+- GitHub Actions `windows-build.yml`: on push to `main` and on tags `v*`: checkout, setup Node 22, `npm ci`, `npm test`, `npm run dist`, upload `dist/*.exe` as an artifact (and attach to the GitHub Release for tags).
+- The installer is not code-signed; the README must explain the Windows SmartScreen prompt ("More info" → "Run anyway").
+
+## 8. Acceptance tests
+1. `cd engine && npm test` passes unchanged.
+2. Lead generator: every case in `fixtures/lead-openers.json` gives exactly `expectedOpener`.
+3. Maps parser: unit tests with at least 6 pasted samples (Arabic and English Maps UI, with and without plus code, with `+962` and `07` phone formats).
+4. Audit IPC handler: runs against a local static server serving a small test site (reuse `engine/test` fixtures) and writes the three report files.
+5. Electron smoke test (Playwright `_electron`, xvfb on Linux): app opens, every sidebar screen renders without console errors, the Lead check produces the fixture text for case `lead-01`.
+6. Screenshots of every screen saved to `docs/screenshots/` and reviewed.
+7. GitHub Actions run on windows-latest produces the `.exe` artifact.
+
+## 9. Milestones
+- M1: Electron skeleton, sidebar, Settings (keys encrypted), Reports screen, Audit screen with progress and report buttons.
+- M2: Lead check (parser, opener, steps, price answer, lead log, WhatsApp button).
+- M3: GEO check and Toolbox.
+- M4: AI visibility.
+- M5: Icon, installer, GitHub Actions build, README, screenshots.
+
+## 10. Out of scope for v1
+Auto-update, code signing, WhatsApp automation, scraping Google Maps, multi-user accounts, cloud sync, macOS build.

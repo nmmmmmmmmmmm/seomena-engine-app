@@ -1,0 +1,8 @@
+node_modules/
+dist/
+out/
+engine/test/out/
+reports/
+*.log
+.env
+keys.bin

@@ -1,0 +1,210 @@
+// SEO MENA Engine — bilingual (Arabic / English) HTML report. Pure function: result object in, HTML string out.
+import { SeoGeo } from './geo.js';
+export function renderReport(R, opts = {}) {
+  const mini = !!opts.mini;
+  const brand = Object.assign({ name: 'SEO MENA', nameAr: 'سيو مينا', site: '', whatsapp: '' }, opts.brand || {});
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const L = (ar, en) => `<span class="ar">${ar}</span><span class="en">${en}</span>`;
+  // escape + keep code and Latin words readable inside Arabic (right-to-left) text
+  const fmt = (s, rtl) => {
+    const codes = [];
+    let t = esc(s).replace(/&lt;.*?&gt;/g, (m) => { codes.push(m); return '\u0000' + (codes.length - 1) + '\u0000'; });
+    if (rtl) t = t.replace(/(?<![&#\w])[A-Za-z][A-Za-z0-9 ,.:_\/\-()+]*[A-Za-z0-9)]/g, (m) => `<bdi>${m}</bdi>`);
+    return t.replace(/\u0000(\d+)\u0000/g, (_, n) => `<code dir="ltr">${codes[+n]}</code>`);
+  };
+  const LT = (ar, en) => L(fmt(ar, true), fmt(en, false));
+  const T = (k) => L(...S[k]);
+  const S = {
+    report: ['تقرير فحص الموقع', 'Website audit report'], mini: ['فحص سريع للموقع', 'Quick website check'],
+    overall: ['صحة الموقع', 'Website health'], scope: ['يقيس هذا الفحص موقعك فقط. الظهور في جوجل والذكاء الاصطناعي يعتمد أيضاً على ملف جوجل والتقييمات والأدلة والمحتوى — وهذه نقيسها في التقرير الشهري.', 'This check measures your website only. Ranking on Google and in AI answers also depends on your Google profile, reviews, directories and content — we track those in the monthly report.'], pages: ['الصفحات المفحوصة', 'Pages checked'], sitemap: ['روابط خريطة الموقع', 'Sitemap URLs'], date: ['تاريخ الفحص', 'Checked on'],
+    fixFirst: ['ابدأ بهذه الإصلاحات', 'Fix these first'], all: ['كل الملاحظات', 'All findings'], speed: ['السرعة على الجوال (Google PageSpeed)', 'Mobile speed (Google PageSpeed)'],
+    facts: ['حقائق عن الموقع', 'Site facts'], pagesT: ['الصفحات التي فُحصت', 'Pages checked'], fix: ['الإصلاح', 'Fix'], ex: ['أمثلة', 'Examples'],
+    affected: ['الصفحات المتأثرة', 'Pages affected'], noIssues: ['لا توجد ملاحظات في هذا القسم', 'Nothing to fix here'], noSpeed: ['لم يعمل اختبار السرعة هذه المرة', 'The speed test did not run this time'],
+    field: ['بيانات زوار حقيقيين (آخر 28 يوماً)', 'Real-user data (last 28 days)'], lab: ['اختبار مخبري', 'Lab test'],
+    note: ['فحص آلي: الأرقام تقديرية، والمراجعة البشرية هي الخطوة التالية.', 'Automated check: numbers are estimates; a human review comes next.'],
+    by: ['أُعدّ بواسطة محرك SEO MENA', 'Prepared with the SEO MENA Engine'],
+    ctaT: ['هل تريد أن نصلح هذا لك؟', 'Want us to fix this for you?'],
+    ctaP: ['نبني لك موقعاً سريعاً ونحسّن ظهورك في جوجل وأدوات الذكاء الاصطناعي — باشتراك شهري واضح وبدون عقد سنوي.', 'We build a fast website and grow your visibility on Google and AI assistants — clear monthly price, no yearly contract.'],
+    cta: ['تواصل معنا على واتساب', 'Message us on WhatsApp'],
+    status: ['الحالة', 'Status'], words: ['كلمات', 'Words'], title: ['طول العنوان', 'Title length'], schema: ['Schema', 'Schema'], ms: ['زمن', 'Time'],
+    yes: ['نعم', 'Yes'], no: ['لا', 'No'],
+  };
+  const CAT = { tech: ['تقني', 'Technical'], onpage: ['عناصر الصفحة', 'On-page'], content: ['المحتوى', 'Content'], local: ['محلي وثقة', 'Local & trust'], ai: ['جاهزية الذكاء الاصطناعي', 'AI readiness'], geo: ['محتوى قابل للاقتباس (GEO)', 'AI-citable content (GEO)'], speed: ['السرعة', 'Speed'] };
+  const SEV = { critical: ['حرج', 'Critical'], high: ['عالٍ', 'High'], medium: ['متوسط', 'Medium'], low: ['منخفض', 'Low'], info: ['معلومة', 'Info'] };
+  const color = (v) => (v == null ? 'var(--muted)' : v >= 70 ? 'var(--good)' : v >= 50 ? 'var(--warn)' : 'var(--bad)');
+  const verdict = (v) => (v >= 85 ? ['ممتاز — حافظ على هذا المستوى', 'Excellent — keep it up'] : v >= 70 ? ['جيد — مع تحسينات واضحة', 'Good — with clear improvements'] : v >= 55 ? ['متوسط — فرص كبيرة للتحسين', 'Average — big room to grow'] : v >= 40 ? ['ضعيف — يحتاج عملاً قريباً', 'Weak — needs work soon'] : ['ضعيف جداً — يحتاج عملاً عاجلاً', 'Poor — needs urgent work']);
+  const path = (u) => { try { const x = new URL(u); let p = x.pathname + x.search; try { p = decodeURIComponent(p); } catch (e) {} return p || '/'; } catch (e) { return u; } };
+  const fmtDate = (d) => { try { return new Date(d).toISOString().slice(0, 10); } catch (e) { return ''; } };
+  const sc = R.scores || {};
+  const byId = Object.fromEntries((R.issues || []).map((i) => [i.id, i]));
+  const wins = (R.quickWins || []).map((id) => byId[id]).filter(Boolean);
+  const pill = (sev) => `<span class="pill s-${sev}">${L(...SEV[sev])}</span>`;
+  const cnt = (i) => (i.scope === 'page' ? `<span class="cnt">${T('affected')}: <b>${i.count}</b></span>` : '');
+  const exList = (i) => (i.examples && i.examples.length ? `<details><summary>${T('ex')}</summary><ul class="ex">${i.examples.map((e) => `<li dir="ltr">${esc(e.includes('←') ? e.split('  ←  ').map(path).join('  ←  ') : path(e))}</li>`).join('')}</ul></details>` : '');
+
+  const catCards = Object.keys(CAT).map((c) => {
+    const v = sc[c];
+    return `<div class="cat"><div class="cat-top"><span>${L(...CAT[c])}</span><b style="color:${color(v)}">${v == null ? '—' : v}</b></div><div class="bar"><i style="width:${v == null ? 0 : v}%;background:${color(v)}"></i></div></div>`;
+  }).join('');
+
+  const winList = wins.length ? `<ol class="wins">${wins.map((i) => `<li><div class="win-h">${pill(i.sev)}${cnt(i)}</div><p class="t">${LT(i.ar, i.en)}</p><p class="fix">${LT(i.fixAr, i.fixEn)}</p>${mini ? '' : exList(i)}</li>`).join('')}</ol>` : `<p class="muted">${T('noIssues')}</p>`;
+
+  const allIssues = Object.keys(CAT).map((c) => {
+    const list = (R.issues || []).filter((i) => i.cat === c);
+    return `<div class="grp"><h3>${L(...CAT[c])} <span class="muted">· ${sc[c] == null ? '—' : sc[c]}/100</span></h3>${list.length ? `<table class="tbl"><tbody>${list.map((i) => `<tr><td class="w1">${pill(i.sev)}</td><td><p class="t">${LT(i.ar, i.en)}</p>${exList(i)}</td><td class="w2">${i.scope === 'page' ? `<b>${i.count}</b>` : ''}</td><td class="fixc">${LT(i.fixAr, i.fixEn)}</td></tr>`).join('')}</tbody></table>` : `<p class="muted">${T('noIssues')}</p>`}</div>`;
+  }).join('');
+
+  const P = R.psi;
+  const ms = (v) => (v == null ? '—' : (v / 1000).toFixed(1) + ' s');
+  const metric = (labAr, labEn, val, good) => `<div class="m"><span>${L(labAr, labEn)}</span><b style="color:${good == null ? 'var(--ink)' : good ? 'var(--good)' : 'var(--bad)'}">${val}</b></div>`;
+  const speed = P && !P.error ? `<div class="metrics">
+      ${metric('الأداء', 'Performance', P.performance == null ? '—' : P.performance + '/100', P.performance == null ? null : P.performance >= 70)}
+      ${metric('تحميل المحتوى الرئيسي LCP', 'Largest paint (LCP)', ms(P.lcp), P.lcp == null ? null : P.lcp <= 2500)}
+      ${metric('اهتزاز الصفحة CLS', 'Layout shift (CLS)', P.cls == null ? '—' : P.cls.toFixed(2), P.cls == null ? null : P.cls <= 0.1)}
+      ${metric('زمن الحظر TBT', 'Blocking time (TBT)', P.tbt == null ? '—' : Math.round(P.tbt) + ' ms', P.tbt == null ? null : P.tbt <= 300)}
+      ${metric('نتيجة SEO في جوجل', "Google's SEO score", P.seo == null ? '—' : P.seo + '/100', P.seo == null ? null : P.seo >= 90)}
+      ${metric('سهولة الوصول', 'Accessibility', P.accessibility == null ? '—' : P.accessibility + '/100', P.accessibility == null ? null : P.accessibility >= 90)}
+    </div>${P.field && (P.field.lcp || P.field.inp) ? `<p class="muted small">${T('field')}: LCP ${ms(P.field.lcp)} · INP ${P.field.inp == null ? '—' : P.field.inp + ' ms'} · CLS ${P.field.cls == null ? '—' : P.field.cls.toFixed(2)}</p>` : ''}`
+    : `<p class="muted">${T('noSpeed')}${P && P.error ? ` <span dir="ltr">(${esc(P.error)})</span>` : ''}</p>`;
+
+  const st = R.stats || {}; const E = R.entity || {};
+  const yn = (b) => (b ? `<b class="ok">${T('yes')}</b>` : `<b class="bad">${T('no')}</b>`);
+  const fact = (ar, en, v) => `<div class="f"><span>${L(ar, en)}</span>${v}</div>`;
+  const facts = `<div class="facts">
+    ${fact('اتصال آمن HTTPS', 'Secure HTTPS', yn(R.site.https))}
+    ${fact('ملف robots.txt', 'robots.txt', yn(R.robots.found))}
+    ${fact('خريطة الموقع', 'XML sitemap', R.sitemap.found ? `<b class="ok">${R.sitemap.urls}</b>` : yn(false))}
+    ${fact('زر اتصال مباشر', 'Click-to-call', yn(st.clickToCall))}
+    ${fact('زر واتساب', 'WhatsApp button', yn(st.whatsapp))}
+    ${fact('خريطة جوجل', 'Google Map', yn(st.map))}
+    ${fact('أسئلة شائعة', 'FAQ', yn(st.faq))}
+    ${fact('ترميز النشاط التجاري', 'Business schema', E.found ? `<b class="ok" dir="ltr">${esc((E.types || []).join(', '))}</b>` : yn(false))}
+    ${fact('روابط الحسابات sameAs', 'Profile links (sameAs)', E.found ? `<b>${E.sameAs || 0}</b>` : '—')}
+    ${fact('صفحات عربية / إنجليزية', 'Arabic / English pages', `<b>${st.arabicPages || 0} / ${st.englishPages || 0}</b>`)}
+    ${fact('صور بدون نص بديل', 'Images without alt', `<b>${st.imagesNoAlt || 0} / ${st.images || 0}</b>`)}
+    ${fact('متوسط الكلمات في الصفحة', 'Average words per page', `<b>${st.avgWords || 0}</b>`)}
+    ${fact('زواحف بحث الذكاء الاصطناعي الممنوعة', 'AI search crawlers blocked', R.robots.aiBlocked && R.robots.aiBlocked.length ? `<b class="bad" dir="ltr">${esc(R.robots.aiBlocked.join(', '))}</b>` : `<b class="ok">${T('no')}</b>`)}
+    ${fact('ملف llms.txt', 'llms.txt file', yn(R.llms))}
+  </div>${st.schemaTypes && st.schemaTypes.length ? `<p class="chips" dir="ltr">${st.schemaTypes.map((t) => `<span>${esc(t)}</span>`).join('')}</p>` : ''}`;
+
+  const pageRows = (R.pages || []).slice(0, 80).map((p) => `<tr><td dir="ltr" class="u">${esc(path(p.url))}</td><td>${p.status || '—'}</td><td>${p.words == null ? '—' : p.words}</td><td>${p.title ? p.title.length : 0}</td><td>${p.h1n == null ? '—' : p.h1n}</td><td dir="ltr" class="u">${esc((p.schema || []).slice(0, 3).join(', '))}</td><td>${p.ms == null ? '—' : p.ms + ' ms'}</td></tr>`).join('');
+  const G = R.geo;
+  const PL = Object.fromEntries(SeoGeo.PILLARS.map((p) => [p.id, p]));
+  const geoSec = G && G.pages ? (() => {
+    const pills = Object.entries(G.pillars).filter(([, b]) => b != null).sort((a, b) => a[1] - b[1]).map(([id, b]) => `<div class="pl"><span>${L(esc(PL[id].ar), esc(PL[id].en))}${PL[id].src === 'derived' ? ' <small class="muted">*</small>' : ''}</span><div class="bar"><i style="width:${Math.round((b / 3) * 100)}%;background:${color(Math.round((b / 3) * 100))}"></i></div><b>${b}</b></div>`).join('');
+    const rows = (R.pages || []).filter((p) => p.geo && p.geo.applicable).sort((a, b) => a.geo.G - b.geo.G).slice(0, 60).map((p) => `<tr><td dir="ltr" class="u">${esc(path(p.url))}</td><td><b style="color:${color(Math.round(p.geo.G * 100))}">${p.geo.G.toFixed(2)}</b></td><td>${p.geo.hits}/16</td><td>${p.geo.pass ? `<b class="ok">✓</b>` : `<b class="bad">✗</b>`}</td><td class="small">${(p.geo.fixes || []).slice(0, 3).map((id) => L(esc(PL[id].ar), esc(PL[id].en))).join(' · ')}</td></tr>`).join('');
+    const weak = (G.weakest || []).filter((id) => SeoGeo.FIX[id]).slice(0, 3).map((id) => `<li><b>${L(esc(PL[id].ar), esc(PL[id].en))}</b> — ${LT(SeoGeo.FIX[id][1], SeoGeo.FIX[id][0])}</li>`).join('');
+    return `<section><h2>${L('هل سيقتبس الذكاء الاصطناعي صفحاتك؟ (GEO-16)', 'Will AI engines cite your pages? (GEO-16)')}</h2>
+      <div class="metrics">${metric('متوسط درجة GEO-16', 'Average GEO-16 score', G.avg.toFixed(2) + ' / 1', G.avg >= 0.7)}${metric('صفحات تتجاوز الحد', 'Pages above the bar', G.pass + ' / ' + G.pages, G.pass === G.pages)}${metric('متوسط الركائز المحققة', 'Average pillars hit', G.hits + ' / 16', G.hits >= 12)}</div>
+      <p class="muted small">${L('الحد من دراسة GEO-16 (2025): الصفحات بدرجة 0.70 أو أكثر و12 ركيزة أو أكثر ذُكرت في إجابات محركات الذكاء الاصطناعي بنسبة 78%. القواعد مأخوذة من أربع دراسات منشورة (GEO 2024، GEO-16، AutoGEO، Kumar وLakkaraju 2024).', 'Bar from the GEO-16 study (2025): pages with a score of 0.70+ and 12+ pillars were cited across AI engines 78% of the time. Rules come from four published studies (GEO 2024, GEO-16, AutoGEO, Kumar & Lakkaraju 2024).')}</p>
+      ${weak ? `<h3>${L('أهم ما يجب تحسينه', 'Improve these first')}</h3><ol class="geofix">${weak}</ol>` : ''}
+      <h3>${L('الركائز الـ16 (من 0 إلى 3)', 'The 16 pillars (0–3)')}</h3><div class="pls">${pills}</div><p class="muted small">* ${L('ركيزتان مشتقتان من مبادئ الدراسة لأن الورقة لا تسمّي كل الركائز؛ الأوزان والحدود من تصميمنا.', 'Two pillars are derived from the paper’s principles because it does not name all 16; sub-signal weights and band cut-offs are ours.')}</p>
+      <div class="scroll"><table class="pages"><thead><tr><th>URL</th><th>GEO</th><th>${L('ركائز', 'Pillars')}</th><th>${L('ناجحة', 'Pass')}</th><th>${L('الأضعف', 'Weakest')}</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
+  })() : '';
+  const v = sc.overall == null ? 0 : sc.overall; const vd = verdict(v);
+  const cta = mini ? `<section class="cta"><h2>${T('ctaT')}</h2><p>${T('ctaP')}</p>${brand.whatsapp ? `<a class="btn" href="https://wa.me/${esc(String(brand.whatsapp).replace(/\D/g, ''))}">${T('cta')}</a>` : ''}${brand.site ? `<p class="muted small" dir="ltr">${esc(brand.site)}</p>` : ''}</section>` : '';
+
+  return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${esc(R.site.host)} — ${mini ? 'Quick check' : 'Audit'} · ${esc(brand.name)}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--paper:#f6f3ec;--card:#fff;--ink:#17211f;--muted:#5d6a67;--line:#e4dfd3;--brand:#1f3a3d;--accent:#d9773b;--good:#1e8a5a;--warn:#b7800d;--bad:#bf3f2a}
+*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.75 "IBM Plex Sans Arabic","IBM Plex Sans","Segoe UI",Tahoma,sans-serif}
+input[name=lang]{position:absolute;opacity:0;pointer-events:none}
+#lang-ar:checked~.page .en,#lang-en:checked~.page .ar{display:none}
+#lang-en:checked~.page{direction:ltr;font-family:"IBM Plex Sans","IBM Plex Sans Arabic","Segoe UI",sans-serif;line-height:1.6}
+.page{max-width:1040px;margin:0 auto;padding:20px 16px 48px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:18px}
+.brand{font-weight:700;color:var(--brand);letter-spacing:.2px}.brand small{color:var(--muted);font-weight:500}
+.toggle{display:inline-flex;border:1px solid var(--line);border-radius:999px;background:var(--card);padding:3px}
+.toggle label{padding:4px 12px;border-radius:999px;cursor:pointer;font-size:13px;color:var(--muted)}
+#lang-ar:checked~.page label[for=lang-ar],#lang-en:checked~.page label[for=lang-en]{background:var(--brand);color:#fff}
+.hero{background:var(--brand);color:#fff;border-radius:18px;padding:24px;display:grid;grid-template-columns:auto 1fr;gap:22px;align-items:center}
+.ring{--v:0;width:128px;height:128px;border-radius:50%;background:conic-gradient(var(--c) calc(var(--v)*1%),rgba(255,255,255,.18) 0);display:grid;place-items:center;position:relative}
+.ring::before{content:"";position:absolute;inset:11px;border-radius:50%;background:var(--brand)}
+.ring div{position:relative;text-align:center;line-height:1}.ring b{font-size:40px;font-weight:700}.ring small{display:block;font-size:12px;opacity:.75;margin-top:4px}
+.hero h1{margin:0 0 4px;font-size:24px;line-height:1.35}.hero .site{font-size:15px;opacity:.85;word-break:break-all}
+.hero .verdict{display:inline-block;margin-top:10px;background:rgba(255,255,255,.12);padding:4px 12px;border-radius:999px;font-size:14px}
+.hero .meta{margin-top:8px;font-size:13px;opacity:.8}.hero .scope{margin:10px 0 0;font-size:13px;opacity:.85;max-width:640px}.grade{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:8px;background:var(--accent);color:#fff;font-weight:700;margin-inline-end:8px}
+section{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px;margin-top:16px}
+h2{font-size:18px;margin:0 0 14px;color:var(--brand)}h3{font-size:16px;margin:0 0 10px}
+.cats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.pls{display:grid;grid-template-columns:repeat(2,1fr);gap:6px 24px}.pl{display:grid;grid-template-columns:1fr 90px 24px;gap:10px;align-items:center;font-size:13px}.pl .bar{margin:0}.pl b{text-align:end}.geofix{margin:0 0 12px;padding-inline-start:20px;font-size:14px}.geofix li{margin-bottom:6px}
+.cat{border:1px solid var(--line);border-radius:12px;padding:12px}.cat-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:14px}.cat-top b{font-size:22px}
+.bar{height:8px;background:#efebe2;border-radius:99px;overflow:hidden;margin-top:8px}.bar i{display:block;height:100%;border-radius:99px}
+.wins{list-style:none;margin:0;padding:0;counter-reset:w;display:grid;gap:10px}
+.wins li{border:1px solid var(--line);border-radius:12px;padding:12px 14px;counter-increment:w;position:relative;padding-inline-start:52px}
+.wins li::before{content:counter(w);position:absolute;inset-inline-start:14px;top:12px;width:26px;height:26px;border-radius:50%;background:var(--brand);color:#fff;display:grid;place-items:center;font-weight:700;font-size:13px}
+.win-h{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.t{margin:6px 0 2px;font-weight:600}.fix{margin:0;color:var(--muted);font-size:14px}
+.pill{font-size:12px;font-weight:600;padding:2px 10px;border-radius:999px;white-space:nowrap}
+.s-critical{background:#f9d9d2;color:#7d1e10}.s-high{background:#fbe3da;color:#a33a24}.s-medium{background:#fbefd3;color:#8a6106}.s-low{background:#e3ebf5;color:#34507a}.s-info{background:#ece9e2;color:#5d6a67}
+.cnt{font-size:13px;color:var(--muted)}
+.grp{margin-bottom:18px}.tbl{width:100%;border-collapse:collapse;font-size:14px}.tbl td{border-top:1px solid var(--line);padding:10px 6px;vertical-align:top}
+.tbl .w1{width:84px}.tbl .w2{width:44px;text-align:center}.tbl .fixc{color:var(--muted);width:38%}.tbl .t{margin:0}
+details{margin-top:4px}summary{cursor:pointer;color:var(--muted);font-size:13px}.ex{margin:6px 0 0;padding-inline-start:18px;font-size:12px;color:var(--muted);word-break:break-all}
+.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.m{border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:2px}.m span{font-size:13px;color:var(--muted)}.m b{font-size:20px}
+.facts{display:grid;grid-template-columns:repeat(2,1fr);gap:0 24px}.f{display:flex;justify-content:space-between;gap:10px;border-bottom:1px dashed var(--line);padding:8px 0;font-size:14px}.f span{color:var(--muted)}
+.nw{white-space:nowrap}code{font:12px/1.4 ui-monospace,Consolas,monospace;background:#efebe2;border-radius:4px;padding:1px 4px;unicode-bidi:isolate}.ok{color:var(--good)}.bad{color:var(--bad)}.muted{color:var(--muted)}.small{font-size:13px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 0}.chips span{font-size:12px;background:#efebe2;border-radius:6px;padding:2px 8px}
+.scroll{overflow-x:auto}.pages{width:100%;border-collapse:collapse;font-size:13px;min-width:640px}.pages th{text-align:start;color:var(--muted);font-weight:600;padding:6px;border-bottom:1px solid var(--line)}.pages td{padding:6px;border-bottom:1px solid var(--line)}.u{word-break:break-all;max-width:320px}
+.cta{background:#fff7f0;border-color:#f1d5c0;text-align:center}.cta p{margin:6px auto;max-width:640px}.btn{display:inline-block;margin-top:10px;background:#1f8f55;color:#fff;text-decoration:none;padding:10px 20px;border-radius:999px;font-weight:600}
+footer{margin-top:22px;font-size:12px;color:var(--muted);text-align:center}
+@media (max-width:720px){.hero{grid-template-columns:1fr;justify-items:center;text-align:center}.cats,.metrics{grid-template-columns:repeat(2,1fr)}.pls{grid-template-columns:1fr}.facts{grid-template-columns:1fr}.tbl .fixc{display:none}}
+@media print{.toggle{display:none}body{background:#fff}section{break-inside:avoid}}
+</style></head><body>
+<input type="radio" name="lang" id="lang-ar" checked><input type="radio" name="lang" id="lang-en">
+<div class="page">
+<div class="top"><div class="brand">${esc(brand.nameAr)} · ${esc(brand.name)} <small>— ${mini ? T('mini') : T('report')}</small></div><div class="toggle"><label for="lang-ar">العربية</label><label for="lang-en">English</label></div></div>
+<header class="hero">
+  <div class="ring" style="--v:${v};--c:${v >= 70 ? '#5fd39b' : v >= 50 ? '#f3c35b' : '#ff8a70'}"><div><b>${v}</b><small dir="ltr">/ 100</small></div></div>
+  <div><h1>${T('overall')}</h1><div class="site" dir="ltr">${esc(R.site.final)}</div>
+  <div class="verdict"><span class="grade">${esc(R.grade || '')}</span>${L(...vd)}</div>
+  <p class="scope">${T('scope')}</p><div class="meta"><span class="nw">${T('pages')}: <b>${R.crawl ? R.crawl.fetched : 0}</b></span> · <span class="nw">${T('sitemap')}: <b>${R.sitemap ? R.sitemap.urls : 0}</b></span> · <span class="nw">${T('date')}: <bdi dir="ltr">${fmtDate(R.startedAt)}</bdi></span></div></div>
+</header>
+<section><div class="cats">${catCards}</div></section>
+<section><h2>${T('fixFirst')}</h2>${winList}</section>
+${mini ? cta : `<section><h2>${T('all')}</h2>${allIssues}</section>
+${geoSec}
+<section><h2>${T('speed')}</h2>${speed}</section>
+<section><h2>${T('facts')}</h2>${facts}</section>
+<section><h2>${T('pagesT')}</h2><div class="scroll"><table class="pages"><thead><tr><th>URL</th><th>${T('status')}</th><th>${T('words')}</th><th>${T('title')}</th><th>H1</th><th>${T('schema')}</th><th>${T('ms')}</th></tr></thead><tbody>${pageRows}</tbody></table></div></section>`}
+<footer>${T('by')} v${esc(R.version)}${brand.site ? ` · <span dir="ltr">${esc(brand.site)}</span>` : ''}<br>${T('note')}</footer>
+</div></body></html>`;
+}
+
+// AI visibility (share of AI voice) report — from trackVisibility() in src/visibility.js
+export function renderVisibility(V, opts = {}) {
+  const brand = Object.assign({ name: 'SEO MENA', nameAr: 'سيو مينا', site: '' }, opts.brand || {});
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const L = (ar, en) => `<span class="ar">${ar}</span><span class="en">${en}</span>`;
+  const pct = (x) => Math.round((x || 0) * 100) + '%';
+  const ENG = { openai: 'ChatGPT', gemini: 'Gemini', perplexity: 'Perplexity', claude: 'Claude' };
+  const O = V.overall || {}; const b = V.config.brand;
+  const card = (ar, en, val, sub) => `<div class="m"><span>${L(ar, en)}</span><b>${val}</b>${sub ? `<small>${sub}</small>` : ''}</div>`;
+  const engRows = Object.entries(V.byEngine || {}).map(([e, s]) => `<tr><td>${esc(ENG[e] || e)}</td><td>${s.answers}</td><td><b>${pct(s.mentionRate)}</b> <small class="muted" dir="ltr">(${pct(s.ci95[0])}–${pct(s.ci95[1])})</small></td><td>${s.avgRank == null ? '—' : s.avgRank}</td><td>${pct(s.citedRate)}</td><td>${pct(s.shareOfVoice)}</td></tr>`).join('');
+  const prRows = (V.byPrompt || []).map((p) => `<tr><td>${esc(p.prompt)}</td><td>${pct(p.mentionRate)}</td><td>${p.avgRank == null ? '—' : p.avgRank}</td><td>${pct(p.shareOfVoice)}</td></tr>`).join('');
+  const ent = Object.entries(O.entities || {}).sort((a, b2) => b2[1] - a[1]).map(([n, k]) => `<tr${n === b.name ? ' class="me"' : ''}><td>${esc(n)}</td><td>${k}</td><td>${O.answers ? pct(k / O.answers) : '—'}</td></tr>`).join('');
+  const dom = (list) => (list || []).map((d) => `<li dir="ltr">${esc(d.host)} <span class="muted">· ${d.answers}</span></li>`).join('');
+  return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(b.name)} — AI visibility · ${esc(brand.name)}</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&family=IBM+Plex+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<style>:root{--paper:#f6f3ec;--card:#fff;--ink:#17211f;--muted:#5d6a67;--line:#e4dfd3;--brand:#1f3a3d}*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.7 "IBM Plex Sans Arabic","IBM Plex Sans",sans-serif}
+input[name=lang]{position:absolute;opacity:0}#la:checked~.page .en,#le:checked~.page .ar{display:none}#le:checked~.page{direction:ltr;font-family:"IBM Plex Sans","IBM Plex Sans Arabic",sans-serif}
+.page{max-width:1000px;margin:0 auto;padding:20px 16px 48px}.top{display:flex;justify-content:space-between;align-items:center;gap:12px}.toggle label{padding:4px 12px;border:1px solid var(--line);border-radius:999px;cursor:pointer;font-size:13px;background:#fff}
+h1{font-size:24px;margin:14px 0 4px;color:var(--brand)}section{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;margin-top:14px}h2{font-size:17px;margin:0 0 12px;color:var(--brand)}
+.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.m{border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column}.m span{font-size:13px;color:var(--muted)}.m b{font-size:24px}.m small{font-size:12px;color:var(--muted)}
+table{width:100%;border-collapse:collapse;font-size:14px}th{text-align:start;color:var(--muted);font-weight:600;padding:6px;border-bottom:1px solid var(--line)}td{padding:7px 6px;border-bottom:1px solid var(--line);vertical-align:top}.me td{font-weight:700;background:#f0f6f3}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:14px}ul{margin:0;padding-inline-start:18px}.muted{color:var(--muted)}.small{font-size:13px}footer{margin-top:20px;font-size:12px;color:var(--muted);text-align:center}
+@media(max-width:720px){.metrics{grid-template-columns:repeat(2,1fr)}.cols{grid-template-columns:1fr}.scroll{overflow-x:auto}}</style></head><body>
+<input type="radio" name="lang" id="la" checked><input type="radio" name="lang" id="le"><div class="page">
+<div class="top"><b>${esc(brand.nameAr)} · ${esc(brand.name)}</b><div class="toggle"><label for="la">العربية</label> <label for="le">English</label></div></div>
+<h1>${L('الظهور في إجابات الذكاء الاصطناعي', 'Visibility in AI answers')} — ${esc(b.name)}</h1>
+<p class="muted small">${L(`${V.config.prompts.length} سؤالاً × ${V.config.engines.length - V.skipped.length} محركات × ${V.config.runs} مرات لكل سؤال · ${esc(V.at.slice(0, 10))}`, `${V.config.prompts.length} questions × ${V.config.engines.length - V.skipped.length} engines × ${V.config.runs} runs each · ${esc(V.at.slice(0, 10))}`)}</p>
+<section><div class="metrics">${card('نسبة الذكر', 'Mention rate', pct(O.mentionRate), `<span dir="ltr">95%: ${pct((O.ci95 || [0, 0])[0])}–${pct((O.ci95 || [0, 0])[1])}</span>`)}${card('حصة الصوت', 'Share of AI voice', pct(O.shareOfVoice), L('مقارنة بالمنافسين', 'vs competitors'))}${card('متوسط الترتيب عند الذكر', 'Average rank when named', O.avgRank == null ? '—' : O.avgRank)}${card('موقعك ضمن المصادر', 'Your site cited', pct(O.citedRate))}</div>
+<p class="muted small">${L('الإجابات تتغير من مرة لأخرى، لذلك نسأل كل سؤال عدة مرات ونعرض هامش الخطأ (95%).', 'Answers change from run to run, so each question is asked several times and shown with a 95% margin.')}</p></section>
+<section><h2>${L('حسب المحرك', 'By engine')}</h2><div class="scroll"><table><thead><tr><th>${L('المحرك', 'Engine')}</th><th>${L('إجابات', 'Answers')}</th><th>${L('نسبة الذكر', 'Mentioned')}</th><th>${L('الترتيب', 'Rank')}</th><th>${L('مصدر', 'Cited')}</th><th>${L('حصة الصوت', 'Share')}</th></tr></thead><tbody>${engRows}</tbody></table></div>${V.skipped.length ? `<p class="muted small">${L('لم تُفحص (لا يوجد مفتاح):', 'Not checked (no key):')} <span dir="ltr">${esc(V.skipped.join(', '))}</span></p>` : ''}</section>
+<section><h2>${L('أنت والمنافسون', 'You vs competitors')}</h2><table><thead><tr><th>${L('الاسم', 'Name')}</th><th>${L('إجابات ذكرته', 'Answers naming it')}</th><th>%</th></tr></thead><tbody>${ent}</tbody></table></section>
+<section><h2>${L('حسب السؤال', 'By question')}</h2><div class="scroll"><table><thead><tr><th>${L('السؤال', 'Question')}</th><th>${L('الذكر', 'Mentioned')}</th><th>${L('الترتيب', 'Rank')}</th><th>${L('الحصة', 'Share')}</th></tr></thead><tbody>${prRows}</tbody></table></div></section>
+<section class="cols"><div><h2>${L('المواقع التي تقتبسها المحركات', 'Sites the engines cite')}</h2><ul>${dom(V.topCited)}</ul></div><div><h2>${L('فرص: مصادر تُقتبس عندما لا تُذكر', 'Gaps: sources cited when you are not named')}</h2><ul>${dom(V.gapSources)}</ul><p class="muted small">${L('احصل على ذكر أو تقييم أو صفحة في هذه المواقع.', 'Get listed, reviewed or quoted on these sites.')}</p></div></section>
+<footer>${L('أُعدّ بواسطة محرك SEO MENA', 'Prepared with the SEO MENA Engine')}${brand.site ? ` · <span dir="ltr">${esc(brand.site)}</span>` : ''}</footer></div></body></html>`;
+}

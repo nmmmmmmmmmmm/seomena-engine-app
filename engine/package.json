@@ -1,0 +1,17 @@
+{
+  "name": "seomena-engine",
+  "version": "2.0.0",
+  "description": "SEO MENA website audit engine: technical, on-page, content, local, AI-readiness, research-based GEO (AI-citation) and speed checks, an AI visibility tracker and a bilingual report.",
+  "type": "module",
+  "bin": { "seomena": "cli.mjs" },
+  "scripts": {
+    "audit": "node cli.mjs audit",
+    "build": "node build.mjs",
+    "test": "node test/run-test.mjs && node test/tools-test.mjs && node test/geo-test.mjs"
+  },
+  "dependencies": { "linkedom": "^0.18.4" },
+  "devDependencies": { "esbuild": "^0.23.0" },
+  "engines": { "node": ">=18" },
+  "license": "UNLICENSED",
+  "private": true
+}
