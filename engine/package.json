@@ -7,7 +7,7 @@
   "scripts": {
     "audit": "node cli.mjs audit",
     "build": "node build.mjs",
-    "test": "node test/run-test.mjs && node test/tools-test.mjs && node test/geo-test.mjs"
+    "test": "node test/run-test.mjs && node test/tools-test.mjs && node test/geo-test.mjs && node test/signal-test.mjs"
   },
   "dependencies": { "linkedom": "^0.18.4" },
   "devDependencies": { "esbuild": "^0.23.0" },

@@ -48,6 +48,8 @@ function metaContent(doc, key, by = 'name') {
 async function fetchPage(url, env, { method = 'GET', timeout = 20000, manual = false } = {}) {
   const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
   const timer = ctrl ? setTimeout(() => ctrl.abort(), timeout) : null;
+  const onCancel = ctrl && env.signal ? () => ctrl.abort() : null;
+  if (onCancel) { if (env.signal.aborted) ctrl.abort(); else env.signal.addEventListener('abort', onCancel, { once: true }); }
   const t0 = now();
   try {
     const init = { method, redirect: manual ? 'manual' : 'follow', headers: env.headers || {} };
@@ -61,7 +63,7 @@ async function fetchPage(url, env, { method = 'GET', timeout = 20000, manual = f
     return { url, finalUrl: res.url || url, status: res.status, redirected: !!res.redirected, ct, isHtml, body, ms: Math.round(now() - t0), bytes: body.length, xrobots: res.headers.get('x-robots-tag') || '', location: res.headers.get('location') || '' };
   } catch (e) {
     return { url, finalUrl: url, status: 0, redirected: false, ct: '', isHtml: false, body: '', ms: Math.round(now() - t0), error: e && e.name === 'AbortError' ? 'timeout' : String((e && e.message) || e).slice(0, 120) };
-  } finally { if (timer) clearTimeout(timer); }
+  } finally { if (timer) clearTimeout(timer); if (onCancel) env.signal.removeEventListener('abort', onCancel); }
 }
 
 // ---------- robots.txt ----------
@@ -255,12 +257,17 @@ export async function pageSpeed(url, key, strategy = 'mobile') {
 // ---------- the audit ----------
 export async function runAudit(opts, env) {
   const o = { maxPages: 40, concurrency: 4, delay: 120, psi: true, psiKey: '', linkCheck: 40, ...opts };
-  const log = env.log || (() => {});
+  // Optional cancel: opts.signal (AbortSignal). Pending fetches are aborted and runAudit rejects with an AbortError.
+  if (o.signal) env = { ...env, signal: o.signal };
+  const stop = () => { if (o.signal && o.signal.aborted) { const e = new Error('Audit cancelled'); e.name = 'AbortError'; throw e; } };
+  const log0 = env.log || (() => {});
+  const log = (m) => { stop(); log0(m); };
   const started = new Date();
   const startUrl = cleanUrl(o.url);
   if (!startUrl) throw new Error('Invalid URL: ' + o.url);
   log('Opening ' + startUrl);
   const home = await fetchPage(startUrl, env);
+  stop();
   if (!home.status) throw new Error('Could not open ' + startUrl + ' (' + (home.error || 'no response') + ')');
   const finalStart = home.finalUrl || startUrl;
   const fu = new URL(finalStart);
@@ -300,6 +307,7 @@ export async function runAudit(opts, env) {
     log('Crawling ' + (pages.length + 1) + '–' + (pages.length + batch.length) + ' of up to ' + o.maxPages);
     const fetched = await Promise.all(batch.map(async (url) => [url, url === finalStart ? home : await fetchPage(url, env)]));
     const results = [];
+    stop();
     for (const [url, r] of fetched) {
       const pg = { url, depth: depth.has(url) ? depth.get(url) : null, final: r.finalUrl, status: r.status, ms: r.ms, bytes: r.bytes || 0, redirected: url === finalStart ? false : r.redirected || r.finalUrl !== url, isHtml: r.isHtml };
       if (r.error) pg.error = r.error;
@@ -342,6 +350,7 @@ export async function runAudit(opts, env) {
   }
   const checked = [];
   for (let i = 0; i < targets.length; i += o.concurrency) {
+    stop();
     const part = await Promise.all(targets.slice(i, i + o.concurrency).map(async (t) => {
       let r = await fetchPage(t, env, { method: 'HEAD', timeout: 12000 });
       if (r.status === 405 || r.status === 501 || r.status === 0) r = await fetchPage(t, env, { timeout: 15000 });
@@ -361,6 +370,7 @@ export async function runAudit(opts, env) {
   let psi = null;
   if (o.psi) { log('Running PageSpeed (mobile) — can take up to a minute'); psi = await pageSpeed(finalStart, o.psiKey); }
 
+  stop();
   const R = {
     engine: 'SEO MENA Engine', version: VERSION, runtime: env.runtime, startedAt: started.toISOString(), durationSec: Math.round((Date.now() - started.getTime()) / 1000),
     site, robots, sitemap: { found: sm.found, files: sm.files, urls: sm.urls.length }, soft404: r404.status === 200, llms: llms.status === 200 && !llms.isHtml,
