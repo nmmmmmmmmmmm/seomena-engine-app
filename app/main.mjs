@@ -2,7 +2,7 @@
 import { app, BrowserWindow, ipcMain, shell, dialog, safeStorage, Menu, nativeImage } from 'electron';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, basename } from 'node:path';
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { createSettings, testKey, KEY_NAMES } from './backend/settings.mjs';
 import { runAuditJob, ENGINE_VERSION } from './backend/audit.mjs';
@@ -10,6 +10,8 @@ import { listReports, checkReportPath, orphanJson } from './backend/reports.mjs'
 import { parseMapsText, generateAll, waLink, ISSUE_TYPES } from './backend/lead.mjs';
 import { createLeadLog, STATUSES } from './backend/leadlog.mjs';
 import { PRICES } from './config/prices.mjs';
+import { geoCheckUrl, geoCheckHtml, readHtmlFile } from './backend/geo.mjs';
+import * as Tools from './backend/tools.mjs';
 import * as V from './backend/validate.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -25,6 +27,7 @@ if (process.platform === 'win32') app.setAppUserModelId('com.seomena.engine');
 let win = null;
 let settings = null;
 let leadLog = null;
+let lastGeo = null; // last GEO check result, for Export JSON
 const jobs = new Map(); // jobId -> { kind, ctrl }
 
 const icon = () => {
@@ -189,6 +192,63 @@ function registerIpc() {
     return true;
   });
   handle('shell:openExternal', async (url) => { await shell.openExternal(V.externalUrl(url)); return true; });
+
+  // GEO check
+  const keepGeo = (v) => { lastGeo = v; const { raw, ...view } = v; return view; };
+  handle('geo:check', async (p = {}) => keepGeo(await geoCheckUrl(V.siteUrl(p.url))));
+  handle('geo:checkFile', async () => {
+    const r = await dialog.showOpenDialog(win, { title: 'Open an HTML page', properties: ['openFile'], filters: [{ name: 'HTML pages', extensions: ['html', 'htm'] }] });
+    if (r.canceled || !r.filePaths[0]) return null;
+    const f = readHtmlFile(r.filePaths[0]);
+    return keepGeo(await geoCheckHtml(f.html, f.name));
+  });
+  handle('geo:export', async () => {
+    if (!lastGeo) throw new V.InputError('Run a GEO check first.');
+    const base = (lastGeo.file || new URL(lastGeo.url).hostname + new URL(lastGeo.url).pathname).replace(/\.html?$/i, '').replace(/[^a-z0-9.-]+/gi, '_').replace(/^_+|_+$/g, '') || 'page';
+    return saveText('geo', JSON.stringify(lastGeo.raw, null, 2), base + '-geo.json');
+  });
+
+  // Toolbox. Network tools take a URL; key-based tools read the key from Settings here.
+  handle('tools:meta', () => ({ uas: Tools.ROBOTS_UAS, schemaTypes: Tools.SCHEMA_TYPES, links: Tools.links(), keys: { places: !!settings.getKey('places'), kg: !!settings.getKey('kg') } }));
+  handle('tools:robots', (p = {}) => Tools.robots(V.siteUrl(p.url), V.oneOf(p.ua || 'googlebot', Tools.ROBOTS_UA_IDS, 'User agent')));
+  handle('tools:aiBots', (p = {}) => Tools.aiBots(V.siteUrl(p.url)));
+  handle('tools:serp', (p = {}) => Tools.serp(V.str(p.title, 300, 'Title'), V.str(p.desc, 1000, 'Description'), p.url ? V.siteUrl(p.url) : ''));
+  handle('tools:serpFromUrl', (p = {}) => Tools.serpFromUrl(V.siteUrl(p.url)));
+  handle('tools:schemaTemplate', (type) => Tools.schemaTemplate(V.oneOf(type, Tools.SCHEMA_TYPES, 'Schema type')));
+  handle('tools:schema', (p = {}) => Tools.schema(V.oneOf(p.type, Tools.SCHEMA_TYPES, 'Schema type'), V.str(p.json, 100000, 'JSON')));
+  handle('tools:reviewLink', (p = {}) => Tools.reviewLink({ placeId: V.str(p.placeId, 400, 'Place ID'), query: V.str(p.query, 200, 'Business name and city') }, settings.getKey('places')));
+  handle('tools:sitemap', (p = {}) => Tools.sitemap(V.str(p.csv, Tools.MAX_CSV_BYTES, 'CSV')));
+  handle('tools:openCsv', async () => {
+    const r = await dialog.showOpenDialog(win, { title: 'Open a CSV of URLs', properties: ['openFile'], filters: [{ name: 'CSV', extensions: ['csv', 'txt'] }] });
+    if (r.canceled || !r.filePaths[0]) return null;
+    return Tools.readCsvFile(r.filePaths[0]);
+  });
+  handle('tools:hreflang', (p = {}) => Tools.hreflang(V.siteUrl(p.url)));
+  handle('tools:compare', (p = {}) => Tools.compare(V.siteUrl(p.url)));
+  handle('tools:rss', (p = {}) => Tools.rss(V.siteUrl(p.url)));
+  handle('tools:kg', (p = {}) => Tools.kg(V.str(p.query, 200, 'Search', { required: true }), settings.getKey('kg')));
+
+  // Save text the user made (sitemap, schema). The kind decides the file type; the path comes from the save dialog.
+  handle('files:saveText', (p = {}) => {
+    const kind = V.oneOf(p.kind, Object.keys(SAVE_KINDS), 'File type');
+    return saveText(kind, V.str(p.content, 20 * 1024 * 1024, 'Content', { required: true }), V.str(p.name, 120, 'File name'));
+  });
+}
+
+const SAVE_KINDS = {
+  sitemap: { title: 'Save sitemap', ext: 'xml', filter: 'XML sitemap', name: 'sitemap.xml' },
+  schema: { title: 'Save schema', ext: 'html', filter: 'HTML snippet', name: 'schema.html' },
+  geo: { title: 'Export GEO check', ext: 'json', filter: 'JSON', name: 'geo-check.json' },
+};
+async function saveText(kind, content, name) {
+  const k = SAVE_KINDS[kind];
+  const safe = basename(String(name || k.name)).replace(/[^\p{L}\p{N}._ -]+/gu, '_').replace(/\.[^.]*$/, '') || k.name.replace(/\..*$/, '');
+  const dir = settings.get().reportsDir; mkdirSync(dir, { recursive: true });
+  const r = await dialog.showSaveDialog(win, { title: k.title, defaultPath: join(dir, safe + '.' + k.ext), filters: [{ name: k.filter, extensions: [k.ext] }] });
+  if (r.canceled || !r.filePath) return null;
+  const file = r.filePath.toLowerCase().endsWith('.' + k.ext) ? r.filePath : r.filePath + '.' + k.ext;
+  writeFileSync(file, content, 'utf8');
+  return { file, name: basename(file) };
 }
 
 app.whenReady().then(() => {

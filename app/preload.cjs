@@ -23,6 +23,14 @@ contextBridge.exposeInMainWorld('api', {
     parse: call('lead:parse'), generate: call('lead:generate'), save: call('lead:save'),
     list: call('lead:list'), setStatus: call('lead:setStatus'), logFile: call('lead:logFile'),
   },
+  geo: { check: call('geo:check'), checkFile: call('geo:checkFile'), export: call('geo:export') },
+  tools: {
+    meta: call('tools:meta'), robots: call('tools:robots'), aiBots: call('tools:aiBots'), serp: call('tools:serp'), serpFromUrl: call('tools:serpFromUrl'),
+    schemaTemplate: call('tools:schemaTemplate'), schema: call('tools:schema'), reviewLink: call('tools:reviewLink'),
+    sitemap: call('tools:sitemap'), openCsv: call('tools:openCsv'), hreflang: call('tools:hreflang'), compare: call('tools:compare'),
+    rss: call('tools:rss'), kg: call('tools:kg'),
+  },
+  files: { saveText: call('files:saveText') },
   shell: { openWhatsApp: call('shell:openWhatsApp'), openExternal: call('shell:openExternal') },
   on: { progress: listen('job:progress'), done: listen('job:done') },
 });

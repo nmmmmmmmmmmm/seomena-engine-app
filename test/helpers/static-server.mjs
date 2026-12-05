@@ -3,10 +3,12 @@ import http from 'node:http';
 import { readFileSync, existsSync, statSync } from 'node:fs';
 import { join, normalize, extname } from 'node:path';
 
-const TYPES = { '.html': 'text/html; charset=utf-8', '.xml': 'application/xml', '.txt': 'text/plain; charset=utf-8' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.xml': 'application/xml', '.txt': 'text/plain; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript' };
 
-export async function startStaticServer(root, { port = 0 } = {}) {
+// onRequest(req, res) may answer a request itself (return true), for example to block a user agent.
+export async function startStaticServer(root, { port = 0, onRequest = null } = {}) {
   const server = http.createServer((req, res) => {
+    if (onRequest && onRequest(req, res)) return;
     let p = decodeURIComponent(req.url.split('?')[0]);
     if (p.endsWith('/')) p += 'index.html';
     const f = normalize(join(root, p));

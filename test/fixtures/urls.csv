@@ -1,0 +1,4 @@
+url,lastmod,alternates
+https://tools.example/,2026-12-01,ar=https://tools.example/ar/|en=https://tools.example/|x-default=https://tools.example/
+https://tools.example/ar/,2026-12-01,ar=https://tools.example/ar/|en=https://tools.example/|x-default=https://tools.example/
+https://tools.example/blog/?a=1&b=2,2026-11-30

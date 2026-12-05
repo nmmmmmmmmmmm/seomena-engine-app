@@ -13,8 +13,8 @@
     <nav class="nav" id="nav">
       <button data-screen="audit">Audit</button>
       <button data-screen="lead">Lead check</button>
-      <button data-screen="geo">GEO check <span class="soon">Soon</span></button>
-      <button data-screen="toolbox">Toolbox <span class="soon">Soon</span></button>
+      <button data-screen="geo">GEO check</button>
+      <button data-screen="toolbox">Toolbox</button>
       <button data-screen="visibility">AI visibility <span class="soon">Soon</span></button>
       <button data-screen="reports">Reports</button>
       <button data-screen="settings">Settings</button>
@@ -165,15 +165,204 @@
       </div>
     </section>
 
-    <!-- Placeholders for M3 and M4 -->
+    <!-- GEO check -->
     <section class="screen" id="screen-geo" hidden>
-      <div class="screen-head"><h1>GEO check</h1><p class="muted">Check one page for AI-citation readiness.</p></div>
-      <div class="card placeholder">This screen comes in the next milestone (M3).</div>
+      <div class="screen-head"><h1>GEO check</h1><p class="muted">Check one page for AI-citation readiness: GEO-16 score, AutoGEO rules, GEO methods and manipulation risks.</p></div>
+      <div class="card">
+        <form id="geo-form" class="stack" autocomplete="off">
+          <div class="row">
+            <div class="field grow"><label for="g-url">Page address</label><input type="text" id="g-url" placeholder="example.com/blog/article" spellcheck="false"></div>
+            <div class="btns"><button type="submit" class="btn primary" id="g-run">Check page</button><button type="button" class="btn" id="g-file">Open .html file</button></div>
+          </div>
+          <div class="note error" id="g-error" hidden></div>
+        </form>
+      </div>
+      <div id="g-result" hidden>
+        <div class="card">
+          <div class="score-head">
+            <div class="score-big" id="g-score"><span class="n"></span><span class="d">GEO-16</span></div>
+            <div class="grow">
+              <h2 id="g-target" dir="auto"></h2>
+              <p class="muted" id="g-meta"></p>
+              <div class="note" id="g-verdict"></div>
+            </div>
+            <div class="btns"><button type="button" class="btn" id="g-export">Export JSON</button></div>
+          </div>
+          <h3>Fix first</h3>
+          <ol class="fixes numbered" id="g-fixes"></ol>
+        </div>
+        <div class="cols-wide">
+          <div class="card">
+            <h2>GEO-16 pillars</h2>
+            <table>
+              <thead><tr><th>Pillar</th><th>Band</th><th class="num">Score</th></tr></thead>
+              <tbody id="g-pillars"></tbody>
+            </table>
+            <p class="hint top-gap">Band 0 to 3. A pillar counts as hit at band 2 or more. * Estimated from page signals.</p>
+          </div>
+          <div class="stack">
+            <div class="card"><h2>AutoGEO rules</h2><ul class="rules" id="g-rules"></ul></div>
+            <div class="card"><h2>GEO methods</h2><dl class="kv" id="g-metrics"></dl></div>
+          </div>
+        </div>
+        <div class="card">
+          <h2>Manipulation risks</h2>
+          <ul class="risks" id="g-risks"></ul>
+        </div>
+      </div>
     </section>
+
+    <!-- Toolbox -->
     <section class="screen" id="screen-toolbox" hidden>
-      <div class="screen-head"><h1>Toolbox</h1><p class="muted">robots.txt, AI bots, SERP preview, schema, review link, sitemap, hreflang and more.</p></div>
-      <div class="card placeholder">This screen comes in the next milestone (M3).</div>
+      <div class="screen-head"><h1>Toolbox</h1><p class="muted">Single-purpose technical SEO and GEO tools.</p></div>
+      <div class="toolbox">
+        <nav class="subnav" id="tb-nav">
+          <button type="button" data-tool="robots">robots.txt tester</button>
+          <button type="button" data-tool="aibots">AI bot access</button>
+          <button type="button" data-tool="serp">SERP preview</button>
+          <button type="button" data-tool="schema">Schema generator</button>
+          <button type="button" data-tool="review">Review link</button>
+          <button type="button" data-tool="sitemap">Sitemap from CSV</button>
+          <button type="button" data-tool="hreflang">hreflang tester</button>
+          <button type="button" data-tool="compare">Compare fetch</button>
+          <button type="button" data-tool="rss">RSS reader</button>
+          <button type="button" data-tool="kg">Knowledge Graph</button>
+          <button type="button" data-tool="updates">Algorithm updates</button>
+        </nav>
+        <div class="tb-panels">
+
+          <div class="card tool" id="tool-robots" hidden>
+            <h2 class="with-hint">robots.txt tester</h2>
+            <p class="hint">Is this address allowed for a crawler, which rule decides, and are the page's CSS, JavaScript or images blocked for Googlebot?</p>
+            <form class="row" id="t-robots-form" autocomplete="off">
+              <div class="field grow"><label for="t-robots-url">Page address</label><input type="text" id="t-robots-url" placeholder="example.com/services/" spellcheck="false"></div>
+              <div class="field"><label for="t-robots-ua">Crawler</label><select id="t-robots-ua"></select></div>
+              <button type="submit" class="btn primary">Test</button>
+            </form>
+            <div class="note error" id="t-robots-error" hidden></div>
+            <div class="tool-out" id="t-robots-out"></div>
+          </div>
+
+          <div class="card tool" id="tool-aibots" hidden>
+            <h2 class="with-hint">AI bot access</h2>
+            <p class="hint">What robots.txt says for each AI crawler, and what each one actually receives from the server.</p>
+            <form class="row" id="t-aibots-form" autocomplete="off">
+              <div class="field grow"><label for="t-aibots-url">Page address</label><input type="text" id="t-aibots-url" placeholder="example.com" spellcheck="false"></div>
+              <button type="submit" class="btn primary">Test</button>
+            </form>
+            <div class="note error" id="t-aibots-error" hidden></div>
+            <div class="tool-out" id="t-aibots-out"></div>
+          </div>
+
+          <div class="card tool" id="tool-serp" hidden>
+            <h2 class="with-hint">SERP preview</h2>
+            <p class="hint">How the title and description fit in Google results. Widths are estimates; Google may rewrite both.</p>
+            <form class="row" id="t-serp-read" autocomplete="off">
+              <div class="field grow"><label for="t-serp-src">Read from a page (optional)</label><input type="text" id="t-serp-src" placeholder="example.com/page" spellcheck="false"></div>
+              <button type="submit" class="btn">Read page</button>
+            </form>
+            <div class="stack top-gap">
+              <div class="field"><label for="t-serp-title">Title</label><input type="text" id="t-serp-title" dir="auto" spellcheck="false"></div>
+              <div class="field"><label for="t-serp-desc">Meta description</label><textarea id="t-serp-desc" dir="auto" class="short"></textarea></div>
+              <div class="field"><label for="t-serp-url">Address shown</label><input type="text" id="t-serp-url" placeholder="example.com/page" spellcheck="false"></div>
+            </div>
+            <div class="note error" id="t-serp-error" hidden></div>
+            <div class="tool-out" id="t-serp-out"></div>
+          </div>
+
+          <div class="card tool" id="tool-schema" hidden>
+            <h2 class="with-hint">Schema generator</h2>
+            <p class="hint">Pick a type, edit the JSON, then copy the JSON-LD block into the page's head.</p>
+            <div class="row">
+              <div class="field"><label for="t-schema-type">Type</label><select id="t-schema-type"></select></div>
+              <div class="btns"><button type="button" class="btn" id="t-schema-reset">Reset to template</button></div>
+            </div>
+            <div class="field top-gap"><label for="t-schema-json">Data (JSON)</label><textarea id="t-schema-json" class="code" dir="ltr" spellcheck="false"></textarea></div>
+            <div class="note error" id="t-schema-error" hidden></div>
+            <div class="tool-out" id="t-schema-out"></div>
+          </div>
+
+          <div class="card tool" id="tool-review" hidden>
+            <h2 class="with-hint">Review link</h2>
+            <p class="hint">A direct "write a review" link for a Google Business Profile. Paste the Place ID, or search by name and city with the Places key.</p>
+            <form class="stack" id="t-review-form" autocomplete="off">
+              <div class="row">
+                <div class="field grow"><label for="t-review-id">Place ID</label><input type="text" id="t-review-id" placeholder="ChIJ..." spellcheck="false" dir="ltr"></div>
+              </div>
+              <div class="row">
+                <div class="field grow"><label for="t-review-q">Or business name and city</label><input type="text" id="t-review-q" dir="auto" placeholder="Business name, Amman"></div>
+                <button type="submit" class="btn primary">Get link</button>
+              </div>
+              <p class="hint" id="t-review-key"></p>
+            </form>
+            <div class="note error" id="t-review-error" hidden></div>
+            <div class="tool-out" id="t-review-out"></div>
+          </div>
+
+          <div class="card tool" id="tool-sitemap" hidden>
+            <h2 class="with-hint">Sitemap from CSV</h2>
+            <p class="hint">One URL per line: url,lastmod,alternates. Alternates look like ar=https://...|en=https://...</p>
+            <div class="field"><label for="t-sitemap-csv">CSV</label><textarea id="t-sitemap-csv" class="code" dir="ltr" spellcheck="false" placeholder="url,lastmod,alternates&#10;https://example.com/,2026-12-01,ar=https://example.com/|en=https://example.com/en/&#10;https://example.com/en/,2026-12-01,ar=https://example.com/|en=https://example.com/en/"></textarea></div>
+            <div class="btns top-gap"><button type="button" class="btn" id="t-sitemap-open">Open CSV file</button><button type="button" class="btn primary" id="t-sitemap-make">Make sitemap</button></div>
+            <div class="note error" id="t-sitemap-error" hidden></div>
+            <div class="tool-out" id="t-sitemap-out"></div>
+          </div>
+
+          <div class="card tool" id="tool-hreflang" hidden>
+            <h2 class="with-hint">hreflang tester</h2>
+            <p class="hint">Language codes, self reference, x-default, and whether each alternate links back.</p>
+            <form class="row" id="t-hreflang-form" autocomplete="off">
+              <div class="field grow"><label for="t-hreflang-url">Page address</label><input type="text" id="t-hreflang-url" placeholder="example.com/en/" spellcheck="false"></div>
+              <button type="submit" class="btn primary">Test</button>
+            </form>
+            <div class="note error" id="t-hreflang-error" hidden></div>
+            <div class="tool-out" id="t-hreflang-out"></div>
+          </div>
+
+          <div class="card tool" id="tool-compare" hidden>
+            <h2 class="with-hint">Compare fetch</h2>
+            <p class="hint">Fetch the page as desktop, mobile, Googlebot, GPTBot and Arabic and English browsers, and list what differs.</p>
+            <form class="row" id="t-compare-form" autocomplete="off">
+              <div class="field grow"><label for="t-compare-url">Page address</label><input type="text" id="t-compare-url" placeholder="example.com" spellcheck="false"></div>
+              <button type="submit" class="btn primary">Compare</button>
+            </form>
+            <div class="note error" id="t-compare-error" hidden></div>
+            <div class="tool-out" id="t-compare-out"></div>
+          </div>
+
+          <div class="card tool" id="tool-rss" hidden>
+            <h2 class="with-hint">RSS reader</h2>
+            <p class="hint">Read an RSS or Atom feed: titles, links and dates.</p>
+            <form class="row" id="t-rss-form" autocomplete="off">
+              <div class="field grow"><label for="t-rss-url">Feed address</label><input type="text" id="t-rss-url" placeholder="example.com/feed/" spellcheck="false"></div>
+              <button type="submit" class="btn primary">Read feed</button>
+            </form>
+            <div class="note error" id="t-rss-error" hidden></div>
+            <div class="tool-out" id="t-rss-out"></div>
+          </div>
+
+          <div class="card tool" id="tool-kg" hidden>
+            <h2 class="with-hint">Knowledge Graph</h2>
+            <p class="hint">Is the business or person a Google entity? Searches in Arabic and English.</p>
+            <form class="row" id="t-kg-form" autocomplete="off">
+              <div class="field grow"><label for="t-kg-q">Name</label><input type="text" id="t-kg-q" dir="auto" placeholder="Business or person name"></div>
+              <button type="submit" class="btn primary">Search</button>
+            </form>
+            <p class="hint top-gap" id="t-kg-key"></p>
+            <div class="note error" id="t-kg-error" hidden></div>
+            <div class="tool-out" id="t-kg-out"></div>
+          </div>
+
+          <div class="card tool" id="tool-updates" hidden>
+            <h2 class="with-hint">Algorithm updates</h2>
+            <p class="hint">Where Google announces ranking updates and incidents. Opens in your browser.</p>
+            <div class="tool-out" id="t-updates-out"></div>
+          </div>
+
+        </div>
+      </div>
     </section>
+
     <section class="screen" id="screen-visibility" hidden>
       <div class="screen-head"><h1>AI visibility</h1><p class="muted">Measure how often ChatGPT, Gemini, Perplexity and Claude name a client.</p></div>
       <div class="card placeholder">This screen comes in milestone M4.</div>
@@ -239,5 +428,7 @@
 </div>
 <div class="toast" id="toast"></div>
 <script src="app.js"></script>
+<script src="geo.js"></script>
+<script src="toolbox.js"></script>
 </body>
 </html>

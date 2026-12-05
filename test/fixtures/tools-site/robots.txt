@@ -1,0 +1,14 @@
+User-agent: *
+Disallow: /private/
+Allow: /private/ok.html
+
+User-agent: Googlebot
+Disallow: /assets/blocked/
+
+User-agent: GPTBot
+Disallow: /
+
+User-agent: CCBot
+Disallow: /
+
+Sitemap: https://tools.example/sitemap.xml

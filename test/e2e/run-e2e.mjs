@@ -27,6 +27,9 @@ let failures = 0;
 const check = (cond, msg) => { if (cond) console.log('  ok  ' + msg); else { failures++; console.log('  FAIL ' + msg); } };
 
 const site = await startStaticServer(join(root, 'test/fixtures/site'));
+const geoSite = await startStaticServer(join(root, 'engine/test/fixtures'));
+// The toolbox fixture server refuses ClaudeBot, like a firewall rule would.
+const toolsSite = await startStaticServer(join(root, 'test/fixtures/tools-site'), { onRequest: (req, res) => { if (/ClaudeBot/.test(req.headers['user-agent'] || '')) { res.writeHead(403); res.end('Forbidden'); return true; } return false; } });
 // SEOMENA_E2E_EXE=path/to/packaged/app runs the same checks against a packaged build.
 const exe = process.env.SEOMENA_E2E_EXE || '';
 const args = exe ? [] : [root];
@@ -148,13 +151,152 @@ try {
   await win.evaluate(() => document.querySelector('#l-log').scrollIntoView());
   await shot('lead-log');
 
+  // Dialogs are stubbed: the next open dialog returns `open`, the next save dialog returns `save`.
+  const stubDialogs = (open, save) => app.evaluate(({ dialog }, [o, sv]) => {
+    dialog.showOpenDialog = async () => (o ? { canceled: false, filePaths: [o] } : { canceled: true, filePaths: [] });
+    dialog.showSaveDialog = async () => (sv ? { canceled: false, filePath: sv } : { canceled: true });
+  }, [open, save]);
+
+  console.log('GEO check');
+  await win.click('#nav button[data-screen="geo"]');
+  await shot('geo-empty');
+  await win.fill('#g-url', geoSite.origin + '/geo-good.html');
+  await win.click('#g-run');
+  await win.waitForSelector('#g-result:not([hidden]) #g-verdict.ok');
+  check(/^0\.\d\d$|^1\.00$/.test((await win.textContent('#g-score .n')).trim()), 'GEO score shown as G (0 to 1)');
+  check((await win.textContent('#g-meta')).startsWith('16 of 16') || /^1[2-6] of 16/.test(await win.textContent('#g-meta')), 'pillars hit shown');
+  check((await win.$$('#g-pillars tr')).length === 16, '16 pillars in the table');
+  check((await win.$$('#g-rules li')).length === 14, '14 AutoGEO rules');
+  check((await win.$$('#g-metrics dt')).length >= 8, 'GEO method metrics listed');
+  check((await win.textContent('#g-risks')).includes('No manipulation risks'), 'good page has no risks');
+  await win.evaluate(() => { document.getElementById('main').scrollTop = 0; });
+  await shot('geo-good');
+  await win.fill('#g-url', geoSite.origin + '/geo-bad.html');
+  await win.click('#g-run');
+  await win.waitForSelector('#g-verdict.warn');
+  check((await win.textContent('#g-verdict')).includes('Below the GEO-16 bar'), 'bad page is below the bar');
+  check((await win.$$('#g-risks .sev.critical')).length > 0, 'prompt-injection risk shown as critical');
+  check((await win.$$('#g-fixes li')).length > 0, 'fixes listed');
+  check(await win.getAttribute('#g-risks .sample', 'dir') === 'auto', 'risk samples keep their own direction');
+  await win.evaluate(() => { document.getElementById('main').scrollTop = 0; });
+  await shot('geo-bad');
+  await win.evaluate(() => document.querySelector('#g-risks').scrollIntoView());
+  await shot('geo-bad-risks');
+  await stubDialogs(join(root, 'engine/test/fixtures/geo-good.html'), join(tmp, 'export', 'geo.json'));
+  mkdirSync(join(tmp, 'export'), { recursive: true });
+  await win.click('#g-file');
+  await win.waitForSelector('#g-verdict.ok');
+  check((await win.textContent('#g-target')) === 'geo-good.html', 'Open .html file checks the local file');
+  await win.click('#g-export');
+  await win.waitForTimeout(400);
+  const gj = join(tmp, 'export', 'geo.json');
+  check(existsSync(gj) && JSON.parse(readFileSync(gj, 'utf8')).pillarsHit === '16/16', 'Export JSON writes the engine result');
+
+  console.log('Toolbox');
+  const tool = async (t) => { await win.click(`#tb-nav button[data-tool="${t}"]`); await win.waitForSelector(`#tool-${t}:not([hidden])`); };
+  await win.click('#nav button[data-screen="toolbox"]');
+  await win.waitForSelector('#tool-robots:not([hidden])');
+  check((await win.$$('#t-robots-ua option')).length >= 10, 'robots tester lists crawlers');
+  await win.fill('#t-robots-url', toolsSite.origin + '/private/page.html');
+  await win.selectOption('#t-robots-ua', '*');
+  await win.click('#t-robots-form button[type=submit]');
+  await win.waitForSelector('#t-robots-out .note');
+  check((await win.textContent('#t-robots-out')).includes('Blocked') && (await win.textContent('#t-robots-out')).includes('Disallow: /private/'), 'robots: blocked, with the rule that decides');
+  await shot('toolbox-robots');
+
+  await tool('aibots');
+  await win.fill('#t-aibots-url', toolsSite.origin + '/');
+  await win.click('#t-aibots-form button[type=submit]');
+  await win.waitForSelector('#t-aibots-out table');
+  const aiText = await win.textContent('#t-aibots-out');
+  check((await win.$$('#t-aibots-out tbody tr')).length === 11 && aiText.includes('blocked by robots.txt') && aiText.includes('blocked by server (403)'), 'AI bots: robots and server blocks shown');
+  await shot('toolbox-aibots');
+
+  await tool('serp');
+  await win.fill('#t-serp-src', toolsSite.origin + '/');
+  await win.click('#t-serp-read button[type=submit]');
+  await win.waitForSelector('#t-serp-out .serp-title');
+  check(await win.inputValue('#t-serp-title') === 'Tools Test Clinic | Dentist in Amman', 'SERP: title read from the page');
+  await win.fill('#t-serp-title', 'Dentist in Amman for implants, whitening, braces and children: book a same-day visit with our team');
+  await win.waitForFunction(() => /will be cut/.test(document.getElementById('t-serp-out').textContent));
+  check((await win.textContent('#t-serp-out .serp.desktop .serp-title')).endsWith('…'), 'SERP: long title is cut in the preview');
+  await shot('toolbox-serp');
+
+  await tool('schema');
+  await win.waitForSelector('#t-schema-snippet');
+  check((await win.textContent('#t-schema-snippet')).startsWith('<script type="application/ld+json">'), 'schema: JSON-LD block from the template');
+  await win.fill('#t-schema-json', '{"name": "Clinic"}');
+  await win.waitForFunction(() => /Missing required: address/.test(document.getElementById('t-schema-out').textContent));
+  check(true, 'schema: missing required fields listed');
+  await win.click('#t-schema-reset');
+  await win.waitForFunction(() => /All required fields/.test(document.getElementById('t-schema-out').textContent));
+  await shot('toolbox-schema');
+
+  await tool('review');
+  check((await win.textContent('#t-review-key')).includes('No Places key'), 'review: says the Places key is missing');
+  await win.fill('#t-review-id', 'ChIJN1t_tDeuEmsRUsoyG83frY4');
+  await win.click('#t-review-form button[type=submit]');
+  await win.waitForSelector('#t-review-out table');
+  const rl = 'https://search.google.com/local/writereview?placeid=ChIJN1t_tDeuEmsRUsoyG83frY4';
+  check((await win.textContent('#t-review-out')).includes(rl), 'review: link from the Place ID');
+  await win.click('#t-review-out button:has-text("Open")');
+  await win.waitForTimeout(200);
+  check((await app.evaluate(() => globalThis.__opened)).includes(rl), 'review: Open goes to the default browser');
+  await shot('toolbox-review');
+
+  await tool('sitemap');
+  await stubDialogs(join(root, 'test/fixtures/urls.csv'), join(tmp, 'export', 'sitemap.xml'));
+  await win.click('#t-sitemap-open');
+  await win.waitForSelector('#t-sitemap-save');
+  check((await win.textContent('#t-sitemap-out .note')).startsWith('3 URLs'), 'sitemap: 3 URLs from the CSV file');
+  await win.click('#t-sitemap-save');
+  await win.waitForTimeout(400);
+  const sx = join(tmp, 'export', 'sitemap.xml');
+  check(existsSync(sx) && readFileSync(sx, 'utf8').includes('<urlset') && readFileSync(sx, 'utf8').includes('&amp;b=2'), 'sitemap: saved sitemap.xml');
+  await shot('toolbox-sitemap');
+
+  await tool('hreflang');
+  await win.fill('#t-hreflang-url', toolsSite.origin + '/blog/');
+  await win.click('#t-hreflang-form button[type=submit]');
+  await win.waitForSelector('#t-hreflang-out .problems');
+  check((await win.textContent('#t-hreflang-out')).includes('Invalid code "english"'), 'hreflang: problems listed');
+  await shot('toolbox-hreflang');
+
+  await tool('compare');
+  await win.fill('#t-compare-url', toolsSite.origin + '/');
+  await win.click('#t-compare-form button[type=submit]');
+  await win.waitForSelector('#t-compare-out table');
+  check((await win.$$('#t-compare-out tbody tr')).length === 7 && (await win.textContent('#t-compare-out')).includes('None. Every agent'), 'compare: 7 fetches, no differences');
+  await shot('toolbox-compare');
+
+  await tool('rss');
+  await win.fill('#t-rss-url', toolsSite.origin + '/feed.xml');
+  await win.click('#t-rss-form button[type=submit]');
+  await win.waitForSelector('#t-rss-out table');
+  check((await win.textContent('#t-rss-out')).includes('تبييض الأسنان'), 'RSS: Arabic item title shown');
+  await shot('toolbox-rss');
+
+  await tool('kg');
+  await win.fill('#t-kg-q', 'SEO MENA');
+  await win.click('#t-kg-form button[type=submit]');
+  await win.waitForSelector('#t-kg-error:not([hidden])');
+  check((await win.textContent('#t-kg-error')).includes('needs a key'), 'Knowledge Graph: asks for the key, no call made');
+  await shot('toolbox-kg');
+
+  await tool('updates');
+  check((await win.$$('#t-updates-out .link-list li')).length === 2, 'algorithm update links listed');
+  await win.click('#t-updates-out .link-list button');
+  await win.waitForTimeout(200);
+  check((await app.evaluate(() => globalThis.__opened)).some((u) => u.startsWith('https://status.search.google.com')), 'update link opens in the browser');
+  await shot('toolbox-updates');
+
   console.log('Console');
   check(errors.length === 0, 'no console errors' + (errors.length ? ': ' + errors.join(' | ') : ''));
 } catch (e) {
   failures++; console.log('  FAIL ' + (e && e.stack || e));
 } finally {
   await app.close().catch(() => {});
-  await site.close();
+  await site.close(); await geoSite.close(); await toolsSite.close();
   rmSync(tmp, { recursive: true, force: true });
 }
 console.log(failures ? `\n${failures} E2E CHECK(S) FAILED` : '\nALL E2E CHECKS PASSED');
