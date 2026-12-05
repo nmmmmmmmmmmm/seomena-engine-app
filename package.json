@@ -1,0 +1,75 @@
+{
+  "name": "seomena-engine-app",
+  "productName": "SEO MENA Engine",
+  "version": "0.1.0",
+  "description": "SEO MENA Engine desktop app: website audits and Google Maps lead check.",
+  "main": "app/main.mjs",
+  "type": "module",
+  "author": "SEO MENA",
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "test": "npm run test:engine && npm run test:unit && npm run test:e2e",
+    "test:engine": "cd engine && npm test",
+    "test:unit": "node --test test/unit/*.test.mjs",
+    "test:e2e": "node test/e2e/run-e2e.mjs",
+    "screenshots": "node test/e2e/run-e2e.mjs --screenshots",
+    "icon": "electron scripts/make-icon.mjs",
+    "dist": "electron-builder --win nsis --x64 --publish never",
+    "pack:linux": "electron-builder --linux dir --publish never"
+  },
+  "dependencies": {
+    "linkedom": "^0.18.4"
+  },
+  "devDependencies": {
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0",
+    "playwright-core": "^1.65.2"
+  },
+  "build": {
+    "appId": "com.seomena.engine",
+    "productName": "SEO MENA Engine",
+    "copyright": "SEO MENA",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "package.json",
+      "app/**/*",
+      "engine/package.json",
+      "engine/src/**/*",
+      "reference/**/*",
+      "!**/*.map"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "SEO MENA Engine",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "artifactName": "SEO-MENA-Engine-Setup-${version}.exe"
+    },
+    "linux": {
+      "target": [
+        "dir"
+      ],
+      "icon": "build/icon.png"
+    }
+  }
+}

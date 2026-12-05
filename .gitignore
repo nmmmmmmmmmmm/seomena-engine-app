@@ -6,3 +6,5 @@ reports/
 *.log
 .env
 keys.bin
+test-results/
+*.tmp
