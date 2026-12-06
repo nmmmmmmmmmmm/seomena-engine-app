@@ -80,11 +80,14 @@ function openViewer(file) {
   return v;
 }
 
+function showAbout() {
+  return dialog.showMessageBox(win, {
+    type: 'info', title: 'About ' + APP_NAME, message: APP_NAME, icon: icon(),
+    detail: `App version ${app.getVersion()}\nEngine version ${ENGINE_VERSION}\nseo-mena.com\n\nShortcuts: Ctrl+1 to Ctrl+7 open the screens in sidebar order.`, buttons: ['OK', 'Open seo-mena.com'], defaultId: 0,
+  }).then((r) => { if (r.response === 1) shell.openExternal('https://seo-mena.com/'); return true; });
+}
 function buildMenu() {
-  const about = () => dialog.showMessageBox(win, {
-    type: 'info', title: 'About ' + APP_NAME, message: APP_NAME,
-    detail: `App version ${app.getVersion()}\nEngine version ${ENGINE_VERSION}\nseo-mena.com`, buttons: ['OK', 'Open seo-mena.com'], defaultId: 0,
-  }).then((r) => { if (r.response === 1) shell.openExternal('https://seo-mena.com/'); });
+  const about = showAbout;
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { label: 'File', submenu: [{ label: 'Open reports folder', click: () => { const d = settings.get().reportsDir; mkdirSync(d, { recursive: true }); shell.openPath(d); } }, { type: 'separator' }, { role: 'quit' }] },
     { label: 'Edit', submenu: [{ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }] },
@@ -106,6 +109,7 @@ const send = (ch, payload) => { if (win && !win.isDestroyed()) win.webContents.s
 
 function registerIpc() {
   handle('app:info', () => ({ name: APP_NAME, version: app.getVersion(), engine: ENGINE_VERSION, prices: PRICES, screens: SCREENS, lastScreen: settings.get().lastScreen }));
+  handle('app:about', () => showAbout());
   handle('app:setScreen', (s) => { settings.set({ lastScreen: V.oneOf(s, SCREENS, 'Screen') }); return true; });
 
   // Settings
@@ -115,6 +119,7 @@ function registerIpc() {
     if ('whatsapp' in p) patch.whatsapp = V.phone(p.whatsapp);
     if ('maxPages' in p) patch.maxPages = V.int(p.maxPages, 10, 200, 'Max pages');
     if ('psi' in p) patch.psi = !!p.psi;
+    if ('visibilityRuns' in p) patch.visibilityRuns = V.int(p.visibilityRuns, 1, 10, 'Runs per question');
     if ('models' in p && p.models && typeof p.models === 'object') patch.models = Object.fromEntries(Object.entries(p.models).map(([k, v]) => [k, V.str(v, 80, 'Model')]));
     return settings.set(patch);
   });

@@ -24,7 +24,8 @@ test('keys are stored encrypted and only status + last 4 come back', () => {
   assert.ok(!JSON.stringify(st).includes('AIzaSy'));
   const raw = readFileSync(join(dir, 'keys.bin'));
   assert.ok(!raw.toString('utf8').includes('AIzaSy'), 'key must not be stored in plain text');
-  s.set({ maxPages: 50 });
+  s.set({ maxPages: 50, visibilityRuns: 5, unknownField: 'x' });
+  assert.equal(s.get().visibilityRuns, 5); assert.equal(s.get().unknownField, undefined);
   assert.ok(!readFileSync(join(dir, 'settings.json'), 'utf8').includes('AIzaSy'));
   assert.ok(!JSON.stringify(s.get()).includes('AIzaSy'));
   assert.equal(s.getKey('psi'), 'AIzaSyTESTKEY12345678wxyz');

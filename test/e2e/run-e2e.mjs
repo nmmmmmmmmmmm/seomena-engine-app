@@ -1,6 +1,7 @@
 // Electron smoke test with Playwright _electron. On Linux it re-runs itself under xvfb.
 //   node test/e2e/run-e2e.mjs                 smoke test
 //   node test/e2e/run-e2e.mjs --screenshots   also saves screenshots to docs/screenshots/
+//   node test/e2e/run-e2e.mjs --packaged      runs against the packaged app in dist/
 import { _electron as electron } from 'playwright-core';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, existsSync } from 'node:fs';
@@ -30,8 +31,11 @@ const site = await startStaticServer(join(root, 'test/fixtures/site'));
 const geoSite = await startStaticServer(join(root, 'engine/test/fixtures'));
 // The toolbox fixture server refuses ClaudeBot, like a firewall rule would.
 const toolsSite = await startStaticServer(join(root, 'test/fixtures/tools-site'), { onRequest: (req, res) => { if (/ClaudeBot/.test(req.headers['user-agent'] || '')) { res.writeHead(403); res.end('Forbidden'); return true; } return false; } });
-// SEOMENA_E2E_EXE=path/to/packaged/app runs the same checks against a packaged build.
-const exe = process.env.SEOMENA_E2E_EXE || '';
+// SEOMENA_E2E_EXE=path/to/packaged/app, or --packaged (after npm run pack:linux / npm run dist), runs the same checks against a packaged build.
+const PACKAGED = { linux: 'dist/linux-unpacked/seomena-engine-app', win32: 'dist/win-unpacked/SEO MENA Engine.exe' };
+const exe = process.env.SEOMENA_E2E_EXE || (process.argv.includes('--packaged') && PACKAGED[process.platform] ? join(root, PACKAGED[process.platform]) : '');
+if (exe && !existsSync(exe)) { console.log('Packaged app not found: ' + exe + '\nBuild it first (npm run pack:linux on Linux, npm run dist on Windows).'); process.exit(1); }
+if (exe) console.log('Testing the packaged app: ' + exe);
 const args = exe ? [] : [root];
 if (process.platform === 'linux') args.push('--no-sandbox', '--password-store=basic');
 const env = { ...process.env, SEOMENA_USER_DATA: userData, SEOMENA_DOCUMENTS: documents, SEOMENA_HIDDEN: '', SEOMENA_TEST_KEYSTORE: 'basic' };
@@ -63,6 +67,21 @@ try {
     const h = await win.textContent(`#screen-${s} h1`);
     check(!!h && h.length > 2, `${s} renders ("${h}")`);
   }
+
+  console.log('Shortcuts and About');
+  await win.click('#nav button[data-screen="audit"]');
+  await win.keyboard.press('Control+3');
+  await win.waitForSelector('#screen-geo:not([hidden])');
+  check(await win.getAttribute('#nav button[data-screen="geo"]', 'title') === 'Ctrl+3', 'Ctrl+3 opens GEO check (shown as a tooltip)');
+  await win.keyboard.press('Control+7');
+  await win.waitForSelector('#screen-settings:not([hidden])');
+  check(true, 'Ctrl+7 opens Settings');
+  await app.evaluate(({ dialog }) => { globalThis.__boxes = []; dialog.showMessageBox = async (w, o) => { globalThis.__boxes.push(o || w); return { response: 0 }; }; });
+  await win.click('#about');
+  await win.waitForTimeout(200);
+  const box = (await app.evaluate(() => globalThis.__boxes))[0] || {};
+  check(/App version \d+\.\d+\.\d+/.test(box.detail || '') && /Engine version/.test(box.detail) && /seo-mena\.com/.test(box.detail), 'About shows app and engine versions and seo-mena.com');
+  check(await win.inputValue('#s-runs') === '3', 'default runs per question in Settings');
 
   console.log('Settings');
   await win.click('#nav button[data-screen="settings"]');

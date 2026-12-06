@@ -41,6 +41,13 @@ function go(screen) {
   if (loaders[screen]) loaders[screen]();
 }
 $('nav').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) go(b.dataset.screen); });
+// Ctrl+1 to Ctrl+7 open the screens in sidebar order.
+document.addEventListener('keydown', (e) => {
+  if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || !/^[1-9]$/.test(e.key) || !state.info) return;
+  const s = state.info.screens[Number(e.key) - 1];
+  if (s) { e.preventDefault(); go(s); }
+});
+$('about').addEventListener('click', () => api.app.about());
 
 // ---------- Audit ----------
 function fillAuditDefaults() {
@@ -179,6 +186,7 @@ async function loadSettings() {
   $('s-dir').textContent = s.reportsDir; $('s-dir').title = s.reportsDir;
   $('s-wa').value = s.whatsapp; $('s-max').value = s.maxPages; $('s-psi').checked = !!s.psi;
   for (const k of ['openai', 'gemini', 'perplexity', 'claude']) $('m-' + k).value = s.models[k] || '';
+  $('s-runs').value = s.visibilityRuns || 3;
   renderKeys(); renderPrices();
 }
 $('s-dir-change').addEventListener('click', async () => { const s = await call(api.settings.chooseFolder); state.settings = s; $('s-dir').textContent = s.reportsDir; });
@@ -189,7 +197,7 @@ $('s-form').addEventListener('submit', async (e) => {
 });
 $('s-models').addEventListener('submit', async (e) => {
   e.preventDefault();
-  try { state.settings = await call(api.settings.set, { models: Object.fromEntries(['openai', 'gemini', 'perplexity', 'claude'].map((k) => [k, $('m-' + k).value])) }); $('m-saved').textContent = 'Saved'; } catch (err) { $('m-saved').textContent = err.message; }
+  try { state.settings = await call(api.settings.set, { models: Object.fromEntries(['openai', 'gemini', 'perplexity', 'claude'].map((k) => [k, $('m-' + k).value])), visibilityRuns: $('s-runs').value }); $('m-saved').textContent = 'Saved'; } catch (err) { $('m-saved').textContent = err.message; }
   setTimeout(() => { $('m-saved').textContent = ''; }, 2500);
 });
 
@@ -280,6 +288,7 @@ function renderLeadLog(r) {
 (async function init() {
   state.info = await call(api.app.info);
   $('version').textContent = `Version ${state.info.version}, engine ${state.info.engine}`;
+  document.querySelectorAll('#nav button').forEach((b, i) => { b.title = `Ctrl+${i + 1}`; });
   await refreshSettings();
   fillAuditDefaults();
   syncIssueFields();

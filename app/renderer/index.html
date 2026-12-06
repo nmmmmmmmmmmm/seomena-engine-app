@@ -19,7 +19,7 @@
       <button data-screen="reports">Reports</button>
       <button data-screen="settings">Settings</button>
     </nav>
-    <div class="foot" id="version"></div>
+    <div class="foot"><div id="version"></div><button type="button" class="linkish" id="about">About and shortcuts</button></div>
   </aside>
 
   <main class="main" id="main">
@@ -470,7 +470,7 @@
         <div class="keys" id="s-keys"></div>
       </div>
       <div class="card">
-        <h2>AI models</h2>
+        <h2>AI visibility</h2>
         <p class="hint">Used by AI visibility. Model names change; update them here when they do.</p>
         <form id="s-models" class="stack" autocomplete="off">
           <div class="row">
@@ -479,7 +479,8 @@
             <div class="field"><label for="m-perplexity">Perplexity</label><input type="text" id="m-perplexity" spellcheck="false"></div>
             <div class="field"><label for="m-claude">Anthropic</label><input type="text" id="m-claude" spellcheck="false"></div>
           </div>
-          <div class="btns"><button type="submit" class="btn">Save models</button><span class="hint" id="m-saved"></span></div>
+          <div class="row"><div class="field narrow"><label for="s-runs">Default runs per question</label><input type="number" id="s-runs" min="1" max="10" step="1"></div></div>
+          <div class="btns"><button type="submit" class="btn">Save</button><span class="hint" id="m-saved"></span></div>
         </form>
       </div>
       <div class="card">

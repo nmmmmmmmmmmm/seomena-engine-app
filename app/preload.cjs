@@ -9,7 +9,7 @@ const listen = (ch) => (fn) => {
 };
 
 contextBridge.exposeInMainWorld('api', {
-  app: { info: call('app:info'), setScreen: call('app:setScreen') },
+  app: { info: call('app:info'), setScreen: call('app:setScreen'), about: call('app:about') },
   settings: {
     get: call('settings:get'), set: call('settings:set'), chooseFolder: call('settings:chooseFolder'),
     setKey: call('settings:setKey'), clearKey: call('settings:clearKey'), testKey: call('settings:testKey'),

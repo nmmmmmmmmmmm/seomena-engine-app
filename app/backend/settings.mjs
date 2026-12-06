@@ -59,6 +59,7 @@ export function createSettings({ dir, documents, safeStorage }) {
       if ('whatsapp' in p) data.whatsapp = String(p.whatsapp).replace(/\D/g, '');
       if ('maxPages' in p) data.maxPages = Number(p.maxPages);
       if ('psi' in p) data.psi = !!p.psi;
+      if ('visibilityRuns' in p) data.visibilityRuns = Number(p.visibilityRuns);
       if ('lastScreen' in p) data.lastScreen = String(p.lastScreen);
       if ('window' in p) data.window = p.window;
       if ('models' in p) for (const [k, v] of Object.entries(p.models || {})) if (k in base.models) data.models[k] = String(v).trim() || base.models[k];
