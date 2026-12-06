@@ -224,3 +224,33 @@ pre.code-out { font-size: 12px; background: var(--grey-50); border: 1px solid va
 .serp-desc { font-size: 14px; line-height: 1.58; color: #4D5156; }
 .link-list { list-style: none; margin: 0; padding: 0; }
 .link-list li { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--grey-100); }
+
+/* AI visibility */
+textarea.tall { min-height: 140px; }
+.field.narrow { flex: 0 0 160px; }
+.row > .hint.grow { flex: 1 1 300px; margin: 0 0 10px; }
+.engines { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.engine { display: flex; gap: 10px; align-items: flex-start; border: 1px solid var(--grey-200); border-radius: 8px; padding: 10px 12px; cursor: pointer; }
+.engine input { width: 16px; height: 16px; margin-top: 2px; accent-color: var(--blue); flex: none; }
+.engine .name { display: block; font-weight: 500; }
+.engine.off { background: var(--grey-50); cursor: default; }
+.engine.off .name { color: var(--grey-600); }
+.engine.off .hint { color: var(--amber-ink); }
+details.advanced summary { cursor: pointer; font-size: 13px; color: var(--grey-600); font-weight: 500; }
+details.advanced[open] summary { color: var(--ink); }
+.tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 16px; }
+.tile { border: 1px solid var(--grey-200); border-radius: 8px; padding: 12px 16px; }
+.tile .k { font-size: 12px; color: var(--grey-600); }
+.tile .v { font-size: 28px; font-weight: 700; line-height: 1.2; margin: 4px 0; font-variant-numeric: tabular-nums; }
+.tile .sub { font-size: 12px; color: var(--grey-600); }
+.tile.main.s-good .v { color: var(--green); }
+.tile.main.s-mid .v { color: var(--amber-ink); }
+.tile.main.s-bad .v { color: var(--red); }
+.tile.main { border-width: 2px; }
+.tile.main.s-good { border-color: var(--green); }
+.tile.main.s-mid { border-color: var(--amber); }
+.tile.main.s-bad { border-color: var(--red); }
+#vis-form > .card:last-child { margin-bottom: 16px; }
+/* Arabic titles and cells keep right-to-left order but line up with the English layout. */
+#v-r-brand, #g-target { text-align: left; }
+.tool-out td[dir=auto]:not(.num), #v-result td[dir=auto]:not(.num) { text-align: left; }

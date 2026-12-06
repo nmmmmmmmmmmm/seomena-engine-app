@@ -12,6 +12,7 @@ import { createLeadLog, STATUSES } from './backend/leadlog.mjs';
 import { PRICES } from './config/prices.mjs';
 import { geoCheckUrl, geoCheckHtml, readHtmlFile } from './backend/geo.mjs';
 import * as Tools from './backend/tools.mjs';
+import * as Vis from './backend/visibility.mjs';
 import * as V from './backend/validate.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -227,6 +228,40 @@ function registerIpc() {
   handle('tools:compare', (p = {}) => Tools.compare(V.siteUrl(p.url)));
   handle('tools:rss', (p = {}) => Tools.rss(V.siteUrl(p.url)));
   handle('tools:kg', (p = {}) => Tools.kg(V.str(p.query, 200, 'Search', { required: true }), settings.getKey('kg')));
+
+  // AI visibility. Keys come from Settings here and never go to the renderer or into files.
+  const visKeys = () => Object.fromEntries(Vis.ENGINE_IDS.map((e) => [e, settings.getKey(Vis.ENGINE_KEY[e])]).filter(([, k]) => k));
+  const visDir = () => Vis.configsDir(settings.get().reportsDir);
+  handle('visibility:meta', () => {
+    const s = settings.get(); const keys = visKeys();
+    return { engines: Vis.ENGINE_LIST.map((e) => ({ ...e, hasKey: !!keys[e.id], model: (s.models || {})[e.id] || e.defaultModel })), runs: s.visibilityRuns || 3, limits: Vis.LIMITS, configs: Vis.listConfigs(visDir()) };
+  });
+  handle('visibility:start', (config) => {
+    for (const j of jobs.values()) if (j.kind === 'visibility') throw new V.InputError('An AI visibility run is already going.');
+    const cfg = Vis.normalizeConfig(config);
+    const keys = visKeys();
+    if (!cfg.engines.some((e) => keys[e])) throw new V.InputError('None of the chosen engines has a key. Add one in Settings.');
+    const jobId = randomUUID(); const ctrl = new AbortController();
+    jobs.set(jobId, { kind: 'visibility', ctrl });
+    Vis.runVisibilityJob({ config: cfg, keys, outDir: settings.get().reportsDir, signal: ctrl.signal, onProgress: (x) => send('job:progress', { jobId, ...x }) })
+      .then((result) => send('job:done', { jobId, kind: 'visibility', result }))
+      .catch((err) => send('job:done', { jobId, kind: 'visibility', cancelled: err && err.name === 'AbortError', error: err && err.name === 'AbortError' ? 'Run cancelled. Nothing was saved.' : Vis.scrubKeys(String(err && err.message || err), keys).slice(0, 300) }))
+      .finally(() => jobs.delete(jobId));
+    const used = cfg.engines.filter((e) => keys[e]);
+    return { jobId, ...Vis.estimate({ ...cfg, engines: used }) };
+  });
+  handle('visibility:cancel', (jobId) => { const j = jobs.get(String(jobId)); if (j && j.kind === 'visibility') j.ctrl.abort(); return !!j; });
+  handle('visibility:configs', () => Vis.listConfigs(visDir()));
+  handle('visibility:saveConfig', (config) => { const r = Vis.saveConfig(visDir(), config); return { id: r.id, configs: Vis.listConfigs(visDir()) }; });
+  handle('visibility:loadConfig', (id) => Vis.loadConfig(visDir(), id));
+  handle('visibility:deleteConfig', async (id) => {
+    const f = Vis.configPath(visDir(), id);
+    if (!existsSync(f)) throw new V.InputError('That saved client no longer exists.');
+    const ok = await dialog.showMessageBox(win, { type: 'question', buttons: ['Move to Recycle Bin', 'Cancel'], defaultId: 1, cancelId: 1, title: 'Delete saved client', message: 'Move this saved client to the Recycle Bin?', detail: basename(f) });
+    if (ok.response !== 0) return null;
+    await shell.trashItem(f);
+    return Vis.listConfigs(visDir());
+  });
 
   // Save text the user made (sitemap, schema). The kind decides the file type; the path comes from the save dialog.
   handle('files:saveText', (p = {}) => {

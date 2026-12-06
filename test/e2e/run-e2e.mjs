@@ -3,7 +3,7 @@
 //   node test/e2e/run-e2e.mjs --screenshots   also saves screenshots to docs/screenshots/
 import { _electron as electron } from 'playwright-core';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, existsSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -289,6 +289,90 @@ try {
   await win.waitForTimeout(200);
   check((await app.evaluate(() => globalThis.__opened)).some((u) => u.startsWith('https://status.search.google.com')), 'update link opens in the browser');
   await shot('toolbox-updates');
+
+  console.log('AI visibility');
+  // Fake OpenAI and Perplexity in the main process; any other AI API call fails the test. Keys are fake.
+  await app.evaluate(() => {
+    const real = globalThis.fetch; globalThis.__ai = [];
+    globalThis.fetch = async (url, init = {}) => {
+      const u = String(url);
+      if (u.startsWith('https://api.openai.com/') || u.startsWith('https://api.perplexity.ai/')) {
+        globalThis.__ai.push({ u, auth: !!(init.headers && init.headers.authorization) });
+        await new Promise((ok) => setTimeout(ok, 60));
+        const body = u.includes('openai')
+          ? { output: [{ type: 'message', content: [{ type: 'output_text', text: 'سيو مينا is a good choice in Amman. Others: Rank Pro.', annotations: [{ type: 'url_citation', url: 'https://seo-mena.com/' }] }] }] }
+          : { choices: [{ message: { content: 'Rank Pro is popular. Also see directory.example.' } }], citations: ['https://directory.example/amman-seo'] };
+        return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
+      }
+      if (/generativelanguage|anthropic\.com/.test(u)) throw new Error('unexpected AI call');
+      return real(url, init);
+    };
+  });
+  const FAKE_OPENAI = 'sk-FAKE-e2e-openai-0000abcd'; const FAKE_PPLX = 'pplx-FAKE-e2e-0000efgh';
+  await win.evaluate(async ([a, b]) => { await window.api.settings.setKey('openai', a); await window.api.settings.setKey('perplexity', b); }, [FAKE_OPENAI, FAKE_PPLX]);
+  await win.click('#nav button[data-screen="visibility"]');
+  await win.waitForSelector('#v-engines input[value="openai"]');
+  check(!(await win.isDisabled('#v-engines input[value="openai"]')) && await win.isChecked('#v-engines input[value="perplexity"]'), 'engines with keys are on');
+  check(await win.isDisabled('#v-engines input[value="gemini"]') && (await win.textContent('#v-engines')).includes('Add the Anthropic key in Settings'), 'engines without keys are off, with "add key in Settings"');
+  await shot('visibility-empty');
+  await win.fill('#v-brand', 'سيو مينا');
+  await win.fill('#v-domain', 'seo-mena.com');
+  await win.fill('#v-aliases', 'SEO MENA');
+  await win.fill('#v-comps', 'Rank Pro | رانك برو');
+  await win.fill('#v-questions', 'ما أفضل شركة سيو في عمّان؟\nBest SEO agency in Amman?');
+  await win.fill('#v-runs', '2');
+  check((await win.textContent('#v-estimate')).startsWith('8 calls: 2 questions × 2 engines × 2 runs'), 'call count shown before running');
+  check(await win.getAttribute('#v-questions', 'dir') === 'auto' && await win.getAttribute('#v-brand', 'dir') === 'auto', 'Arabic fields keep their own direction');
+  await win.click('#v-save');
+  await win.waitForSelector('#v-saved option[value="سيو_مينا"]', { state: 'attached' });
+  check(existsSync(join(documents, 'SEO MENA Engine', 'reports', 'visibility-configs', 'سيو_مينا.json')), 'client saved in reports/visibility-configs');
+  await shot('visibility-form');
+  await win.click('#v-run');
+  await win.waitForSelector('#v-progress-card:not([hidden])');
+  check(await win.isDisabled('#v-run'), 'Run is disabled while running');
+  await win.waitForSelector('#v-result:not([hidden])', { timeout: 60000 });
+  check((await win.textContent('#v-tiles .tile.main .v')).trim() === '50%', 'mention rate shown (named by ChatGPT, not by Perplexity)');
+  check((await win.textContent('#v-r-gaps')).includes('directory.example'), 'gap sources listed');
+  check((await win.textContent('#v-tiles')).includes('95%'), '95% interval shown');
+  check((await win.$$('#v-r-engines tbody tr')).length === 2 && (await win.$$('#v-r-prompts tbody tr')).length === 2, 'per-engine and per-question tables');
+  check((await win.textContent('#v-r-cited')).includes('directory.example'), 'cited sites listed');
+  const ai = await app.evaluate(() => globalThis.__ai);
+  check(ai.length === 8 && ai.every((x) => x.auth), '8 calls, keys sent to the APIs only in headers');
+  const repDir = join(documents, 'SEO MENA Engine', 'reports');
+  const visFiles = readdirSync(repDir).filter((f) => f.includes('-ai-visibility-'));
+  check(visFiles.some((f) => f.endsWith('.html')) && visFiles.some((f) => f.endsWith('.json')), 'HTML and JSON report written');
+  check(visFiles.every((f) => { const t = readFileSync(join(repDir, f), 'utf8'); return !t.includes(FAKE_OPENAI) && !t.includes(FAKE_PPLX); }), 'no key in the report files');
+  check(!(await win.content()).includes(FAKE_OPENAI), 'no key in the page');
+  await win.evaluate(() => { document.getElementById('main').scrollTop = document.getElementById('v-result').offsetTop - 16; });
+  await shot('visibility-result');
+  await win.click('#v-open');
+  await win.waitForTimeout(800);
+  const vv = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map((w) => ({ url: decodeURIComponent(w.webContents.getURL()), js: w.webContents.getLastWebPreferences().javascript })));
+  check(vv.some((v) => v.url.includes('-ai-visibility-') && v.js === false), 'visibility report opens in the viewer');
+  if (SHOTS) {
+    const viewer = app.windows().find((w) => w !== win);
+    if (viewer) { await viewer.setViewportSize({ width: 1100, height: 800 }).catch(() => {}); await viewer.waitForTimeout(500); await viewer.screenshot({ path: join(shotDir, 'visibility-report.png') }); }
+  }
+  await app.evaluate(({ BrowserWindow }) => { for (const w of BrowserWindow.getAllWindows()) if (w.webContents.getURL().endsWith('.html') && !w.webContents.getURL().endsWith('index.html')) w.close(); });
+  // Cancel a second run.
+  await win.click('#v-run');
+  await win.waitForSelector('#v-cancel:not([hidden])');
+  await win.waitForTimeout(150);
+  await win.click('#v-cancel');
+  await win.waitForFunction(() => document.getElementById('v-status').textContent === 'Cancelled', null, { timeout: 15000 });
+  check(!(await win.isDisabled('#v-run')), 'cancel stops the run and enables Run again');
+  // Load and delete the saved client (Recycle Bin and confirm are stubbed).
+  await win.fill('#v-brand', '');
+  await win.click('#v-load');
+  await win.waitForFunction(() => document.getElementById('v-brand').value === 'سيو مينا');
+  check((await win.inputValue('#v-comps')) === 'Rank Pro | رانك برو', 'Load fills the form from the saved client');
+  await app.evaluate(({ dialog, shell }) => { globalThis.__trashed = []; dialog.showMessageBox = async () => ({ response: 0 }); shell.trashItem = async (p) => { globalThis.__trashed.push(p); }; });
+  await win.click('#v-delete');
+  await win.waitForTimeout(300);
+  check((await app.evaluate(() => globalThis.__trashed)).some((p) => p.endsWith('سيو_مينا.json')), 'Delete moves the saved client to the Recycle Bin');
+  await win.click('#nav button[data-screen="reports"]');
+  await win.waitForSelector('#rep-rows tr td .btn');
+  check((await win.textContent('#rep-rows')).includes('AI visibility'), 'Reports lists the AI visibility report');
 
   console.log('Console');
   check(errors.length === 0, 'no console errors' + (errors.length ? ': ' + errors.join(' | ') : ''));

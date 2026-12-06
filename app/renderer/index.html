@@ -15,7 +15,7 @@
       <button data-screen="lead">Lead check</button>
       <button data-screen="geo">GEO check</button>
       <button data-screen="toolbox">Toolbox</button>
-      <button data-screen="visibility">AI visibility <span class="soon">Soon</span></button>
+      <button data-screen="visibility">AI visibility</button>
       <button data-screen="reports">Reports</button>
       <button data-screen="settings">Settings</button>
     </nav>
@@ -363,9 +363,73 @@
       </div>
     </section>
 
+    <!-- AI visibility -->
     <section class="screen" id="screen-visibility" hidden>
-      <div class="screen-head"><h1>AI visibility</h1><p class="muted">Measure how often ChatGPT, Gemini, Perplexity and Claude name a client.</p></div>
-      <div class="card placeholder">This screen comes in milestone M4.</div>
+      <div class="screen-head"><h1>AI visibility</h1><p class="muted">Ask ChatGPT, Gemini, Perplexity and Claude the questions customers ask, several times each, and measure how often they name the client.</p></div>
+      <div class="card">
+        <div class="row">
+          <div class="field grow"><label for="v-saved">Saved clients</label><select id="v-saved"></select></div>
+          <div class="btns"><button type="button" class="btn" id="v-load">Load</button><button type="button" class="btn danger" id="v-delete">Delete</button></div>
+        </div>
+      </div>
+      <form id="vis-form" autocomplete="off">
+        <div class="card">
+          <h2>Client</h2>
+          <div class="cols2">
+            <div class="stack">
+              <div class="field"><label for="v-brand">Brand name</label><input type="text" id="v-brand" dir="auto" placeholder="SEO MENA"></div>
+              <div class="field"><label for="v-domain">Website domain</label><input type="text" id="v-domain" dir="ltr" placeholder="seo-mena.com" spellcheck="false"></div>
+              <div class="field"><label for="v-aliases">Other names (one per line, Arabic and English)</label><textarea id="v-aliases" dir="auto" class="short" placeholder="سيو مينا"></textarea></div>
+            </div>
+            <div class="field"><label for="v-comps">Competitors (one per line; add other names after |)</label><textarea id="v-comps" dir="auto" class="tall" placeholder="Smile Clinic | عيادة سمايل | smileclinic.jo"></textarea></div>
+          </div>
+        </div>
+        <div class="card">
+          <h2 class="with-hint">Questions</h2>
+          <p class="hint">One per line, in Arabic or English, the way a customer would ask.</p>
+          <textarea id="v-questions" dir="auto" class="tall" placeholder="ما أفضل شركة سيو في عمّان؟&#10;Best SEO agency in Amman?"></textarea>
+        </div>
+        <div class="card">
+          <h2>Engines and runs</h2>
+          <div class="engines" id="v-engines"></div>
+          <div class="row top-gap">
+            <div class="field narrow"><label for="v-runs">Runs per question</label><input type="number" id="v-runs" min="1" max="10" step="1"></div>
+            <p class="hint grow" id="v-estimate"></p>
+          </div>
+          <details class="advanced top-gap">
+            <summary>Advanced: models</summary>
+            <div class="cols4 top-gap" id="v-models"></div>
+            <p class="hint top-gap">Defaults come from Settings. Change them here for this client only.</p>
+          </details>
+          <div class="btns top-gap">
+            <button type="submit" class="btn primary" id="v-run">Run</button>
+            <button type="button" class="btn" id="v-cancel" hidden>Cancel</button>
+            <button type="button" class="btn" id="v-save">Save client</button>
+          </div>
+          <div class="note error top-gap" id="v-error" hidden></div>
+        </div>
+      </form>
+      <div class="card" id="v-progress-card" hidden>
+        <div class="out-head"><h3 id="v-status">Running</h3><span class="count" id="v-pct"></span></div>
+        <div class="progress"><div id="v-bar"></div></div>
+        <pre class="log" id="v-log"></pre>
+      </div>
+      <div id="v-result" hidden>
+        <div class="card">
+          <div class="out-head">
+            <div><h2 id="v-r-brand" dir="auto"></h2><p class="muted" id="v-r-meta"></p></div>
+            <div class="btns"><button type="button" class="btn primary" id="v-open">Open HTML report</button><button type="button" class="btn" id="v-folder">Show in folder</button></div>
+          </div>
+          <div class="tiles" id="v-tiles"></div>
+          <div class="note warn top-gap" id="v-r-note" hidden></div>
+        </div>
+        <div class="card"><h2>By engine</h2><div id="v-r-engines"></div></div>
+        <div class="card"><h2>By question</h2><div id="v-r-prompts"></div></div>
+        <div class="cols2">
+          <div class="card"><h2 class="with-hint">Most cited sites</h2><p class="hint">Sites the engines used as sources.</p><div id="v-r-cited"></div></div>
+          <div class="card"><h2 class="with-hint">Gap sources</h2><p class="hint">Sites cited when the client was not named: where to get listed, quoted or reviewed.</p><div id="v-r-gaps"></div></div>
+        </div>
+      </div>
     </section>
 
     <!-- Reports -->
@@ -430,5 +494,6 @@
 <script src="app.js"></script>
 <script src="geo.js"></script>
 <script src="toolbox.js"></script>
+<script src="visibility.js"></script>
 </body>
 </html>

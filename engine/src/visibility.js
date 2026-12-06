@@ -14,7 +14,9 @@ export const ENGINES = {
 
 const norm = (s) => String(s || '').toLowerCase().normalize('NFKC').replace(/[ً-ْٰـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/[​-‏‪-‮⁦-⁩]/g, '');
 const hostOf = (u) => { try { return new URL(u).host.toLowerCase().replace(/^www\./, ''); } catch (e) { return ''; } };
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const sleep = (ms, signal) => new Promise((r) => { const t = setTimeout(done, ms); function done() { clearTimeout(t); if (signal) signal.removeEventListener('abort', done); r(); } if (signal) signal.addEventListener('abort', done, { once: true }); });
+// Optional cancel: an AbortSignal stops the run; askEngine and trackVisibility then reject with an AbortError.
+const abortError = () => { const e = new Error('Visibility run cancelled'); e.name = 'AbortError'; return e; };
 
 // 95% Wilson interval for a proportion — honest error bars for small samples.
 export function wilson(k, n, z = 1.96) {
@@ -36,7 +38,7 @@ function collect(o, texts, urls, d = 0) {
 }
 
 // One question to one engine → { text, urls, error }
-export async function askEngine(engine, prompt, { keys = {}, models = {}, fetch: f = fetch, timeout = 60000 } = {}) {
+export async function askEngine(engine, prompt, { keys = {}, models = {}, fetch: f = fetch, timeout = 60000, signal = null } = {}) {
   const E = ENGINES[engine]; if (!E) return { error: 'unknown engine ' + engine };
   const key = keys[engine] || (typeof process !== 'undefined' && process.env[E.key]);
   if (!key) return { error: 'no key (' + E.key + ')', skipped: true };
@@ -46,7 +48,9 @@ export async function askEngine(engine, prompt, { keys = {}, models = {}, fetch:
   if (engine === 'gemini') { url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`; init = { headers: {}, body: { contents: [{ role: 'user', parts: [{ text: prompt }] }], tools: [{ google_search: {} }] } }; }
   if (engine === 'perplexity') { url = 'https://api.perplexity.ai/chat/completions'; init = { headers: { authorization: 'Bearer ' + key }, body: { model, messages: [{ role: 'user', content: prompt }] } }; }
   if (engine === 'claude') { url = 'https://api.anthropic.com/v1/messages'; init = { headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01' }, body: { model, max_tokens: 1200, messages: [{ role: 'user', content: prompt }], tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 3 }] } }; }
+  if (signal && signal.aborted) throw abortError();
   const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), timeout);
+  const onCancel = signal ? () => ctrl.abort() : null; if (onCancel) signal.addEventListener('abort', onCancel, { once: true });
   try {
     const r = await f(url, { method: 'POST', headers: { 'content-type': 'application/json', ...init.headers }, body: JSON.stringify(init.body), signal: ctrl.signal });
     const j = await r.json().catch(() => ({}));
@@ -57,7 +61,10 @@ export async function askEngine(engine, prompt, { keys = {}, models = {}, fetch:
     else if (engine === 'openai') { collect(j.output || j, texts, urls); }
     else { collect((j.content || []).filter((b) => b.type === 'text'), texts, urls); collect((j.content || []).filter((b) => b.type !== 'text'), [], urls); }
     return { text: texts.join('\n').trim(), urls: [...new Set(urls)] };
-  } catch (e) { return { error: e.name === 'AbortError' ? 'timeout' : String(e.message || e).slice(0, 160) }; } finally { clearTimeout(t); }
+  } catch (e) {
+    if (signal && signal.aborted) throw abortError();
+    return { error: e.name === 'AbortError' ? 'timeout' : String(e.message || e).slice(0, 160) };
+  } finally { clearTimeout(t); if (onCancel) signal.removeEventListener('abort', onCancel); }
 }
 
 // Where does each entity appear in one answer? → [{ name, pos }] sorted by first mention
@@ -72,7 +79,7 @@ export function mentions(text, entities) {
 }
 
 // config: { brand: {name, aliases, domain}, competitors: [...], prompts: ["..." | {text, lang, topic}], engines: [...], runs: 3, models: {} }
-export async function trackVisibility(config, { keys = {}, fetch: f = fetch, delay = 400, log = () => {} } = {}) {
+export async function trackVisibility(config, { keys = {}, fetch: f = fetch, delay = 400, log = () => {}, signal = null } = {}) {
   const brand = config.brand; const comps = config.competitors || [];
   const entities = [brand, ...comps];
   const engines = (config.engines || Object.keys(ENGINES)).filter((e) => ENGINES[e]);
@@ -83,17 +90,19 @@ export async function trackVisibility(config, { keys = {}, fetch: f = fetch, del
     for (const p of prompts) {
       for (let r = 0; r < runs; r++) {
         if (skipped.has(eng)) break;
+        if (signal && signal.aborted) throw abortError();
         log(`${eng} · run ${r + 1}/${runs} · ${p.text.slice(0, 60)}`);
-        const a = await askEngine(eng, p.text, { keys, models: config.models || {}, fetch: f });
+        const a = await askEngine(eng, p.text, { keys, models: config.models || {}, fetch: f, signal });
         if (a.skipped) { skipped.add(eng); break; }
         if (a.error) { errors.push({ engine: eng, prompt: p.text, error: a.error }); continue; }
         const m = mentions(a.text, entities);
         const cited = a.urls.map(hostOf).filter(Boolean);
         answers.push({ engine: eng, prompt: p.text, lang: p.lang || (/[؀-ۿ]/.test(p.text) ? 'ar' : 'en'), run: r + 1, mentions: m, brandRank: (m.find((x) => x.name === brand.name) || {}).rank || null, brandCited: brand.domain ? cited.some((h) => h === brand.domain.replace(/^www\./, '') || h.endsWith('.' + brand.domain.replace(/^www\./, ''))) : false, cited, chars: a.text.length, excerpt: a.text.slice(0, 600) });
-        if (delay) await sleep(delay);
+        if (delay) await sleep(delay, signal);
       }
     }
   }
+  if (signal && signal.aborted) throw abortError();
   return { ...summarise(answers, entities, brand), config: { brand, competitors: comps, engines, runs, prompts: prompts.map((p) => p.text) }, skipped: [...skipped], errors, answers, at: new Date().toISOString() };
 }
 

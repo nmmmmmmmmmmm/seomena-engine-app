@@ -30,6 +30,10 @@ contextBridge.exposeInMainWorld('api', {
     sitemap: call('tools:sitemap'), openCsv: call('tools:openCsv'), hreflang: call('tools:hreflang'), compare: call('tools:compare'),
     rss: call('tools:rss'), kg: call('tools:kg'),
   },
+  visibility: {
+    meta: call('visibility:meta'), start: call('visibility:start'), cancel: call('visibility:cancel'), configs: call('visibility:configs'),
+    saveConfig: call('visibility:saveConfig'), loadConfig: call('visibility:loadConfig'), deleteConfig: call('visibility:deleteConfig'),
+  },
   files: { saveText: call('files:saveText') },
   shell: { openWhatsApp: call('shell:openWhatsApp'), openExternal: call('shell:openExternal') },
   on: { progress: listen('job:progress'), done: listen('job:done') },
