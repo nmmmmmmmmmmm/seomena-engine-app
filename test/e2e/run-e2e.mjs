@@ -30,6 +30,9 @@ const check = (cond, msg) => { if (cond) console.log('  ok  ' + msg); else { fai
 const site = await startStaticServer(join(root, 'test/fixtures/site'));
 const geoSite = await startStaticServer(join(root, 'engine/test/fixtures'));
 // The toolbox fixture server refuses ClaudeBot, like a firewall rule would.
+const stClient = await startStaticServer(join(root, 'test/fixtures/strategy/client'));
+const stCompA = await startStaticServer(join(root, 'test/fixtures/strategy/compa'));
+const stCompB = await startStaticServer(join(root, 'test/fixtures/strategy/compb'));
 const toolsSite = await startStaticServer(join(root, 'test/fixtures/tools-site'), { onRequest: (req, res) => { if (/ClaudeBot/.test(req.headers['user-agent'] || '')) { res.writeHead(403); res.end('Forbidden'); return true; } return false; } });
 // SEOMENA_E2E_EXE=path/to/packaged/app, or --packaged (after npm run pack:linux / npm run dist), runs the same checks against a packaged build.
 const PACKAGED = { linux: 'dist/linux-unpacked/seomena-engine-app', win32: 'dist/win-unpacked/SEO MENA Engine.exe' };
@@ -38,7 +41,7 @@ if (exe && !existsSync(exe)) { console.log('Packaged app not found: ' + exe + '\
 if (exe) console.log('Testing the packaged app: ' + exe);
 const args = exe ? [] : [root];
 if (process.platform === 'linux') args.push('--no-sandbox', '--password-store=basic');
-const env = { ...process.env, SEOMENA_USER_DATA: userData, SEOMENA_DOCUMENTS: documents, SEOMENA_HIDDEN: '', SEOMENA_TEST_KEYSTORE: 'basic' };
+const env = { ...process.env, SEOMENA_USER_DATA: userData, SEOMENA_DOCUMENTS: documents, SEOMENA_HIDDEN: '', SEOMENA_TEST_KEYSTORE: 'basic', SEOMENA_SUGGEST_DELAY_MS: '0' };
 delete env.NODE_OPTIONS;
 const app = await electron.launch(exe ? { executablePath: exe, args, env } : { args, env });
 const errors = [];
@@ -61,7 +64,7 @@ try {
   check(font, 'Readex Pro loaded (Arabic and Latin)');
 
   console.log('Screens');
-  for (const s of ['audit', 'lead', 'geo', 'toolbox', 'visibility', 'reports', 'settings']) {
+  for (const s of ['audit', 'strategy', 'lead', 'geo', 'toolbox', 'visibility', 'reports', 'settings']) {
     await win.click(`#nav button[data-screen="${s}"]`);
     await win.waitForSelector(`#screen-${s}:not([hidden])`);
     const h = await win.textContent(`#screen-${s} h1`);
@@ -70,12 +73,12 @@ try {
 
   console.log('Shortcuts and About');
   await win.click('#nav button[data-screen="audit"]');
-  await win.keyboard.press('Control+3');
+  await win.keyboard.press('Control+4');
   await win.waitForSelector('#screen-geo:not([hidden])');
-  check(await win.getAttribute('#nav button[data-screen="geo"]', 'title') === 'Ctrl+3', 'Ctrl+3 opens GEO check (shown as a tooltip)');
-  await win.keyboard.press('Control+7');
+  check(await win.getAttribute('#nav button[data-screen="geo"]', 'title') === 'Ctrl+4', 'Ctrl+4 opens GEO check (shown as a tooltip)');
+  await win.keyboard.press('Control+8');
   await win.waitForSelector('#screen-settings:not([hidden])');
-  check(true, 'Ctrl+7 opens Settings');
+  check(true, 'Ctrl+8 opens Settings');
   await app.evaluate(({ dialog }) => { globalThis.__boxes = []; dialog.showMessageBox = async (w, o) => { globalThis.__boxes.push(o || w); return { response: 0 }; }; });
   await win.click('#about');
   await win.waitForTimeout(200);
@@ -211,10 +214,26 @@ try {
   const gj = join(tmp, 'export', 'geo.json');
   check(existsSync(gj) && JSON.parse(readFileSync(gj, 'utf8')).pillarsHit === '16/16', 'Export JSON writes the engine result');
 
+  // From here on, autocomplete, Google Trends and the Anthropic API are faked in the main process (local sites stay real).
+  await app.evaluate((_e, file) => { const req = process.getBuiltinModule('module').createRequire(file); const m = req(file); globalThis.__fakeNet = m.makeFakeFetch(globalThis.fetch); globalThis.fetch = globalThis.__fakeNet; }, join(root, 'test/helpers/fake-net.cjs'));
+
   console.log('Toolbox');
   const tool = async (t) => { await win.click(`#tb-nav button[data-tool="${t}"]`); await win.waitForSelector(`#tool-${t}:not([hidden])`); };
   await win.click('#nav button[data-screen="toolbox"]');
-  await win.waitForSelector('#tool-robots:not([hidden])');
+  await win.waitForSelector('#tool-ideas:not([hidden])');
+  await win.fill('#t-ideas-seed', 'تبييض الاسنان');
+  await win.click('#t-ideas-form button[type=submit]');
+  await win.waitForSelector('#t-ideas-out table', { timeout: 60000 });
+  const ideasText = await win.textContent('#t-ideas-out');
+  check((await win.$$('#t-ideas-out tbody tr')).length > 5 && ideasText.includes('اسعار تبييض الاسنان'), 'Keyword ideas: autocomplete ideas listed');
+  check(ideasText.includes('Buy / price') && ideasText.includes('Jobs'), 'Keyword ideas: intent labels');
+  await shot('toolbox-keyword-ideas');
+  await tool('trending');
+  await win.click('#t-trending-form button[type=submit]');
+  await win.waitForSelector('#t-trending-out table');
+  check((await win.textContent('#t-trending-out')).includes('تبييض الاسنان بالفحم'), 'Trending now: trending searches with traffic');
+  await shot('toolbox-trending');
+  await tool('robots');
   check((await win.$$('#t-robots-ua option')).length >= 10, 'robots tester lists crawlers');
   await win.fill('#t-robots-url', toolsSite.origin + '/private/page.html');
   await win.selectOption('#t-robots-ua', '*');
@@ -393,13 +412,83 @@ try {
   await win.waitForSelector('#rep-rows tr td .btn');
   check((await win.textContent('#rep-rows')).includes('AI visibility'), 'Reports lists the AI visibility report');
 
+  console.log('Client strategy');
+  const FAKE_ANT = 'sk-ant-FAKE-e2e-strategy-0000ijkl';
+  await app.evaluate(() => { globalThis.fetch = globalThis.__fakeNet; }); // drop the AI visibility wrapper, keep the fake internet
+  await win.click('#nav button[data-screen="strategy"]');
+  await win.waitForSelector('#st-countries input');
+  check(await win.isVisible('#st-nokey'), 'asks for the Anthropic key when it is missing');
+  await win.evaluate(async (k) => { await window.api.settings.setKey('anthropic', k); }, FAKE_ANT);
+  await win.click('#nav button[data-screen="audit"]'); await win.click('#nav button[data-screen="strategy"]');
+  await win.waitForFunction(() => document.getElementById('st-nokey').hidden);
+  await shot('strategy-empty');
+  await win.fill('#st-nameAr', 'عيادة سمايل للاختبار');
+  await win.fill('#st-nameEn', 'Smile Test Clinic');
+  await win.fill('#st-website', stClient.origin);
+  await win.selectOption('#st-industry', 'dental');
+  await win.fill('#st-oneLiner', 'عيادة اسنان في عمان: تبييض وزراعة وتقويم');
+  await win.fill('#st-services', 'تبييض الاسنان | 120 دينار\nزراعة الاسنان\nتقويم الاسنان');
+  await win.fill('#st-locations', 'عمان\nخلدا');
+  await win.fill('#st-questions', 'كم يدوم التبييض؟\nهل الزراعة مؤلمة؟');
+  await win.fill('#st-experts', 'د. سارة | طبيبة اسنان | رقم ترخيص 1234');
+  await win.fill('#st-competitors', `مركز أ | ${stCompA.origin}\nعيادة ب | ${stCompB.origin}`);
+  await win.fill('#st-seasons', 'قبل الاعراس في الصيف');
+  await win.selectOption('#st-depth', 'quick');
+  await win.fill('#st-pages', '10');
+  await win.waitForFunction(() => /lookups/.test(document.getElementById('st-estimate').textContent));
+  check(/About \d+ autocomplete lookups/.test(await win.textContent('#st-estimate')) && (await win.textContent('#st-estimate')).includes('$'), 'estimate shown before running (lookups, time, AI cost)');
+  await win.click('#st-save');
+  await win.waitForSelector('#st-saved option[value="Smile_Test_Clinic"]', { state: 'attached' });
+  check(existsSync(join(documents, 'SEO MENA Engine', 'reports', 'clients', 'Smile_Test_Clinic.json')), 'client saved in reports/clients');
+  await stubDialogs(join(root, 'test/fixtures/gsc-queries.csv'), null);
+  await win.click('#st-gsc');
+  await win.waitForFunction(() => /2 Search Console queries/.test(document.getElementById('st-gsc-note').textContent));
+  check(true, 'Search Console CSV imported (2 queries)');
+  await win.evaluate(() => { document.getElementById('main').scrollTop = 0; });
+  await shot('strategy-form');
+  await win.click('#st-run');
+  await win.waitForSelector('#st-progress-card:not([hidden])');
+  await win.waitForSelector('#st-result:not([hidden])', { timeout: 120000 }).catch(async (e) => { console.log((await win.textContent('#st-log')).slice(-1500)); throw e; });
+  const stTiles = await win.textContent('#st-tiles');
+  check(/Keywordsfound\d+/.test(stTiles.replace(/\s+/g, '')) && stTiles.includes('GO'), 'result: keyword counts');
+  check(!(await win.isDisabled('#st-run')) && (await win.textContent('#st-log')).includes('Done:'), 'Run is enabled again and the log ends with Done');
+  check((await win.$$('#st-pillars .pillar-block')).length === 3, 'result: 3 pillars');
+  check((await win.textContent('#st-pillars')).includes('مركز أ'), 'result: competitor coverage from their pages');
+  check((await win.textContent('#st-pillars')).includes('Nobody yet') && (await win.textContent('#st-pillars')).includes('Improve'), 'result: gaps and pages to improve');
+  check((await win.$$('#st-calendar tbody tr')).length >= 5, 'result: content plan');
+  check((await win.textContent('#st-trends')).includes('تبييض الاسنان بالفحم'), 'result: zero-day topic');
+  check((await win.textContent('#st-places')).includes('Vezeeta Jordan'), 'result: third-party places');
+  const stDir = join(documents, 'SEO MENA Engine', 'reports');
+  const stFiles = readdirSync(stDir).filter((f) => f.startsWith('Smile_Test_Clinic-'));
+  const stJson = JSON.parse(readFileSync(join(stDir, stFiles.find((f) => f.includes('-strategy-') && f.endsWith('.json'))), 'utf8'));
+  check(stJson.keywords.some((k) => k.demandBasis === 'search-console' && k.gscImpressions === 120), 'Search Console impressions used as demand');
+  check(['-strategy-', '-keywords-', '-content-plan-'].every((x) => stFiles.some((f) => f.includes(x))), 'report, keywords CSV and content plan CSV written');
+  check(stFiles.every((f) => !readFileSync(join(stDir, f), 'utf8').includes(FAKE_ANT)), 'no key in the strategy files');
+  check((await app.evaluate(() => globalThis.__fakeNet.calls.keys)).every((k) => k === FAKE_ANT), 'key sent only to the Anthropic API header');
+  await win.evaluate(() => { document.getElementById('main').scrollTop = document.getElementById('st-result').offsetTop - 16; });
+  await shot('strategy-result');
+  await win.evaluate(() => document.getElementById('st-pillars').scrollIntoView());
+  await shot('strategy-pillars');
+  await win.click('#st-open');
+  await win.waitForTimeout(800);
+  const sv = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map((w) => ({ url: decodeURIComponent(w.webContents.getURL()), js: w.webContents.getLastWebPreferences().javascript })));
+  check(sv.some((v) => v.url.includes('-strategy-') && v.js === false), 'strategy report opens in the viewer');
+  if (SHOTS) {
+    const viewer = app.windows().find((w) => w !== win && w.url().includes('-strategy-'));
+    if (viewer) { await viewer.setViewportSize({ width: 1100, height: 800 }).catch(() => {}); await viewer.waitForTimeout(500); await viewer.screenshot({ path: join(shotDir, 'strategy-report.png') }); }
+  }
+  await app.evaluate(({ BrowserWindow }) => { for (const w of BrowserWindow.getAllWindows()) if (w.webContents.getURL().endsWith('.html') && !w.webContents.getURL().endsWith('index.html')) w.close(); });
+  await win.click('#nav button[data-screen="reports"]');
+  await win.waitForSelector('#rep-rows tr td .btn');
+  check((await win.textContent('#rep-rows')).includes('Strategy'), 'Reports lists the strategy report');
+
   console.log('Console');
   check(errors.length === 0, 'no console errors' + (errors.length ? ': ' + errors.join(' | ') : ''));
 } catch (e) {
   failures++; console.log('  FAIL ' + (e && e.stack || e));
 } finally {
   await app.close().catch(() => {});
-  await site.close(); await geoSite.close(); await toolsSite.close();
+  await site.close(); await geoSite.close(); await toolsSite.close(); await stClient.close(); await stCompA.close(); await stCompB.close();
   rmSync(tmp, { recursive: true, force: true });
 }
 console.log(failures ? `\n${failures} E2E CHECK(S) FAILED` : '\nALL E2E CHECKS PASSED');

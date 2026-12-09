@@ -251,3 +251,17 @@ details.advanced[open] summary { color: var(--ink); }
 /* Arabic titles and cells keep right-to-left order but line up with the English layout. */
 #v-r-brand, #g-target { text-align: left; }
 .tool-out td[dir=auto]:not(.num), #v-result td[dir=auto]:not(.num) { text-align: left; }
+
+/* Client strategy */
+.checks { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.checks .check { min-height: 32px; }
+.row.tight { gap: 12px; align-items: center; }
+.pill-core { background: var(--blue-50); color: var(--blue); }
+.pill-mid { background: #FFF8E6; color: var(--amber-ink); }
+.pillar-block + .pillar-block { margin-top: 20px; }
+.pillar-block h3 { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.plain-list { margin: 12px 0 0; padding-left: 18px; font-size: 13px; }
+.plain-list li { margin: 4px 0; }
+#st-r-client { text-align: left; }
+/* The opener box has an English placeholder: it reads left to right until there is Arabic text. */
+textarea.opener:placeholder-shown { direction: ltr; }

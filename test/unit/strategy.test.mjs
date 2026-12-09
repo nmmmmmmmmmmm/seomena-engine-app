@@ -1,0 +1,183 @@
+// One-button client strategy: free sources, scoring, AI steps (mocked) and the full run against local fixture sites.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, readFileSync, existsSync, readdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { startStaticServer } from '../helpers/static-server.mjs';
+import { makeFakeFetch, TRENDS_RSS } from '../helpers/fake-net.mjs';
+import { normKey, stem, stems, wordCount } from '../../app/backend/strategy/normalize.mjs';
+import { createSuggestClient, expandSeeds, expansionQueries, parseSuggest, createCollector } from '../../app/backend/strategy/suggest.mjs';
+import { parseTrendsRss, relevantTrends } from '../../app/backend/strategy/trends.mjs';
+import { sampleSite, pickPages } from '../../app/backend/strategy/sites.mjs';
+import { createLlm, priceOf, DEFAULT_STRATEGY_MODEL } from '../../app/backend/strategy/llm.mjs';
+import { intentOf, scoreOf, verdictOf, demandOf, winnabilityOf, calendar } from '../../app/backend/strategy/score.mjs';
+import { normalizeIntake, saveClient, loadClient, listClients, clientPath, parseGscCsv } from '../../app/backend/strategy/intake.mjs';
+import { runStrategyJob, estimateRun } from '../../app/backend/strategy/pipeline.mjs';
+import { placesFor } from '../../app/backend/strategy/offsite.mjs';
+
+const fx = (p) => fileURLToPath(new URL('../fixtures/strategy/' + p, import.meta.url));
+let client; let compa; let compb; let tmp;
+before(async () => { client = await startStaticServer(fx('client')); compa = await startStaticServer(fx('compa')); compb = await startStaticServer(fx('compb')); tmp = mkdtempSync(join(tmpdir(), 'seomena-strategy-')); });
+after(async () => { await client.close(); await compa.close(); await compb.close(); rmSync(tmp, { recursive: true, force: true }); });
+const KEY = 'sk-ant-FAKE-strategy-key-9999';
+const INTAKE = () => ({
+  nameAr: 'عيادة سمايل للاختبار', nameEn: 'Smile Test Clinic', website: client.origin, industry: 'dental', oneLiner: 'عيادة اسنان في عمان: تبييض وزراعة وتقويم',
+  services: 'تبييض الاسنان | 120 دينار\nزراعة الاسنان\nتقويم الاسنان', locations: 'عمان\nخلدا', countries: ['JO'], languages: ['ar', 'en'],
+  questions: 'كم يدوم التبييض؟\nهل الزراعة مؤلمة؟', experts: 'د. سارة | طبيبة اسنان | رقم ترخيص 1234', differentiators: 'طبيبة تقويم في خلدا',
+  competitors: `مركز أ | ${compa.origin}\nعيادة ب | ${compb.origin}`, seasons: 'قبل الاعراس في الصيف', pagesPerWeek: 2, depth: 'quick', maxCompetitorPages: 10,
+});
+
+test('normalisation: Arabic letters, diacritics, stems', () => {
+  assert.equal(normKey('أسعارُ  تبييضِ الأسنان؟'), 'اسعار تبييض الاسنان');
+  assert.equal(normKey('عيادة إنجليزي ى'), 'عياده انجليزي ي');
+  assert.equal(normKey('١٢٣ Dental'), '123 dental');
+  assert.equal(stem('الاسنان'), 'اسن'); assert.equal(stem('والخدمات'), 'خدم'); assert.equal(stem('clinics'), 'clinic');
+  assert.deepEqual(stems('افضل عيادة في عمان'), ['عياد', 'عمان']);
+  assert.equal(wordCount('تبييض الاسنان في المنزل'), 4);
+});
+
+test('autocomplete: queries per seed, parsing, collector signals', () => {
+  assert.ok(expansionQueries('تبييض الاسنان', 'ar', 'quick').length >= 20);
+  assert.ok(expansionQueries('teeth whitening', 'en', 'standard').some((q) => q === 'teeth whitening z'));
+  assert.deepEqual(parseSuggest('["q",["a","b"],[],{}]'), ['a', 'b']);
+  const c = createCollector();
+  c.add(['تبييض الاسنان', 'اسعار تبييض الاسنان'], { source: 'google', query: 'تبييض', lang: 'ar' });
+  c.add(['اسعار تبييض الأسنان'], { source: 'bing', query: 'اسعار تبييض الاسنان', lang: 'ar' });
+  const r = c.list().find((x) => x.key === 'اسعار تبييض الاسنان');
+  assert.deepEqual(r.sources.sort(), ['bing', 'google']); assert.equal(r.hits, 2); assert.equal(r.bestPos, 0);
+  assert.ok(r.minTyped < 0.4, 'typed only part of it');
+});
+
+test('autocomplete client: cache, rate limit, blocked source', async () => {
+  const f = makeFakeFetch(fetch);
+  const cacheDir = join(tmp, 'cache1');
+  const cl = createSuggestClient({ fetch: f, cacheDir, delayMs: 0 });
+  const a = await cl.get('google', 'تبييض الاسنان', { lang: 'ar', geo: 'JO' });
+  assert.ok(a.includes('اسعار تبييض الاسنان'));
+  const b = await createSuggestClient({ fetch: f, cacheDir, delayMs: 0 }).get('google', 'تبييض الاسنان', { lang: 'ar', geo: 'JO' });
+  assert.deepEqual(a, b); assert.equal(f.calls.suggest, 1, 'second answer came from the disk cache');
+  const fb = makeFakeFetch(fetch, { blockBing: true });
+  const res = await expandSeeds([{ text: 'تبييض الاسنان', lang: 'ar' }], { client: createSuggestClient({ fetch: fb, delayMs: 0 }), depth: 'quick', sources: ['google', 'bing'] });
+  assert.ok(res.keywords.length > 3, 'Google still answered');
+  assert.ok(res.notes.some((n) => /bing stopped answering/.test(n)));
+  assert.deepEqual(res.stats.blocked, ['bing']);
+}, { timeout: 60000 });
+
+test('trending RSS: parse and keep only items that match the client topics', () => {
+  const items = parseTrendsRss(TRENDS_RSS, 'JO');
+  assert.equal(items.length, 2); assert.equal(items[0].traffic, '500+'); assert.equal(items[0].trafficMin, 500);
+  assert.equal(items[0].news[0].url, 'https://news.example/teeth');
+  const rel = relevantTrends(items, ['تبييض الاسنان', 'زراعة الاسنان']);
+  assert.equal(rel.length, 1); assert.equal(rel[0].title, 'تبييض الاسنان بالفحم');
+});
+
+test('site sampler: sitemap, home links, robots.txt, other hosts and files skipped', async () => {
+  const a = await sampleSite(compa.origin + '/', { maxPages: 10 });
+  assert.equal(a.robotsFound, true); assert.equal(a.sitemapUrls, 5);
+  assert.ok(a.pages.some((p) => p.h1 === 'زراعة الاسنان في عمان'));
+  assert.ok(!a.pages.some((p) => /pdf/.test(p.url)));
+  const b = await sampleSite(compb.origin + '/', { maxPages: 10 });
+  assert.ok(b.notes.some((n) => /No sitemap/.test(n)));
+  assert.ok(b.pages.some((p) => p.h1 === 'تبييض الاسنان بالليزر'));
+  assert.ok(!b.pages.some((p) => /private/.test(p.url)), 'robots.txt followed');
+  assert.ok(b.pages.every((p) => p.url.startsWith(compb.origin)), 'other hosts skipped');
+  assert.deepEqual(pickPages(['/a/', '/a/x/', '/b/', '/a/y/'], 'http://h.example', 2), ['http://h.example/a/', 'http://h.example/b/']);
+});
+
+test('AI client: forced tool JSON, retries, key never in errors', async () => {
+  const f = makeFakeFetch(fetch);
+  const llm = createLlm({ key: KEY, fetch: f });
+  const r = await llm.tool({ system: 's', user: 'u', name: 'seeds', description: 'd', schema: { type: 'object' } });
+  assert.ok(r.seeds.length >= 3); assert.equal(f.calls.keys[0], KEY);
+  assert.equal(llm.usage().calls, 1); assert.equal(llm.usage().model, DEFAULT_STRATEGY_MODEL); assert.ok(llm.usage().usd > 0);
+  const bad = createLlm({ key: KEY, fetch: makeFakeFetch(fetch, { anthropicFail: true }) });
+  await assert.rejects(() => bad.tool({ system: 's', user: 'u', name: 'seeds', description: 'd', schema: { type: 'object' } }), (e) => /HTTP 401/.test(e.message) && !e.message.includes(KEY));
+  let n = 0;
+  const flaky = async (u, init) => (++n < 2 ? new Response('{}', { status: 529, headers: { 'retry-after': '0' } }) : makeFakeFetch(fetch)(u, init));
+  const ok = await createLlm({ key: KEY, fetch: flaky }).tool({ system: 's', user: 'u', name: 'seeds', description: 'd', schema: { type: 'object' } });
+  assert.ok(ok.seeds); assert.equal(n, 2);
+  assert.throws(() => createLlm({ key: '' }), /No Anthropic key/);
+  assert.deepEqual(priceOf('claude-sonnet-5-5'), [2, 10]); assert.deepEqual(priceOf('unknown-model'), [2, 10]);
+}, { timeout: 30000 });
+
+test('intent rules and score formula', () => {
+  assert.equal(intentOf('اسعار تبييض الاسنان'), 'transactional');
+  assert.equal(intentOf('افضل طبيب اسنان'), 'commercial');
+  assert.equal(intentOf('كيف ابيض اسناني'), 'informational');
+  assert.equal(intentOf('وظيفة طبيب اسنان في عمان'), 'jobs');
+  assert.equal(intentOf('طبيب اسنان في عمان', { locations: ['عمان'] }), 'local');
+  assert.equal(intentOf('dentist near me'), 'local');
+  assert.equal(intentOf('مركز أ للاسنان', { competitorNames: ['مركز أ'] }), 'navigational');
+  assert.equal(scoreOf({ value: 5, demand: 5, win: 5, click: 5, relevance: 5 }), 100);
+  assert.equal(scoreOf({ value: 4, demand: 3, win: 3, click: 4, relevance: 5 }), 72);
+  assert.equal(verdictOf(90, 'jobs', 5), 'NO'); assert.equal(verdictOf(72, 'commercial', 4), 'GO'); assert.equal(verdictOf(55, 'commercial', 4), 'MAYBE'); assert.equal(verdictOf(80, 'commercial', 1), 'NO');
+  assert.equal(demandOf({ sources: [] }, { impressions: 999 }).basis, 'search-console');
+  assert.ok(demandOf({ sources: ['google', 'bing', 'youtube'], hits: 8, bestPos: 0, minTyped: 0.3 }).value > demandOf({ sources: ['google'], hits: 1, bestPos: 8, minTyped: 1 }).value);
+  assert.ok(winnabilityOf('تبييض الاسنان في المنزل بسرعة', { coverage: 0 }) > winnabilityOf('تبييض', { coverage: 4 }));
+  const cal = calendar([{ id: 'a', pillarCore: false, page_type: 'article', priority: 500, go: 3, maybe: 0 }, { id: 'b', pillarCore: true, page_type: 'service', priority: 10, go: 1, maybe: 0 }, { id: 'c', pillarCore: true, page_type: 'price', priority: 90, go: 1, maybe: 0 }], 2);
+  assert.deepEqual(cal.map((r) => [r.cluster, r.week]), [['b', 1], ['c', 1], ['a', 2]], 'money pages first, 2 a week');
+});
+
+test('intake: validation, saved clients, Search Console CSV', () => {
+  const i = normalizeIntake(INTAKE());
+  assert.equal(i.services.length, 3); assert.equal(i.services[0].price, '120 دينار');
+  assert.equal(i.competitors[0].name, 'مركز أ'); assert.equal(i.competitors[0].website, compa.origin + '/');
+  assert.equal(i.experts[0].credentials, 'رقم ترخيص 1234'); assert.equal(i.website, client.origin + '/');
+  assert.deepEqual(normalizeIntake(i), i, 'normalising twice changes nothing');
+  assert.throws(() => normalizeIntake({ ...INTAKE(), nameAr: '', nameEn: '' }), /business name/);
+  assert.throws(() => normalizeIntake({ ...INTAKE(), services: '' }), /at least one service/);
+  assert.throws(() => normalizeIntake({ ...INTAKE(), oneLiner: '' }), /required/);
+  assert.throws(() => normalizeIntake({ ...INTAKE(), pagesPerWeek: 0 }), /Pages per week/);
+  const dir = join(tmp, 'clients');
+  const s = saveClient(dir, INTAKE());
+  assert.equal(s.id, 'Smile_Test_Clinic');
+  assert.deepEqual(listClients(dir).map((c) => c.name), ['Smile Test Clinic']);
+  assert.deepEqual(loadClient(dir, s.id), normalizeIntake(INTAKE()));
+  assert.throws(() => clientPath(dir, '../x'), /not valid/);
+  const g = parseGscCsv('﻿Top queries,Clicks,Impressions,CTR,Position\nتبييض الاسنان,3,120,2.5%,8.4\n"dentist, amman",0,40,0%,21\n');
+  assert.deepEqual(g[0], { query: 'تبييض الاسنان', clicks: 3, impressions: 120, position: 8.4 });
+  assert.equal(g[1].query, 'dentist, amman');
+  assert.throws(() => parseGscCsv('a,b\n1,2'), /not a Search Console/);
+  assert.ok(placesFor('dental').some((p) => p.name === 'Vezeeta Jordan'));
+});
+
+test('full run: keywords, map, gaps, zero-day, off-site, briefs and files; no key in files', async () => {
+  const log = []; const f = makeFakeFetch(fetch, { anthropicLog: log });
+  const out = join(tmp, 'reports'); const prog = [];
+  const est = estimateRun(INTAKE());
+  assert.ok(est.lookups > 100 && est.usdHigh > est.usdLow && est.sites === 3);
+  const gscRows = [{ query: 'تبييض الاسنان', clicks: 3, impressions: 120, position: 8.4 }];
+  const r = await runStrategyJob({ intake: INTAKE(), key: KEY, outDir: out, cacheDir: join(tmp, 'cache2'), gscRows, onProgress: (p) => prog.push(p), deps: { fetch: f, delayMs: 0 } });
+  for (const p of Object.values(r.files)) assert.ok(existsSync(p), p);
+  assert.match(r.files.html, /Smile_Test_Clinic-strategy-\d{4}-\d{2}-\d{2}\.html$/);
+  for (const p of Object.values(r.files)) assert.ok(!readFileSync(p, 'utf8').includes(KEY), 'key in ' + p);
+  assert.deepEqual([...new Set(log.map((x) => x.name))], ['seeds', 'topical_map', 'assign', 'offsite', 'briefs']);
+  const S = JSON.parse(readFileSync(r.files.json, 'utf8'));
+  const c = (id) => S.clusters.find((x) => x.id === id);
+  assert.equal(c('p1c1').action, 'improve'); assert.ok(c('p1c1').clientPage.endsWith('/services/whitening/'));
+  assert.equal(c('p1c2').gap, 'competitors-only'); assert.deepEqual(c('p1c2').coveredBy, ['مركز أ']);
+  assert.equal(c('p3c2').gap, 'open');
+  assert.ok(S.keywords.some((k) => k.verdict === 'GO'), 'GO keywords');
+  assert.ok(S.keywords.filter((k) => /وظيفة/.test(k.keyword)).every((k) => k.verdict === 'NO'), 'job searches are NO');
+  const gk = S.keywords.find((k) => k.key === 'تبييض الاسنان'); assert.equal(gk.demandBasis, 'search-console'); assert.equal(gk.gscImpressions, 120);
+  assert.equal(S.trends.length, 1); assert.equal(S.trends[0].title, 'تبييض الاسنان بالفحم');
+  assert.ok(S.offsite.places.some((p) => p.verify));
+  assert.ok(S.briefs.length >= 4 && S.briefs[0].answer_first);
+  assert.ok(S.calendar[0].page_type === 'service' || S.calendar[0].page_type === 'price', 'money pages first');
+  assert.ok(S.links.some((l) => l.from === 'p1c2' && l.to === 'pillar:p1'));
+  const csv = readFileSync(r.files.keywords, 'utf8'); assert.ok(csv.startsWith('﻿keyword,score,verdict')); assert.ok(csv.includes('تبييض الاسنان'));
+  const html = readFileSync(r.files.html, 'utf8');
+  for (const s of ['Topical map: pillars and clusters', 'Content gap', 'Zero-day: publish first', 'Third-party presence and trust', 'Page briefs', 'Website standards']) assert.ok(html.includes(s), s);
+  assert.ok(!/<script/i.test(html), 'report needs no JavaScript');
+  assert.equal(r.card.counts.clusters, 6); assert.ok(r.card.counts.go > 0);
+  assert.equal(prog.at(-1).pct, 1); assert.ok(prog.filter((p) => p.pct != null).every((p, i, a) => i === 0 || p.pct >= a[i - 1].pct - 0.2));
+}, { timeout: 120000 });
+
+test('full run: cancel stops it and writes nothing', async () => {
+  const out = join(tmp, 'reports-cancel'); const ctrl = new AbortController();
+  const f = makeFakeFetch(fetch);
+  await assert.rejects(() => runStrategyJob({ intake: INTAKE(), key: KEY, outDir: out, signal: ctrl.signal, onProgress: (p) => { if (p.line && /Expanding/.test(p.line)) ctrl.abort(); }, deps: { fetch: f, delayMs: 5 } }), (e) => e.name === 'AbortError');
+  assert.ok(!existsSync(out) || readdirSync(out).length === 0);
+}, { timeout: 60000 });

@@ -12,6 +12,7 @@
     <img class="logo" src="img/seomena-logo.svg" alt="SEO MENA">
     <nav class="nav" id="nav">
       <button data-screen="audit">Audit</button>
+      <button data-screen="strategy">Client strategy</button>
       <button data-screen="lead">Lead check</button>
       <button data-screen="geo">GEO check</button>
       <button data-screen="toolbox">Toolbox</button>
@@ -165,6 +166,101 @@
       </div>
     </section>
 
+    <!-- Client strategy -->
+    <section class="screen" id="screen-strategy" hidden>
+      <div class="screen-head"><h1>Client strategy</h1><p class="muted">One run turns the client intake into keyword research, pillars and clusters, a content gap, zero-day topics, a third-party plan and page briefs. Free data sources and the Anthropic key from Settings.</p></div>
+      <div class="card">
+        <div class="row">
+          <div class="field grow"><label for="st-saved">Saved clients</label><select id="st-saved"></select></div>
+          <div class="btns"><button type="button" class="btn" id="st-load">Load</button><button type="button" class="btn" id="st-new">New client</button><button type="button" class="btn danger" id="st-delete">Delete</button></div>
+        </div>
+      </div>
+      <form id="st-form" autocomplete="off">
+        <div class="card">
+          <h2>Business</h2>
+          <div class="cols2">
+            <div class="field"><label for="st-nameAr">Name in Arabic</label><input type="text" id="st-nameAr" dir="rtl" placeholder="عيادة الابتسامة" spellcheck="false"></div>
+            <div class="field"><label for="st-nameEn">Name in English</label><input type="text" id="st-nameEn" dir="ltr" placeholder="Smile Clinic" spellcheck="false"></div>
+            <div class="field"><label for="st-website">Website</label><input type="text" id="st-website" dir="ltr" placeholder="example.com" spellcheck="false"></div>
+            <div class="field"><label for="st-industry">Industry</label><select id="st-industry"></select></div>
+          </div>
+          <div class="cols2 top-gap">
+            <div class="field"><label for="st-oneLiner">What the business does (one sentence, owner's words)</label><textarea id="st-oneLiner" dir="auto" class="short " placeholder=""></textarea></div>
+            <div class="field"><label for="st-goal">Main goal for the next 6 months</label><textarea id="st-goal" dir="auto" class="short " placeholder=""></textarea></div>
+          </div>
+          <div class="cols2 top-gap">
+            <div class="field"><label for="st-services">Services, most important first (one per line: service | price)</label><textarea id="st-services" dir="auto" class="short tall" placeholder="تبييض الاسنان | 120 دينار"></textarea></div>
+            <div class="stack">
+              <div class="field"><label for="st-locations">Areas and cities served (one per line)</label><textarea id="st-locations" dir="auto" class="short " placeholder="عمان&#10;خلدا"></textarea></div>
+              <div class="field"><span class="label">Countries (for trends and autocomplete)</span><div class="checks" id="st-countries"></div></div>
+              <div class="field"><span class="label">Page languages</span><div class="checks"><label class="check"><input type="checkbox" id="st-lang-ar" checked> Arabic</label><label class="check"><input type="checkbox" id="st-lang-en"> English</label></div></div>
+            </div>
+          </div>
+        </div>
+        <div class="card">
+          <h2>Customers</h2>
+          <div class="cols2">
+            <div class="field"><label for="st-customers">Who buys</label><textarea id="st-customers" dir="auto" class="short " placeholder=""></textarea></div>
+            <div class="field"><label for="st-problems">Problems customers come with (one per line)</label><textarea id="st-problems" dir="auto" class="short " placeholder=""></textarea></div>
+            <div class="field"><label for="st-questions">Questions customers ask most (one per line)</label><textarea id="st-questions" dir="auto" class="short tall" placeholder=""></textarea></div>
+            <div class="stack"><div class="field"><label for="st-customerWords">Words customers use (one per line)</label><textarea id="st-customerWords" dir="auto" class="short " placeholder="عفش&#10;أثاث"></textarea></div><div class="field"><label for="st-objections">Objections and complaints (one per line)</label><textarea id="st-objections" dir="auto" class="short " placeholder=""></textarea></div></div>
+          </div>
+        </div>
+        <div class="card">
+          <h2>Expertise and competitors</h2>
+          <div class="cols2">
+            <div class="field"><label for="st-experts">Experts (one per line: name | title | credentials)</label><textarea id="st-experts" dir="auto" class="short " placeholder="د. سارة | طبيبة اسنان | رقم ترخيص"></textarea></div>
+            <div class="field"><label for="st-differentiators">What sets them apart (facts, one per line)</label><textarea id="st-differentiators" dir="auto" class="short " placeholder=""></textarea></div>
+            <div class="field"><label for="st-proof">Proof: cases, numbers, awards (one per line)</label><textarea id="st-proof" dir="auto" class="short " placeholder=""></textarea></div>
+            <div class="field"><label for="st-competitors">Competitors (one per line: name | website)</label><textarea id="st-competitors" dir="auto" class="short " placeholder="مركز الابتسامة | example.com"></textarea></div>
+            <div class="field"><label for="st-listings">Where they are listed today (one per line)</label><textarea id="st-listings" dir="ltr" class="short " placeholder=""></textarea></div>
+            <div class="field"><label for="st-seasons">Seasons (one per line)</label><textarea id="st-seasons" dir="auto" class="short " placeholder=""></textarea></div>
+          </div>
+          <div class="top-gap"><div class="field"><label for="st-rules">Claims to avoid and advertising rules (one per line)</label><textarea id="st-rules" dir="auto" class="short " placeholder=""></textarea></div></div>
+        </div>
+        <div class="card">
+          <h2>Run</h2>
+          <div class="row">
+            <div class="field narrow"><label for="st-depth">Keyword depth</label><select id="st-depth"><option value="quick">Quick</option><option value="standard" selected>Standard</option><option value="deep">Deep</option></select></div>
+            <div class="field narrow"><label for="st-pages">Pages read per site</label><input type="number" id="st-pages" min="5" max="100" value="25"></div>
+            <div class="field narrow"><label for="st-perweek">Pages to publish a week</label><input type="number" id="st-perweek" min="1" max="10" value="2"></div>
+            <div class="field grow"><span class="label">Search Console (optional, real data)</span><div class="row tight"><button type="button" class="btn small" id="st-gsc">Import Queries CSV</button><span class="hint" id="st-gsc-note">No Search Console data for this client.</span></div></div>
+          </div>
+          <p class="hint top-gap" id="st-estimate"></p>
+          <div class="note warn" id="st-nokey" hidden>Add the Anthropic key in Settings. The run uses it for the topical map, keyword checks and briefs.</div>
+          <div class="btns top-gap">
+            <button type="submit" class="btn primary" id="st-run">Run strategy</button>
+            <button type="button" class="btn" id="st-cancel" hidden>Cancel</button>
+            <button type="button" class="btn" id="st-save">Save client</button>
+          </div>
+          <div class="note error top-gap" id="st-error" hidden></div>
+        </div>
+      </form>
+      <div class="card" id="st-progress-card" hidden>
+        <div class="out-head"><h3 id="st-status">Running</h3><span class="count" id="st-pct"></span></div>
+        <div class="progress"><div id="st-bar"></div></div>
+        <pre class="log" id="st-log"></pre>
+      </div>
+      <div id="st-result" hidden>
+        <div class="card">
+          <div class="out-head">
+            <div><h2 id="st-r-client" dir="auto"></h2><p class="muted" id="st-r-meta"></p></div>
+            <div class="btns"><button type="button" class="btn primary" id="st-open">Open report</button><button type="button" class="btn" id="st-folder">Show in folder</button></div>
+          </div>
+          <div class="tiles" id="st-tiles"></div>
+          <dl class="kv wide top-gap" id="st-entity"></dl>
+          <div class="note warn top-gap" id="st-notes" hidden></div>
+        </div>
+        <div class="card"><h2>Pillars and clusters</h2><div id="st-pillars"></div></div>
+        <div class="card"><h2>Content plan</h2><div id="st-calendar"></div></div>
+        <div class="card"><h2 class="with-hint">Top keywords</h2><p class="hint">Demand and winnability are estimates from free signals (0 to 5). All keywords are in the CSV file.</p><div id="st-keywords"></div></div>
+        <div class="cols2">
+          <div class="card"><h2>Zero-day topics</h2><div id="st-trends"></div></div>
+          <div class="card"><h2>Third-party places</h2><div id="st-places"></div></div>
+        </div>
+      </div>
+    </section>
+
     <!-- GEO check -->
     <section class="screen" id="screen-geo" hidden>
       <div class="screen-head"><h1>GEO check</h1><p class="muted">Check one page for AI-citation readiness: GEO-16 score, AutoGEO rules, GEO methods and manipulation risks.</p></div>
@@ -217,6 +313,8 @@
       <div class="screen-head"><h1>Toolbox</h1><p class="muted">Single-purpose technical SEO and GEO tools.</p></div>
       <div class="toolbox">
         <nav class="subnav" id="tb-nav">
+          <button type="button" data-tool="ideas">Keyword ideas</button>
+          <button type="button" data-tool="trending">Trending now</button>
           <button type="button" data-tool="robots">robots.txt tester</button>
           <button type="button" data-tool="aibots">AI bot access</button>
           <button type="button" data-tool="serp">SERP preview</button>
@@ -230,6 +328,30 @@
           <button type="button" data-tool="updates">Algorithm updates</button>
         </nav>
         <div class="tb-panels">
+
+          <div class="card tool" id="tool-ideas" hidden>
+            <h2 class="with-hint">Keyword ideas</h2>
+            <p class="hint">Real queries from Google, YouTube and Bing autocomplete for one seed, with intent and a demand estimate (0 to 5). Free sources give no search volumes.</p>
+            <form class="row" id="t-ideas-form" autocomplete="off">
+              <div class="field grow"><label for="t-ideas-seed">Seed keyword</label><input type="text" id="t-ideas-seed" dir="auto" placeholder="تبييض الاسنان"></div>
+              <div class="field narrow"><label for="t-ideas-geo">Country</label><select id="t-ideas-geo"></select></div>
+              <div class="field narrow"><label for="t-ideas-depth">Depth</label><select id="t-ideas-depth"><option value="quick">Quick</option><option value="standard">Standard</option></select></div>
+              <button type="submit" class="btn primary">Find ideas</button>
+            </form>
+            <div class="note error" id="t-ideas-error" hidden></div>
+            <div class="tool-out" id="t-ideas-out"></div>
+          </div>
+
+          <div class="card tool" id="tool-trending" hidden>
+            <h2 class="with-hint">Trending now</h2>
+            <p class="hint">Google Trends trending searches by country, with approximate traffic. Use them to publish first on new topics.</p>
+            <form class="row" id="t-trending-form" autocomplete="off">
+              <div class="field narrow"><label for="t-trending-geo">Country</label><select id="t-trending-geo"></select></div>
+              <button type="submit" class="btn primary">Show trends</button>
+            </form>
+            <div class="note error" id="t-trending-error" hidden></div>
+            <div class="tool-out" id="t-trending-out"></div>
+          </div>
 
           <div class="card tool" id="tool-robots" hidden>
             <h2 class="with-hint">robots.txt tester</h2>
@@ -479,7 +601,7 @@
             <div class="field"><label for="m-perplexity">Perplexity</label><input type="text" id="m-perplexity" spellcheck="false"></div>
             <div class="field"><label for="m-claude">Anthropic</label><input type="text" id="m-claude" spellcheck="false"></div>
           </div>
-          <div class="row"><div class="field narrow"><label for="s-runs">Default runs per question</label><input type="number" id="s-runs" min="1" max="10" step="1"></div></div>
+          <div class="row"><div class="field narrow"><label for="s-runs">Default runs per question</label><input type="number" id="s-runs" min="1" max="10" step="1"></div><div class="field"><label for="s-strategy-model">Client strategy model (Anthropic)</label><input type="text" id="s-strategy-model" spellcheck="false"></div></div>
           <div class="btns"><button type="submit" class="btn">Save</button><span class="hint" id="m-saved"></span></div>
         </form>
       </div>
@@ -496,5 +618,6 @@
 <script src="geo.js"></script>
 <script src="toolbox.js"></script>
 <script src="visibility.js"></script>
+<script src="strategy.js"></script>
 </body>
 </html>

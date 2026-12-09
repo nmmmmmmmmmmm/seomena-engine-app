@@ -10,6 +10,10 @@ const listen = (ch) => (fn) => {
 
 contextBridge.exposeInMainWorld('api', {
   app: { info: call('app:info'), setScreen: call('app:setScreen'), about: call('app:about') },
+  strategy: {
+    meta: call('strategy:meta'), saveClient: call('strategy:saveClient'), loadClient: call('strategy:loadClient'), deleteClient: call('strategy:deleteClient'),
+    importGsc: call('strategy:importGsc'), estimate: call('strategy:estimate'), start: call('strategy:start'), cancel: call('strategy:cancel'),
+  },
   settings: {
     get: call('settings:get'), set: call('settings:set'), chooseFolder: call('settings:chooseFolder'),
     setKey: call('settings:setKey'), clearKey: call('settings:clearKey'), testKey: call('settings:testKey'),
@@ -28,7 +32,7 @@ contextBridge.exposeInMainWorld('api', {
     meta: call('tools:meta'), robots: call('tools:robots'), aiBots: call('tools:aiBots'), serp: call('tools:serp'), serpFromUrl: call('tools:serpFromUrl'),
     schemaTemplate: call('tools:schemaTemplate'), schema: call('tools:schema'), reviewLink: call('tools:reviewLink'),
     sitemap: call('tools:sitemap'), openCsv: call('tools:openCsv'), hreflang: call('tools:hreflang'), compare: call('tools:compare'),
-    rss: call('tools:rss'), kg: call('tools:kg'),
+    rss: call('tools:rss'), kg: call('tools:kg'), keywordIdeas: call('tools:keywordIdeas'), trending: call('tools:trending'),
   },
   visibility: {
     meta: call('visibility:meta'), start: call('visibility:start'), cancel: call('visibility:cancel'), configs: call('visibility:configs'),

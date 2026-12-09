@@ -123,7 +123,7 @@ $('r-copy').addEventListener('click', () => state.lastAudit && copy(state.lastAu
 $('r-rerun').addEventListener('click', () => $('audit-form').requestSubmit());
 
 // ---------- Reports ----------
-const TYPE_LABEL = { full: 'Full', mini: 'Mini', visibility: 'AI visibility' };
+const TYPE_LABEL = { full: 'Full', mini: 'Mini', visibility: 'AI visibility', strategy: 'Strategy' };
 async function loadReports() {
   try {
     const r = await call(api.reports.list);
@@ -187,6 +187,7 @@ async function loadSettings() {
   $('s-wa').value = s.whatsapp; $('s-max').value = s.maxPages; $('s-psi').checked = !!s.psi;
   for (const k of ['openai', 'gemini', 'perplexity', 'claude']) $('m-' + k).value = s.models[k] || '';
   $('s-runs').value = s.visibilityRuns || 3;
+  $('s-strategy-model').value = s.strategyModel || '';
   renderKeys(); renderPrices();
 }
 $('s-dir-change').addEventListener('click', async () => { const s = await call(api.settings.chooseFolder); state.settings = s; $('s-dir').textContent = s.reportsDir; });
@@ -197,7 +198,7 @@ $('s-form').addEventListener('submit', async (e) => {
 });
 $('s-models').addEventListener('submit', async (e) => {
   e.preventDefault();
-  try { state.settings = await call(api.settings.set, { models: Object.fromEntries(['openai', 'gemini', 'perplexity', 'claude'].map((k) => [k, $('m-' + k).value])), visibilityRuns: $('s-runs').value }); $('m-saved').textContent = 'Saved'; } catch (err) { $('m-saved').textContent = err.message; }
+  try { state.settings = await call(api.settings.set, { models: Object.fromEntries(['openai', 'gemini', 'perplexity', 'claude'].map((k) => [k, $('m-' + k).value])), visibilityRuns: $('s-runs').value, strategyModel: $('s-strategy-model').value }); $('m-saved').textContent = 'Saved'; } catch (err) { $('m-saved').textContent = err.message; }
   setTimeout(() => { $('m-saved').textContent = ''; }, 2500);
 });
 

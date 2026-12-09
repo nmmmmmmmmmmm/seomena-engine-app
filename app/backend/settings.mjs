@@ -17,6 +17,7 @@ export function defaults(documents) {
     maxPages: 40,
     psi: true,
     visibilityRuns: 3,
+    strategyModel: 'claude-sonnet-5-5',
     models: { openai: 'gpt-4.1-mini', gemini: 'gemini-2.5-flash', perplexity: 'sonar', claude: 'claude-haiku-4-5' },
     lastScreen: 'audit',
     window: { width: 1240, height: 820 },
@@ -60,6 +61,7 @@ export function createSettings({ dir, documents, safeStorage }) {
       if ('maxPages' in p) data.maxPages = Number(p.maxPages);
       if ('psi' in p) data.psi = !!p.psi;
       if ('visibilityRuns' in p) data.visibilityRuns = Number(p.visibilityRuns);
+      if ('strategyModel' in p) data.strategyModel = String(p.strategyModel).trim() || base.strategyModel;
       if ('lastScreen' in p) data.lastScreen = String(p.lastScreen);
       if ('window' in p) data.window = p.window;
       if ('models' in p) for (const [k, v] of Object.entries(p.models || {})) if (k in base.models) data.models[k] = String(v).trim() || base.models[k];

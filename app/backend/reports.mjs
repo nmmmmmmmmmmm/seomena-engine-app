@@ -4,11 +4,13 @@ import { join, resolve, sep } from 'node:path';
 
 const AUDIT = /^(.+)-(\d{4}-\d{2}-\d{2})-(report|mini)\.html$/;
 const VIS = /^(.+)-ai-visibility-(\d{4}-\d{2}-\d{2})\.html$/;
+const STRAT = /^(.+)-strategy-(\d{4}-\d{2}-\d{2})\.html$/;
 
 function scoreOf(jsonFile, kind) {
   try {
     const j = JSON.parse(readFileSync(jsonFile, 'utf8'));
     if (kind === 'visibility') return j.overall && j.overall.mentionRate != null ? Math.round(j.overall.mentionRate * 100) + '%' : null;
+    if (kind === 'strategy') return Array.isArray(j.keywords) ? j.keywords.filter((k) => k.verdict === 'GO').length + ' GO' : null;
     return j.scores && j.scores.overall != null ? j.scores.overall : null;
   } catch { return null; }
 }
@@ -19,7 +21,8 @@ export function listReports(dir) {
   const scores = new Map();
   for (const name of readdirSync(dir)) {
     let m; let row = null;
-    if ((m = VIS.exec(name))) row = { file: name, site: m[1].replace(/_/g, ' '), date: m[2], type: 'visibility', json: name.replace(/\.html$/, '.json') };
+    if ((m = STRAT.exec(name))) row = { file: name, site: m[1].replace(/_/g, ' '), date: m[2], type: 'strategy', json: name.replace(/\.html$/, '.json') };
+    else if ((m = VIS.exec(name))) row = { file: name, site: m[1].replace(/_/g, ' '), date: m[2], type: 'visibility', json: name.replace(/\.html$/, '.json') };
     else if ((m = AUDIT.exec(name))) row = { file: name, site: m[1], date: m[2], type: m[3] === 'report' ? 'full' : 'mini', json: `${m[1]}-${m[2]}.json` };
     if (!row) continue;
     const full = join(dir, name);
@@ -37,13 +40,13 @@ export function checkReportPath(dir, p) {
   const root = resolve(dir) + sep; const full = resolve(String(p || ''));
   if (!full.startsWith(root)) return null;
   const name = full.slice(root.length);
-  if (name.includes(sep) || !(AUDIT.test(name) || VIS.test(name))) return null;
+  if (name.includes(sep) || !(AUDIT.test(name) || VIS.test(name) || STRAT.test(name))) return null;
   return existsSync(full) ? full : null;
 }
 
 // When both HTML files of an audit are gone, its JSON goes too.
 export function orphanJson(dir, deletedFile) {
-  const m = AUDIT.exec(deletedFile); if (!m) { const v = VIS.exec(deletedFile); return v ? join(dir, deletedFile.replace(/\.html$/, '.json')) : null; }
+  const m = AUDIT.exec(deletedFile); if (!m) { const v = VIS.exec(deletedFile) || STRAT.exec(deletedFile); return v ? join(dir, deletedFile.replace(/\.html$/, '.json')) : null; }
   const base = `${m[1]}-${m[2]}`;
   if (existsSync(join(dir, base + '-report.html')) || existsSync(join(dir, base + '-mini.html'))) return null;
   const j = join(dir, base + '.json');

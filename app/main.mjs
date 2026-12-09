@@ -2,7 +2,7 @@
 import { app, BrowserWindow, ipcMain, shell, dialog, safeStorage, Menu, nativeImage } from 'electron';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, basename } from 'node:path';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { createSettings, testKey, KEY_NAMES } from './backend/settings.mjs';
 import { runAuditJob, ENGINE_VERSION } from './backend/audit.mjs';
@@ -13,11 +13,18 @@ import { PRICES } from './config/prices.mjs';
 import { geoCheckUrl, geoCheckHtml, readHtmlFile } from './backend/geo.mjs';
 import * as Tools from './backend/tools.mjs';
 import * as Vis from './backend/visibility.mjs';
+import { runStrategyJob, estimateRun } from './backend/strategy/pipeline.mjs';
+import * as Intake from './backend/strategy/intake.mjs';
+import { expandSeeds, createSuggestClient, SOURCES } from './backend/strategy/suggest.mjs';
+import { fetchTrending, COUNTRIES, CITIES } from './backend/strategy/trends.mjs';
+import { intentOf, demandOf } from './backend/strategy/score.mjs';
+import { INDUSTRIES } from './backend/strategy/offsite.mjs';
+import { normKey } from './backend/strategy/normalize.mjs';
 import * as V from './backend/validate.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const APP_NAME = 'SEO MENA Engine';
-const SCREENS = ['audit', 'lead', 'geo', 'toolbox', 'visibility', 'reports', 'settings'];
+const SCREENS = ['audit', 'strategy', 'lead', 'geo', 'toolbox', 'visibility', 'reports', 'settings'];
 
 // Tests point userData and Documents at a temporary folder.
 if (process.env.SEOMENA_USER_DATA) app.setPath('userData', process.env.SEOMENA_USER_DATA);
@@ -83,7 +90,7 @@ function openViewer(file) {
 function showAbout() {
   return dialog.showMessageBox(win, {
     type: 'info', title: 'About ' + APP_NAME, message: APP_NAME, icon: icon(),
-    detail: `App version ${app.getVersion()}\nEngine version ${ENGINE_VERSION}\nseo-mena.com\n\nShortcuts: Ctrl+1 to Ctrl+7 open the screens in sidebar order.`, buttons: ['OK', 'Open seo-mena.com'], defaultId: 0,
+    detail: `App version ${app.getVersion()}\nEngine version ${ENGINE_VERSION}\nseo-mena.com\n\nShortcuts: Ctrl+1 to Ctrl+8 open the screens in sidebar order.`, buttons: ['OK', 'Open seo-mena.com'], defaultId: 0,
   }).then((r) => { if (r.response === 1) shell.openExternal('https://seo-mena.com/'); return true; });
 }
 function buildMenu() {
@@ -120,6 +127,7 @@ function registerIpc() {
     if ('maxPages' in p) patch.maxPages = V.int(p.maxPages, 10, 200, 'Max pages');
     if ('psi' in p) patch.psi = !!p.psi;
     if ('visibilityRuns' in p) patch.visibilityRuns = V.int(p.visibilityRuns, 1, 10, 'Runs per question');
+    if ('strategyModel' in p) patch.strategyModel = V.str(p.strategyModel, 80, 'Strategy model');
     if ('models' in p && p.models && typeof p.models === 'object') patch.models = Object.fromEntries(Object.entries(p.models).map(([k, v]) => [k, V.str(v, 80, 'Model')]));
     return settings.set(patch);
   });
@@ -215,7 +223,7 @@ function registerIpc() {
   });
 
   // Toolbox. Network tools take a URL; key-based tools read the key from Settings here.
-  handle('tools:meta', () => ({ uas: Tools.ROBOTS_UAS, schemaTypes: Tools.SCHEMA_TYPES, links: Tools.links(), keys: { places: !!settings.getKey('places'), kg: !!settings.getKey('kg') } }));
+  handle('tools:meta', () => ({ uas: Tools.ROBOTS_UAS, schemaTypes: Tools.SCHEMA_TYPES, links: Tools.links(), countries: COUNTRIES, keys: { places: !!settings.getKey('places'), kg: !!settings.getKey('kg') } }));
   handle('tools:robots', (p = {}) => Tools.robots(V.siteUrl(p.url), V.oneOf(p.ua || 'googlebot', Tools.ROBOTS_UA_IDS, 'User agent')));
   handle('tools:aiBots', (p = {}) => Tools.aiBots(V.siteUrl(p.url)));
   handle('tools:serp', (p = {}) => Tools.serp(V.str(p.title, 300, 'Title'), V.str(p.desc, 1000, 'Description'), p.url ? V.siteUrl(p.url) : ''));
@@ -268,6 +276,67 @@ function registerIpc() {
     return Vis.listConfigs(visDir());
   });
 
+  // Client strategy. The Anthropic key stays here; autocomplete answers are cached in userData/cache/suggest.
+  const cDir = () => Intake.clientsDir(settings.get().reportsDir);
+  const gscFile = (id) => Intake.clientPath(cDir(), id).replace(/\.json$/, '.gsc.json');
+  const readGsc = (id) => { try { return id && existsSync(gscFile(id)) ? JSON.parse(readFileSync(gscFile(id), 'utf8')) : []; } catch { return []; } };
+  const suggestCache = () => join(app.getPath('userData'), 'cache', 'suggest');
+  const suggestDelay = () => { const n = Number(process.env.SEOMENA_SUGGEST_DELAY_MS); return Number.isFinite(n) && n >= 0 ? n : 350; };
+  handle('strategy:meta', () => ({ industries: INDUSTRIES, countries: COUNTRIES, hasKey: !!settings.getKey('anthropic'), model: settings.get().strategyModel, clients: Intake.listClients(cDir()) }));
+  handle('strategy:saveClient', (intake) => { const r = Intake.saveClient(cDir(), intake); return { id: r.id, clients: Intake.listClients(cDir()) }; });
+  handle('strategy:loadClient', (id) => ({ intake: Intake.loadClient(cDir(), id), gscRows: readGsc(id).length }));
+  handle('strategy:deleteClient', async (id) => {
+    const f = Intake.clientPath(cDir(), id);
+    if (!existsSync(f)) throw new V.InputError('That saved client no longer exists.');
+    const ok = await dialog.showMessageBox(win, { type: 'question', buttons: ['Move to Recycle Bin', 'Cancel'], defaultId: 1, cancelId: 1, title: 'Delete saved client', message: 'Move this saved client to the Recycle Bin?', detail: basename(f) });
+    if (ok.response !== 0) return null;
+    await shell.trashItem(f); if (existsSync(gscFile(id))) await shell.trashItem(gscFile(id));
+    return Intake.listClients(cDir());
+  });
+  handle('strategy:importGsc', async (id) => {
+    const f = Intake.clientPath(cDir(), id);
+    if (!existsSync(f)) throw new V.InputError('Save the client first.');
+    const r = await dialog.showOpenDialog(win, { title: 'Open the Search Console Queries export', properties: ['openFile'], filters: [{ name: 'CSV', extensions: ['csv'] }] });
+    if (r.canceled || !r.filePaths[0]) return null;
+    const rows = Intake.parseGscCsv(Tools.readCsvFile(r.filePaths[0]).csv);
+    writeFileSync(gscFile(id), JSON.stringify(rows));
+    return { rows: rows.length };
+  });
+  handle('strategy:estimate', (intake) => estimateRun(intake, { model: settings.get().strategyModel }));
+  handle('strategy:start', (p = {}) => {
+    for (const j of jobs.values()) if (j.kind === 'strategy') throw new V.InputError('A strategy run is already going.');
+    const intake = Intake.normalizeIntake(p.intake);
+    const key = settings.getKey('anthropic');
+    if (!key) throw new V.InputError('Add the Anthropic key in Settings first. The strategy run needs it.');
+    const id = p.id ? String(p.id) : null; const gscRows = id ? readGsc(id) : [];
+    const jobId = randomUUID(); const ctrl = new AbortController();
+    jobs.set(jobId, { kind: 'strategy', ctrl });
+    runStrategyJob({ intake, key, model: settings.get().strategyModel, outDir: settings.get().reportsDir, cacheDir: suggestCache(), gscRows, signal: ctrl.signal, onProgress: (x) => send('job:progress', { jobId, ...x }), deps: { delayMs: suggestDelay() } })
+      .then((result) => send('job:done', { jobId, kind: 'strategy', result }))
+      .catch((err) => send('job:done', { jobId, kind: 'strategy', cancelled: err && err.name === 'AbortError', error: err && err.name === 'AbortError' ? 'Run cancelled. Nothing was saved.' : String(err && err.message || err).split(key).join('[key]').slice(0, 300) }))
+      .finally(() => jobs.delete(jobId));
+    return { jobId };
+  });
+  handle('strategy:cancel', (jobId) => { const j = jobs.get(String(jobId)); if (j && j.kind === 'strategy') j.ctrl.abort(); return !!j; });
+
+  // Toolbox: keyword ideas (autocomplete expansion) and trending searches.
+  handle('tools:keywordIdeas', async (p = {}) => {
+    const seed = V.str(p.seed, 80, 'Seed keyword', { required: true });
+    const lang = V.oneOf(p.lang || (/[\u0600-\u06FF]/.test(seed) ? 'ar' : 'en'), ['ar', 'en'], 'Language');
+    const geo = V.oneOf(String(p.geo || 'JO').toUpperCase(), Object.keys(COUNTRIES), 'Country');
+    const depth = V.oneOf(p.depth || 'quick', ['quick', 'standard', 'deep'], 'Depth');
+    const client = createSuggestClient({ cacheDir: suggestCache(), delayMs: suggestDelay() });
+    const r = await expandSeeds([{ text: seed, lang }], { client, geo, depth, sources: SOURCES });
+    const rows = r.keywords.map((k) => { const d = demandOf(k); return { keyword: k.keyword, intent: intentOf(k.keyword, { locations: CITIES[geo] || [] }), demand: Math.round(d.value * 10) / 10, sources: k.sources, bestPos: k.bestPos + 1, hits: k.hits }; })
+      .sort((a, b) => b.demand - a.demand || a.bestPos - b.bestPos);
+    return { seed, lang, geo, depth, rows, stats: r.stats, notes: r.notes };
+  });
+  handle('tools:trending', (p = {}) => {
+    const geos = (Array.isArray(p.geos) ? p.geos : ['JO']).map((g) => String(g).toUpperCase()).filter((g) => COUNTRIES[g]).slice(0, 6);
+    if (!geos.length) throw new V.InputError('Choose a country.');
+    return fetchTrending(geos);
+  });
+
   // Save text the user made (sitemap, schema). The kind decides the file type; the path comes from the save dialog.
   handle('files:saveText', (p = {}) => {
     const kind = V.oneOf(p.kind, Object.keys(SAVE_KINDS), 'File type');
@@ -279,6 +348,7 @@ const SAVE_KINDS = {
   sitemap: { title: 'Save sitemap', ext: 'xml', filter: 'XML sitemap', name: 'sitemap.xml' },
   schema: { title: 'Save schema', ext: 'html', filter: 'HTML snippet', name: 'schema.html' },
   geo: { title: 'Export GEO check', ext: 'json', filter: 'JSON', name: 'geo-check.json' },
+  csv: { title: 'Save CSV', ext: 'csv', filter: 'CSV (Excel)', name: 'keywords.csv' },
 };
 async function saveText(kind, content, name) {
   const k = SAVE_KINDS[kind];

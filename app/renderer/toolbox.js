@@ -1,7 +1,7 @@
 // Toolbox screen. Uses helpers from app.js ($, el, call, toast, showError, copy).
 'use strict';
 
-const tb = { meta: null, tool: 'robots', serpTimer: null, schemaTimer: null, sitemapXml: '', schemaSnippet: '' };
+const tb = { meta: null, tool: 'ideas', ideas: null, serpTimer: null, schemaTimer: null, sitemapXml: '', schemaSnippet: '' };
 const BOT_LABEL = {
   gptbot: 'GPTBot', 'oai-searchbot': 'OAI-SearchBot', 'chatgpt-user': 'ChatGPT-User', perplexitybot: 'PerplexityBot', claudebot: 'ClaudeBot',
   bingbot: 'Bingbot', 'googlebot-smartphone': 'Googlebot smartphone', 'google-extended': 'Google-Extended', 'applebot-extended': 'Applebot-Extended',
@@ -45,6 +45,8 @@ async function loadToolbox() {
       $('t-robots-ua').replaceChildren(...tb.meta.uas.map(([id, label]) => el('option', { value: id, text: label })));
       $('t-schema-type').replaceChildren(...tb.meta.schemaTypes.map((t) => el('option', { value: t, text: t })));
       $('t-schema-type').value = 'LocalBusiness';
+      const geoOpts = () => Object.entries(tb.meta.countries).map(([id, name]) => el('option', { value: id, text: name }));
+      $('t-ideas-geo').replaceChildren(...geoOpts()); $('t-trending-geo').replaceChildren(...geoOpts());
       await resetSchema();
       renderUpdates();
     }
@@ -54,6 +56,27 @@ async function loadToolbox() {
   } catch (e) { toast(e.message); }
 }
 loaders.toolbox = loadToolbox;
+
+// Keyword ideas (autocomplete) and trending searches
+const INTENT_LABEL = { transactional: 'Buy / price', local: 'Local', commercial: 'Compare / choose', informational: 'Question', navigational: 'Brand', jobs: 'Jobs' };
+onSubmit('t-ideas-form', 'ideas', () => call(api.tools.keywordIdeas, { seed: $('t-ideas-seed').value, geo: $('t-ideas-geo').value, depth: $('t-ideas-depth').value }), (r, out) => {
+  tb.ideas = r;
+  const byIntent = {}; for (const x of r.rows) byIntent[x.intent] = (byIntent[x.intent] || 0) + 1;
+  put(out,
+    el('div', { class: 'out-head' }, el('p', { class: 'muted', text: `${r.rows.length} keyword ideas from ${r.stats.calls + r.stats.cached} lookups (${r.stats.cached} from cache). ` + Object.entries(byIntent).map(([k, n]) => `${INTENT_LABEL[k] || k} ${n}`).join(', ') + '.' }),
+      el('button', { type: 'button', class: 'btn small', id: 't-ideas-csv', text: 'Save CSV', onclick: () => saveText('csv', ideasCsv(tb.ideas), 'keyword-ideas.csv') })),
+    r.notes.length ? el('div', { class: 'note warn', text: r.notes.join(' ') }) : null,
+    table(['Keyword', 'Intent', 'Demand', 'Sources', 'Best position'], r.rows.slice(0, 300).map((x) => [x.keyword, INTENT_LABEL[x.intent] || x.intent, x.demand, x.sources.join(', '), x.bestPos]), [2, 4]));
+});
+function ideasCsv(r) {
+  const cell = (v) => { const s = String(v ?? ''); return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  return '\uFEFF' + [['keyword', 'intent', 'demand_estimate', 'sources', 'best_position'], ...r.rows.map((x) => [x.keyword, x.intent, x.demand, x.sources.join(' '), x.bestPos])].map((row) => row.map(cell).join(',')).join('\r\n') + '\r\n';
+}
+onSubmit('t-trending-form', 'trending', () => call(api.tools.trending, { geos: [$('t-trending-geo').value] }), (r, out) => {
+  put(out,
+    r.errors.length ? el('div', { class: 'note warn', text: r.errors.join('; ') }) : null,
+    table(['Trending search', 'Traffic', 'News'], r.items.map((x) => [x.title, x.traffic, x.news[0] ? el('span', { class: 'small', dir: 'auto', text: x.news[0].title }) : '']), [1]));
+});
 
 // robots.txt
 onSubmit('t-robots-form', 'robots', () => call(api.tools.robots, { url: $('t-robots-url').value, ua: $('t-robots-ua').value }), (r, out) => {
