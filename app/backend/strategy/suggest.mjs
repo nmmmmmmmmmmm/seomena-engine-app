@@ -4,7 +4,7 @@
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { normKey, isArabic } from './normalize.mjs';
+import { normKey, isArabic, stems, STOPWORDS } from './normalize.mjs';
 
 export const SOURCES = ['google', 'youtube', 'bing'];
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36';
@@ -77,12 +77,25 @@ export const MODIFIERS = {
 const LETTERS = { ar: 'ا ب ت ث ج ح خ د ذ ر ز س ش ص ض ط ظ ع غ ف ق ك ل م ن ه و ي'.split(' '), en: 'abcdefghijklmnopqrstuvwxyz'.split('') };
 export const DEPTHS = { quick: { letters: false, second: 0 }, standard: { letters: true, second: 0 }, deep: { letters: true, second: 12 } };
 
-// Queries to send for one seed.
+// Queries to send for one seed. A query that ends with a whole word gets a trailing space: without it Google and Bing
+// complete the last word itself ("شركة سيو" -> "شركة سيولة", "شركة سيوز"), with it they suggest the next word
+// ("شركة سيو في عمان"). Letter queries ("شركة سيو ب") stay as they are, because completing that letter is the point.
 export function expansionQueries(seed, lang, depth = 'standard') {
   const s = String(seed).trim(); const m = MODIFIERS[lang] || MODIFIERS.en; const d = DEPTHS[depth] || DEPTHS.standard;
-  const q = [s, ...m.before.map((w) => `${w} ${s}`), ...m.after.map((w) => `${s} ${w}`)];
+  const next = (w) => (STOPWORDS.has(normKey(w)) ? `${s} ${w} ` : `${s} ${w}`); // "في " asks for a place; "سعر" may become "اسعار"
+  const q = [`${s} `, ...m.before.map((w) => `${w} ${s} `), ...m.after.map(next)];
   if (d.letters) q.push(...(LETTERS[lang] || LETTERS.en).map((l) => `${s} ${l}`));
   return [...new Set(q)];
+}
+
+// Keeps a suggestion only when it contains the seed's words (light stems, so "عيادات" matches "عيادة" and "agencies"
+// matches "agency"). Short seeds need every word; seeds of 4+ words need three quarters. Drops completions of a
+// different word that only starts like the seed, and suggestions about something else.
+export function seedFilter(seed) {
+  const want = stems(seed);
+  if (!want.length) return () => true;
+  const need = want.length <= 3 ? want.length : Math.ceil(want.length * 0.75);
+  return (kw) => { const have = new Set(stems(kw)); return want.filter((w) => have.has(w)).length >= need; };
 }
 
 // Collects suggestions into one record per normalised keyword.
@@ -105,7 +118,8 @@ export function createCollector() {
 // Expands seeds through the sources. onProgress({done, total, line}). Returns { keywords, stats, notes }.
 export async function expandSeeds(seeds, { client, langs = null, geo = 'JO', depth = 'standard', sources = SOURCES, onProgress = () => {}, signal = null, maxKeywords = 3000 } = {}) {
   const col = createCollector(); const notes = [];
-  const jobs = [];
+  const jobs = []; const filters = new Map(); let offTopic = 0;
+  const keep = (list, seed) => { const ok = filters.get(seed) || seedFilter(seed); filters.set(seed, ok); const out = list.filter(ok); offTopic += list.length - out.length; return out; };
   for (const sd of seeds) {
     const lang = sd.lang || (isArabic(sd.text) ? 'ar' : 'en');
     if (langs && !langs.includes(lang)) continue;
@@ -119,8 +133,8 @@ export async function expandSeeds(seeds, { client, langs = null, geo = 'JO', dep
       if (signal && signal.aborted) throw abortError();
       if (col.size() >= maxKeywords) { done++; continue; }
       try {
-        const res = await client.get(src, j.q, { lang: j.lang, geo });
-        if (res && res.length) { col.add(res, { source: src, query: j.q, lang: j.lang }); for (const k of res) { const r = col.map.get(normKey(k)); if (r) r.seeds.add(j.seed); } }
+        const res = keep((await client.get(src, j.q, { lang: j.lang, geo })) || [], j.seed);
+        if (res.length) { col.add(res, { source: src, query: j.q, lang: j.lang }); for (const k of res) { const r = col.map.get(normKey(k)); if (r) r.seeds.add(j.seed); } }
       } catch (e) {
         if (e.name === 'AbortError') throw e;
         if (e.name === 'BlockedError') { notes.push(e.message + '; the run continued with the other sources.'); done += list.length - list.indexOf(j); onProgress({ done, total, line: e.message }); return; }
@@ -135,8 +149,12 @@ export async function expandSeeds(seeds, { client, langs = null, geo = 'JO', dep
     const top = col.list().filter((r) => r.sources.length >= 2).sort((a, b) => a.bestPos - b.bestPos || b.hits - a.hits).slice(0, second);
     for (const r of top) for (const src of sources) {
       if (signal && signal.aborted) throw abortError();
-      try { const res = await client.get(src, r.keyword, { lang: r.lang, geo }); if (res) col.add(res, { source: src, query: r.keyword, lang: r.lang }); } catch (e) { if (e.name === 'AbortError') throw e; }
+      try {
+        const res = keep((await client.get(src, `${r.keyword} `, { lang: r.lang, geo })) || [], r.seeds[0] || r.keyword);
+        if (res.length) { col.add(res, { source: src, query: r.keyword, lang: r.lang }); for (const k of res) { const x = col.map.get(normKey(k)); if (x) for (const sd of r.seeds) x.seeds.add(sd); } }
+      } catch (e) { if (e.name === 'AbortError') throw e; }
     }
   }
-  return { keywords: col.list(), stats: client.stats(), notes };
+  if (offTopic) notes.push(`${offTopic} suggestions were left out because they did not contain the seed words (often a different word that only starts the same way).`);
+  return { keywords: col.list(), stats: { ...client.stats(), offTopic }, notes };
 }

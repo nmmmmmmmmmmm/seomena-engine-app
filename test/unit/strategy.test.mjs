@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { startStaticServer } from '../helpers/static-server.mjs';
 import { makeFakeFetch, TRENDS_RSS } from '../helpers/fake-net.mjs';
 import { normKey, stem, stems, wordCount } from '../../app/backend/strategy/normalize.mjs';
-import { createSuggestClient, expandSeeds, expansionQueries, parseSuggest, createCollector } from '../../app/backend/strategy/suggest.mjs';
+import { createSuggestClient, expandSeeds, expansionQueries, parseSuggest, createCollector, seedFilter } from '../../app/backend/strategy/suggest.mjs';
 import { parseTrendsRss, relevantTrends } from '../../app/backend/strategy/trends.mjs';
 import { sampleSite, pickPages } from '../../app/backend/strategy/sites.mjs';
 import { createLlm, priceOf, DEFAULT_STRATEGY_MODEL } from '../../app/backend/strategy/llm.mjs';
@@ -33,7 +33,7 @@ test('normalisation: Arabic letters, diacritics, stems', () => {
   assert.equal(normKey('أسعارُ  تبييضِ الأسنان؟'), 'اسعار تبييض الاسنان');
   assert.equal(normKey('عيادة إنجليزي ى'), 'عياده انجليزي ي');
   assert.equal(normKey('١٢٣ Dental'), '123 dental');
-  assert.equal(stem('الاسنان'), 'اسن'); assert.equal(stem('والخدمات'), 'خدم'); assert.equal(stem('clinics'), 'clinic');
+  assert.equal(stem('الاسنان'), 'اسن'); assert.equal(stem('والخدمات'), 'خدم'); assert.equal(stem('clinics'), 'clinic'); assert.equal(stem('agencies'), 'agency');
   assert.deepEqual(stems('افضل عيادة في عمان'), ['عياد', 'عمان']);
   assert.equal(wordCount('تبييض الاسنان في المنزل'), 4);
 });
@@ -48,6 +48,27 @@ test('autocomplete: queries per seed, parsing, collector signals', () => {
   const r = c.list().find((x) => x.key === 'اسعار تبييض الاسنان');
   assert.deepEqual(r.sources.sort(), ['bing', 'google']); assert.equal(r.hits, 2); assert.equal(r.bestPos, 0);
   assert.ok(r.minTyped < 0.4, 'typed only part of it');
+});
+
+test('autocomplete: ask for the next word, drop completions of a different word', async () => {
+  const q = expansionQueries('شركة سيو', 'ar', 'standard');
+  assert.ok(q.includes('شركة سيو '), 'bare seed ends with a space');
+  assert.ok(q.includes('افضل شركة سيو '), 'before-modifier ends with a space');
+  assert.ok(q.includes('شركة سيو في '), 'a preposition after the seed asks for the next word');
+  assert.ok(q.includes('شركة سيو سعر'), 'a content word after the seed may still be completed');
+  assert.ok(q.includes('شركة سيو ب'), 'letter queries unchanged');
+  const ok = seedFilter('شركة سيو');
+  assert.ok(ok('شركة سيو في عمان')); assert.ok(ok('افضل شركات السيو في الاردن'), 'plural and article still match');
+  assert.ok(!ok('شركة سيوز القنيطرة')); assert.ok(!ok('شركة سيولة')); assert.ok(!ok('سيو مينا'));
+  const en = seedFilter('seo agency');
+  assert.ok(en('best seo agencies in amman')); assert.ok(!en('seo tools'));
+  assert.ok(seedFilter('how')('anything'), 'a seed of stop words keeps everything');
+  // A source that completes the last word: the noise is dropped and counted.
+  const noisy = async (u) => { const q = new URL(u).searchParams.get('q'); return new Response(JSON.stringify([q, q.endsWith(' ') ? [q.trim() + ' في عمان', q.trim() + ' في الاردن'] : ['شركة سيولة', 'شركة سيوز القنيطرة', 'شركة سيو مينا']]), { status: 200 }); };
+  const res = await expandSeeds([{ text: 'شركة سيو', lang: 'ar' }], { client: createSuggestClient({ fetch: noisy, delayMs: 0 }), depth: 'standard', sources: ['google'] });
+  const keys = res.keywords.map((k) => k.keyword);
+  assert.ok(keys.includes('شركة سيو في عمان')); assert.ok(!keys.some((k) => /سيولة|سيوز/.test(k)));
+  assert.ok(res.stats.offTopic > 0); assert.ok(res.notes.some((n) => /left out/.test(n)));
 });
 
 test('autocomplete client: cache, rate limit, blocked source', async () => {

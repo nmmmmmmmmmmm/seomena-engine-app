@@ -31,7 +31,7 @@ Every key has a **Test** button. Engines without a key are shown off on the AI v
 
 ## Client strategy: data and honesty
 The strategy run uses free sources only, checked on 9 Dec 2026:
-- Keyword ideas: Google, YouTube and Bing autocomplete (real queries people type, most popular first). Answers are cached for 7 days in the app's data folder and asked at a gentle rate.
+- Keyword ideas: Google, YouTube and Bing autocomplete (real queries people type, most popular first). Answers are cached for 7 days in the app's data folder and asked at a gentle rate. Each query ends with a space so the sources suggest the next word instead of completing the last one, and a suggestion is kept only when it contains the seed's words ("شركة سيو" keeps "شركة سيو في عمان" and drops "شركة سيولة").
 - Zero-day topics: Google Trends trending searches per country (public RSS, with approximate traffic).
 - Competitors and the client: their sitemaps and pages (robots.txt is followed).
 - Optional real data: the client's Search Console Queries export (CSV), and the latest AI visibility run for the same brand.

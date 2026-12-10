@@ -1,7 +1,7 @@
 {
   "name": "seomena-engine-app",
   "productName": "SEO MENA Engine",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "SEO MENA Engine desktop app: website audits and Google Maps lead check.",
   "main": "app/main.mjs",
   "type": "module",

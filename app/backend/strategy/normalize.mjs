@@ -31,7 +31,10 @@ const AR_PREFIXES = ['وال', 'بال', 'كال', 'فال', 'لل', 'ال'].map
 const AR_SUFFIXES = ['هما', 'كما', 'ات', 'ان', 'ون', 'ين', 'يه', 'ها', 'هم', 'ه', 'ي'].map(normKey);
 export function stem(token) {
   let t = normKey(token);
-  if (!isArabic(t)) return t.length > 4 && t.endsWith('s') && !t.endsWith('ss') ? t.slice(0, -1) : t;
+  if (!isArabic(t)) {
+    if (t.length > 4 && t.endsWith('ies')) return t.slice(0, -3) + 'y'; // agencies -> agency
+    return t.length > 4 && t.endsWith('s') && !t.endsWith('ss') ? t.slice(0, -1) : t;
+  }
   for (const p of AR_PREFIXES) if (t.startsWith(p) && t.length - p.length >= 3) { t = t.slice(p.length); break; }
   for (const s of AR_SUFFIXES) if (t.endsWith(s) && t.length - s.length >= 3) { t = t.slice(0, -s.length); break; }
   return t;
