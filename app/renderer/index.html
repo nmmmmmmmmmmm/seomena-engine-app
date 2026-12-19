@@ -11,19 +11,167 @@
   <aside class="sidebar">
     <img class="logo" src="img/seomena-logo.svg" alt="SEO MENA">
     <nav class="nav" id="nav">
-      <button data-screen="audit">Audit</button>
-      <button data-screen="strategy">Client strategy</button>
-      <button data-screen="lead">Lead check</button>
-      <button data-screen="geo">GEO check</button>
-      <button data-screen="toolbox">Toolbox</button>
-      <button data-screen="visibility">AI visibility</button>
-      <button data-screen="reports">Reports</button>
-      <button data-screen="settings">Settings</button>
+      <button data-screen="home"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg><span>Home</span></button>
+      <div class="nav-group">Research</div>
+      <button data-screen="strategy"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/></svg><span>Client strategy</span></button>
+      <button data-screen="keywords"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><span>Keyword research</span></button>
+      <div class="nav-group">Write</div>
+      <button data-screen="content"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg><span>Content editor</span></button>
+      <button data-screen="geolab"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6M10 3v6L4.5 18.5A1.6 1.6 0 0 0 6 21h12a1.6 1.6 0 0 0 1.5-2.5L14 9V3"/><path d="M7.5 15h9"/></svg><span>GEO Lab</span></button>
+      <div class="nav-group">Check</div>
+      <button data-screen="audit"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 18a8 8 0 1 1 16 0"/><path d="m12 18 4-6"/></svg><span>Audit</span></button>
+      <button data-screen="geo"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18"/></svg><span>GEO check</span></button>
+      <button data-screen="visibility"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span>AI visibility</span></button>
+      <button data-screen="gsc"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V4M4 20h16"/><path d="m7 15 4-4 3 3 5-6"/></svg><span>Search Console</span></button>
+      <div class="nav-group">Sell</div>
+      <button data-screen="lead"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg><span>Lead check</span></button>
+      <div class="nav-group">Library</div>
+      <button data-screen="reports"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/></svg><span>Reports</span></button>
+      <button data-screen="toolbox"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 6.5a4 4 0 0 0-5.4 5.4L4 17l3 3 5.1-5.1a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.5-2.5z"/></svg><span>Toolbox</span></button>
+      <button data-screen="settings"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg><span>Settings</span></button>
     </nav>
     <div class="foot"><div id="version"></div><button type="button" class="linkish" id="about">About and shortcuts</button></div>
   </aside>
 
   <main class="main" id="main">
+    <div class="topbar" id="topbar">
+      <label class="client-pick" for="client-switch"><span>Client</span><select id="client-switch" aria-label="Active client"></select></label>
+      <span class="chip" id="tb-site" hidden></span>
+      <span class="grow"></span>
+      <button type="button" class="chip chip-btn" id="tb-inbox" hidden></button>
+      <button type="button" class="chip chip-btn" id="tb-gsc" hidden></button>
+    </div>
+
+    <!-- Home -->
+    <section class="screen wide" id="screen-home" hidden>
+      <div class="home-hero" id="h-hero"></div>
+      <div class="note import-banner" id="h-inbox" hidden></div>
+      <div id="h-import" hidden></div>
+      <div class="card" id="h-edit" hidden>
+        <h2>Client details for the workspace</h2>
+        <form id="h-edit-form" class="stack" autocomplete="off">
+          <div class="row">
+            <div class="field grow"><label for="h-website">Website</label><input type="text" id="h-website" dir="ltr" spellcheck="false" placeholder="https://example.com/"></div>
+            <div class="field grow"><label for="h-gscprop">Search Console property</label><input type="text" id="h-gscprop" dir="ltr" spellcheck="false" placeholder="sc-domain:example.com"></div>
+          </div>
+          <div class="field"><label for="h-aliases">Other names the brand goes by (one per line)</label><textarea id="h-aliases" class="short" dir="auto"></textarea></div>
+          <div class="btns"><button type="submit" class="btn primary">Save</button><button type="button" class="btn" id="h-edit-cancel">Cancel</button></div>
+          <div class="note error" id="h-edit-error" hidden></div>
+        </form>
+      </div>
+      <div class="kpis home-kpis" id="h-kpis"></div>
+      <div class="home-body" id="h-body">
+        <div class="home-grid">
+          <div class="home-col">
+            <div class="card" id="h-steps-card"><h2>Next steps</h2><ol class="steps" id="h-steps"></ol></div>
+          </div>
+          <div class="home-col">
+            <div class="card" id="h-gsc-card"><div class="card-head"><h2>Search Console</h2><button type="button" class="btn small" id="h-gsc-open">Open</button></div><div id="h-gsc"></div></div>
+          </div>
+        </div>
+        <div class="card" id="h-history-card"><div class="card-head"><h2>History</h2><span class="hint">hover a chart for every point</span></div><div id="h-history"></div></div>
+        <div class="card" id="h-plan-card"><div class="card-head"><h2>Page plan</h2><span class="hint" id="h-plan-note"></span></div><div id="h-plan"></div></div>
+        <div class="home-grid">
+          <div class="home-col">
+            <div class="card" id="h-sales-card"><div class="card-head"><h2>Sales pipeline</h2><button type="button" class="btn small" id="h-sales-open">Lead check</button></div><div id="h-sales"></div></div>
+          </div>
+          <div class="home-col">
+            <div class="card" id="h-content-card"><div class="card-head"><h2>Content and GEO Lab</h2><button type="button" class="btn small" id="h-content-new">New page</button></div><div id="h-content"></div></div>
+            <div class="card" id="h-sync-card"><h2>Claude sync</h2><div id="h-sync"></div></div>
+          </div>
+        </div>
+        <div class="card" id="h-kw-card"><div class="card-head"><h2>Keyword plan</h2><span class="hint" id="h-kw-note"></span></div><div id="h-kw"></div></div>
+      </div>
+      <div class="card welcome" id="h-empty" hidden>
+        <h2>Start with a client</h2>
+        <p class="muted">Every screen fills itself for the client you pick at the top: website, keywords, competitors and Search Console. Add a client in Client strategy, or import the data Claude prepared.</p>
+        <div class="btns"><button type="button" class="btn primary" id="h-empty-new">Add a client</button><button type="button" class="btn" id="h-empty-import">Import a file from Claude</button></div>
+      </div>
+    </section>
+
+    <!-- Search Console -->
+    <section class="screen wide" id="screen-gsc" hidden>
+      <div class="screen-head"><h1>Search Console</h1><p class="muted">Real Google queries, clicks and positions, read-only. Queries close to page 1 come first: those pages are the quickest wins.</p></div>
+      <div class="card" id="gsc-setup" hidden>
+        <h2>Connect Google Search Console</h2>
+        <p class="muted" id="gsc-setup-text"></p>
+        <div class="btns"><button type="button" class="btn primary" id="gsc-setup-go">Open Settings</button></div>
+      </div>
+      <div class="card" id="gsc-controls" hidden>
+        <form class="row" id="gsc-form" autocomplete="off">
+          <div class="field grow"><label for="gsc-site">Property</label><select id="gsc-site"></select></div>
+          <div class="field narrow"><label for="gsc-days">Period</label><select id="gsc-days"><option value="7">Last 7 days</option><option value="28" selected>Last 28 days</option><option value="90">Last 3 months</option></select></div>
+          <div class="field narrow"><label for="gsc-country">Country</label><select id="gsc-country"><option value="">All countries</option></select></div>
+          <button type="submit" class="btn primary" id="gsc-load">Load</button>
+        </form>
+      </div>
+      <div class="note error" id="gsc-error" hidden></div>
+      <div id="gsc-out"></div>
+    </section>
+
+    <!-- Keyword research -->
+    <section class="screen wide" id="screen-keywords" hidden>
+      <div class="screen-head"><h1>Keyword research</h1><p class="muted">Free data: the Google top 10 with a difficulty estimate and clusters, real autocomplete ideas, topic interest and trends.</p></div>
+      <nav class="subnav tabs" id="kw-nav"><button type="button" data-kw="kwdata">Top 10 and clusters</button><button type="button" data-kw="ideas">Keyword ideas</button><button type="button" data-kw="trending">Trending now</button></nav>
+      <div id="kw-panels">
+          <div class="card tool" id="tool-ideas" hidden>
+            <h2 class="with-hint">Keyword ideas</h2>
+            <p class="hint">Real queries from Google, YouTube and Bing autocomplete for one seed, with intent and a demand estimate (0 to 5). Free sources give no search volumes.</p>
+            <form class="row" id="t-ideas-form" autocomplete="off">
+              <div class="field grow"><label for="t-ideas-seed">Seed keyword</label><input type="text" id="t-ideas-seed" dir="auto" placeholder="تبييض الاسنان"></div>
+              <div class="field narrow"><label for="t-ideas-geo">Country</label><select id="t-ideas-geo"></select></div>
+              <div class="field narrow"><label for="t-ideas-depth">Depth</label><select id="t-ideas-depth"><option value="quick">Quick</option><option value="standard">Standard</option></select></div>
+              <button type="submit" class="btn primary">Find ideas</button>
+            </form>
+            <div class="note error" id="t-ideas-error" hidden></div>
+            <div class="tool-out" id="t-ideas-out"></div>
+          </div>
+
+          <div class="card tool" id="tool-kwdata" hidden>
+            <h2 class="with-hint">Keyword data (free)</h2>
+            <p class="hint">Difficulty, intent and clusters from the Google top 10 (Serper: 2,500 free searches; Open PageRank: free key for domain strength). Topic interest from Wikipedia readers. No paid keyword database.</p>
+            <h3>Top 10 check: difficulty, intent and clusters</h3>
+            <form id="t-top10-form" autocomplete="off">
+              <div class="field"><label for="t-top10-kws">Keywords (one per line, up to 20, most important first)</label><textarea id="t-top10-kws" dir="auto" class="short" placeholder="صيانة مكيفات في عمان&#10;تنظيف مكيفات عمان"></textarea></div>
+              <div class="row top-gap-s">
+                <div class="field narrow"><label for="t-top10-geo">Country</label><select id="t-top10-geo"></select></div>
+                <div class="field grow"><label for="t-top10-you">Your domain (optional)</label><input type="text" id="t-top10-you" dir="ltr" spellcheck="false" placeholder="seo-mena.com"></div>
+                <div class="field narrow"><label for="t-top10-min">One page when sharing</label><select id="t-top10-min"><option value="2">2+ URLs</option><option value="3" selected>3+ URLs</option><option value="4">4+ URLs</option></select></div>
+              </div>
+              <div class="btns top-gap"><button type="submit" class="btn primary" id="t-top10-run">Check the top 10</button></div>
+              <p class="hint top-gap-s" id="t-top10-note"></p>
+            </form>
+            <div class="note error" id="t-top10-error" hidden></div>
+            <div class="tool-out" id="t-top10-out"></div>
+            <h3 class="top-gap">Topic interest (Wikipedia readers)</h3>
+            <p class="hint">Monthly readers of the matching Wikipedia article over the last 12 months: an interest index for the topic, not search volume. Most-read topics in Jordan last month.</p>
+            <form id="t-wiki-form" autocomplete="off">
+              <div class="field"><label for="t-wiki-kws">Keywords (one per line, Arabic or English)</label><textarea id="t-wiki-kws" dir="auto" class="short" placeholder="تبييض الأسنان&#10;dental implant"></textarea></div>
+              <div class="btns top-gap"><button type="submit" class="btn" id="t-wiki-run">Get Wikipedia interest</button><button type="button" class="btn" id="t-wiki-top">Most read in Jordan last month</button></div>
+            </form>
+            <div class="note error" id="t-wiki-error" hidden></div>
+            <div class="tool-out" id="t-wiki-out"></div>
+            <h3 class="top-gap">Domain strength (Open PageRank, 0 to 10)</h3>
+            <form id="t-opr-form" autocomplete="off">
+              <div class="field"><label for="t-opr-domains">Domains or URLs (one per line)</label><textarea id="t-opr-domains" dir="ltr" class="short" spellcheck="false" placeholder="seo-mena.com"></textarea></div>
+              <div class="btns top-gap"><button type="submit" class="btn" id="t-opr-run">Check domains</button></div>
+            </form>
+            <div class="note error" id="t-opr-error" hidden></div>
+            <div class="tool-out" id="t-opr-out"></div>
+          </div>
+
+          <div class="card tool" id="tool-trending" hidden>
+            <h2 class="with-hint">Trending now</h2>
+            <p class="hint">Google Trends trending searches by country, with approximate traffic. Use them to publish first on new topics.</p>
+            <form class="row" id="t-trending-form" autocomplete="off">
+              <div class="field narrow"><label for="t-trending-geo">Country</label><select id="t-trending-geo"></select></div>
+              <button type="submit" class="btn primary">Show trends</button>
+            </form>
+            <div class="note error" id="t-trending-error" hidden></div>
+            <div class="tool-out" id="t-trending-out"></div>
+          </div>
+      </div>
+    </section>
 
     <!-- Audit -->
     <section class="screen" id="screen-audit" hidden>
@@ -74,6 +222,94 @@
     </section>
 
     <!-- Lead check -->
+    <section class="screen wide" id="screen-content" hidden>
+      <div class="screen-head"><h1>Content editor</h1><p class="muted">Guidelines from the pages that rank (terms, length, headings, facts, questions), a live Content Score split into SEO and AI search, and query fan-out coverage.</p></div>
+      <div class="card">
+        <div class="row">
+          <div class="field grow"><label for="c-saved">Saved projects</label><select id="c-saved"></select></div>
+          <div class="btns"><button type="button" class="btn" id="c-load">Open</button></div>
+        </div>
+      </div>
+      <form class="card" id="c-form" autocomplete="off">
+        <h2>1. Keyword and the pages that rank</h2>
+        <div class="row">
+          <div class="field grow"><label for="c-keyword">Main keyword</label><input type="text" id="c-keyword" dir="auto" placeholder="صيانة مكيفات في عمان"></div>
+          <div class="field narrow"><label for="c-geo">Country</label><select id="c-geo"></select></div>
+          <div class="btns"><button type="button" class="btn" id="c-serp">Get Google top 10</button></div>
+        </div>
+        <div class="field top-gap"><label for="c-urls">Competitor pages, best-ranked first (one URL per line, 3 to 10 pages)</label><textarea id="c-urls" dir="ltr" class="short" spellcheck="false" placeholder="https://"></textarea></div>
+        <div class="field top-gap"><label for="c-questions">Questions people ask (optional, one per line: People Also Ask, autocomplete)</label><textarea id="c-questions" dir="auto" class="short"></textarea></div>
+        <p class="hint top-gap-s" id="c-serp-note"></p>
+        <div class="btns top-gap"><button type="submit" class="btn primary" id="c-build">Build guidelines</button><button type="button" class="btn" id="c-cancel" hidden>Cancel</button></div>
+        <div id="c-progress" class="top-gap" hidden><div class="progress"><div id="c-bar"></div></div><div class="log" id="c-log"></div></div>
+        <div class="note error top-gap" id="c-error" hidden></div>
+      </form>
+      <div id="c-workspace" hidden>
+        <div class="editor-grid">
+          <div class="card">
+            <h2>2. Write</h2>
+            <div class="field"><label for="c-title">Page title</label><input type="text" id="c-title" dir="auto"></div>
+            <div class="row top-gap">
+              <div class="field grow"><label for="c-desc">Meta description</label><input type="text" id="c-desc" dir="auto"></div>
+              <div class="field"><label for="c-url">Page URL (optional)</label><input type="text" id="c-url" dir="ltr" spellcheck="false"></div>
+            </div>
+            <div class="toolbar top-gap">
+              <span class="hint"># H1 · ## H2 · ### H3 · - list · &gt; quote · ![alt](photo.jpg) · [text](link)</span>
+              <span class="btns"><button type="button" class="btn small" id="c-import">Import from URL</button><button type="button" class="btn small" id="c-export">Export HTML</button><button type="button" class="btn small" id="c-copy">Copy</button><button type="button" class="btn small" id="c-to-lab" title="Test this draft in the GEO Lab against the competitor pages">Test in GEO Lab</button><button type="button" class="btn small primary" id="c-save">Save project</button></span>
+            </div>
+            <div class="row top-gap-s" id="c-import-row" hidden><div class="field grow"><label for="c-import-url">Page to import</label><input type="text" id="c-import-url" dir="ltr" spellcheck="false" placeholder="https://"></div><div class="btns"><button type="button" class="btn" id="c-import-go">Import</button></div></div>
+            <textarea id="c-text" dir="auto" class="editor" spellcheck="false" placeholder="# Your H1&#10;&#10;Start with a direct answer..."></textarea>
+            <p class="hint top-gap-s" id="c-counts"></p>
+          </div>
+          <div class="card side-card">
+            <div class="score-split">
+              <div class="score-big s-none" id="c-score"><span class="n">–</span><span class="d">Content Score</span></div>
+              <div class="splits">
+                <div><span class="k">SEO</span><div class="bar"><i id="c-seo-bar"></i></div><b id="c-seo">–</b></div>
+                <div><span class="k">AI search</span><div class="bar"><i id="c-ai-bar"></i></div><b id="c-ai">–</b></div>
+                <p class="hint" id="c-bench"></p>
+              </div>
+            </div>
+            <nav class="subnav tabs" id="c-tabs">
+              <button type="button" data-tab="terms" class="active">Terms</button><button type="button" data-tab="structure">Structure</button><button type="button" data-tab="facts">Facts</button><button type="button" data-tab="fanout">Fan-out</button><button type="button" data-tab="questions">Questions</button><button type="button" data-tab="competitors">Competitors</button>
+            </nav>
+            <div class="tabpanel" id="c-tab-terms"></div>
+            <div class="tabpanel" id="c-tab-structure" hidden></div>
+            <div class="tabpanel" id="c-tab-facts" hidden></div>
+            <div class="tabpanel" id="c-tab-fanout" hidden></div>
+            <div class="tabpanel" id="c-tab-questions" hidden></div>
+            <div class="tabpanel" id="c-tab-competitors" hidden></div>
+            <div class="note error top-gap" id="c-side-error" hidden></div>
+          </div>
+        </div>
+        <div class="card"><h2>What to do next (most points first)</h2><ol class="sugg" id="c-sugg"></ol><p class="hint">The score is a writing guide built from the pages that rank, not a ranking promise. Surfer's own study found a 0.28 correlation between its score and Google rank. Aim to beat the competitor average, not for 100.</p></div>
+      </div>
+    </section>
+
+    <section class="screen" id="screen-geolab" hidden>
+      <div class="screen-head"><h1>GEO Lab</h1><p class="muted">Simulates an AI answer engine (Claude) on your page and the competitor pages, several times with the source order moved around, and measures how much of the answer cites you. Test an edited draft against the live page before you publish.</p></div>
+      <form class="card" id="gl-form" autocomplete="off">
+        <h2>Query and sources</h2>
+        <div class="note warn" id="gl-key-note" hidden>Add the Anthropic key in Settings first. The GEO Lab uses Claude as the answer engine.</div>
+        <div class="field"><label for="gl-query">Query to test (the question a customer asks)</label><input type="text" id="gl-query" dir="auto" placeholder="كم سعر صيانة المكيف في عمان؟"></div>
+        <div class="row top-gap">
+          <div class="field"><label for="gl-mode">Your page</label><select id="gl-mode"><option value="url">Live URL</option><option value="draft">Content Editor draft</option></select></div>
+          <div class="field grow" id="gl-url-wrap"><label for="gl-url">Your page URL</label><input type="text" id="gl-url" dir="ltr" spellcheck="false" placeholder="https://"></div>
+        </div>
+        <label class="check top-gap-s"><input type="checkbox" id="gl-edited"> Also test the Content Editor draft as version B (same source orders, paired comparison)</label>
+        <label class="check"><input type="checkbox" id="gl-useproject"> Use the competitor pages from the Content Editor <span class="hint" id="gl-project-note"></span></label>
+        <div class="field top-gap-s" id="gl-comps-wrap"><label for="gl-comps">Competitor pages (one URL per line, 3 to 7)</label><textarea id="gl-comps" dir="ltr" class="short" spellcheck="false"></textarea></div>
+        <div class="row top-gap">
+          <div class="field narrow"><label for="gl-trials">Runs per version</label><input type="number" id="gl-trials" min="2" max="30" step="1" value="8"></div>
+          <p class="hint grow" id="gl-estimate"></p>
+        </div>
+        <div class="btns top-gap"><button type="submit" class="btn primary" id="gl-run">Run</button><button type="button" class="btn" id="gl-cancel" hidden>Cancel</button></div>
+        <div id="gl-progress" class="top-gap" hidden><div class="progress"><div id="gl-bar"></div></div><div class="log" id="gl-log"></div></div>
+        <div class="note error top-gap" id="gl-error" hidden></div>
+      </form>
+      <div class="card" id="gl-result" hidden></div>
+    </section>
+
     <section class="screen" id="screen-lead" hidden>
       <div class="screen-head"><h1>Lead check</h1><p class="muted">Turn a Google Maps listing into the first WhatsApp message and the follow-ups. You press Send in WhatsApp.</p></div>
       <div class="grid2">
@@ -158,7 +394,7 @@
         </div>
       </div>
       <div class="card">
-        <div class="out-head"><h2>Lead log</h2><span class="count" id="l-sent-today"></span></div>
+        <div class="out-head"><h2>Lead log</h2><span class="grow"></span><label class="inline-field" for="l-filter">Show <select id="l-filter"><option value="">Newest 20</option><option value="answered">Answered</option><option value="replied-yes">Interested</option><option value="drafted">Queued (drafted)</option><option value="sent">Sent, no answer yet</option><option value="skipped">Skipped</option><option value="client">Clients</option></select></label><span class="count" id="l-sent-today"></span></div>
         <table>
           <thead><tr><th>Date</th><th>Business</th><th>Search</th><th class="num">Rank</th><th class="num">Rating</th><th class="num">Reviews</th><th>Issue</th><th>Status</th></tr></thead>
           <tbody id="l-log"></tbody>
@@ -313,8 +549,6 @@
       <div class="screen-head"><h1>Toolbox</h1><p class="muted">Single-purpose technical SEO and GEO tools.</p></div>
       <div class="toolbox">
         <nav class="subnav" id="tb-nav">
-          <button type="button" data-tool="ideas">Keyword ideas</button>
-          <button type="button" data-tool="trending">Trending now</button>
           <button type="button" data-tool="robots">robots.txt tester</button>
           <button type="button" data-tool="aibots">AI bot access</button>
           <button type="button" data-tool="serp">SERP preview</button>
@@ -328,30 +562,6 @@
           <button type="button" data-tool="updates">Algorithm updates</button>
         </nav>
         <div class="tb-panels">
-
-          <div class="card tool" id="tool-ideas" hidden>
-            <h2 class="with-hint">Keyword ideas</h2>
-            <p class="hint">Real queries from Google, YouTube and Bing autocomplete for one seed, with intent and a demand estimate (0 to 5). Free sources give no search volumes.</p>
-            <form class="row" id="t-ideas-form" autocomplete="off">
-              <div class="field grow"><label for="t-ideas-seed">Seed keyword</label><input type="text" id="t-ideas-seed" dir="auto" placeholder="تبييض الاسنان"></div>
-              <div class="field narrow"><label for="t-ideas-geo">Country</label><select id="t-ideas-geo"></select></div>
-              <div class="field narrow"><label for="t-ideas-depth">Depth</label><select id="t-ideas-depth"><option value="quick">Quick</option><option value="standard">Standard</option></select></div>
-              <button type="submit" class="btn primary">Find ideas</button>
-            </form>
-            <div class="note error" id="t-ideas-error" hidden></div>
-            <div class="tool-out" id="t-ideas-out"></div>
-          </div>
-
-          <div class="card tool" id="tool-trending" hidden>
-            <h2 class="with-hint">Trending now</h2>
-            <p class="hint">Google Trends trending searches by country, with approximate traffic. Use them to publish first on new topics.</p>
-            <form class="row" id="t-trending-form" autocomplete="off">
-              <div class="field narrow"><label for="t-trending-geo">Country</label><select id="t-trending-geo"></select></div>
-              <button type="submit" class="btn primary">Show trends</button>
-            </form>
-            <div class="note error" id="t-trending-error" hidden></div>
-            <div class="tool-out" id="t-trending-out"></div>
-          </div>
 
           <div class="card tool" id="tool-robots" hidden>
             <h2 class="with-hint">robots.txt tester</h2>
@@ -591,6 +801,32 @@
         <div class="note warn" id="s-enc" hidden>Encryption is not available on this computer, so keys cannot be saved.</div>
         <div class="keys" id="s-keys"></div>
       </div>
+      <div class="card" id="s-gsc-card">
+        <h2>Google Search Console</h2>
+        <p class="hint">Read-only access to your Search Console data. You create your own Google sign-in for the app once; the app keeps the sign-in encrypted on this computer.</p>
+        <details class="setup" id="s-gsc-help"><summary>How to get a client ID (5 minutes, free)</summary>
+          <ol class="plain-list">
+            <li>Open console.cloud.google.com with the Google account that opens your Search Console properties.</li>
+            <li>Create a project (for example "SEO MENA Engine"). In "Google Auth Platform", choose the audience <b>Personal</b> if Google offers it (only your account, no review, the sign-in does not expire after 7 days). Otherwise choose External and add yourself as a test user, or Internal for a Workspace account.</li>
+            <li>In "APIs and services", enable the <b>Google Search Console API</b>.</li>
+            <li>In "Clients", create a client of type <b>Desktop app</b>. Copy the client ID here, and paste the client secret below under API keys as "Google OAuth client secret" (Google treats it as not secret for desktop apps, but may ask for it).</li>
+            <li>Press Connect: Google opens in your browser, you sign in and allow read-only access.</li>
+          </ol>
+        </details>
+        <form id="s-gsc-form" class="row top-gap-s" autocomplete="off">
+          <div class="field grow"><label for="s-gsc-id">OAuth client ID (Desktop app)</label><input type="text" id="s-gsc-id" dir="ltr" spellcheck="false" placeholder="1234567890-abc.apps.googleusercontent.com"></div>
+          <button type="submit" class="btn">Save</button>
+        </form>
+        <div class="btns top-gap"><button type="button" class="btn primary" id="s-gsc-connect">Connect</button><button type="button" class="btn" id="s-gsc-cancel" hidden>Cancel sign-in</button><button type="button" class="btn" id="s-gsc-disconnect" hidden>Disconnect</button><span class="hint" id="s-gsc-status"></span></div>
+        <div class="note error" id="s-gsc-error" hidden></div>
+      </div>
+      <div class="card" id="s-sync-card">
+        <h2>Claude sync folder</h2>
+        <p class="hint">A folder Claude can read. The app writes a short summary of each saved result to <b>outbox</b>, and picks up files Claude leaves in <b>inbox</b> (you import them from Home). Keep it inside the folder you link to Claude.</p>
+        <div class="row"><div class="path" id="s-sync-dir"></div><button type="button" class="btn" id="s-sync-change">Change</button><button type="button" class="btn" id="s-sync-open">Open</button></div>
+        <p class="hint top-gap-s" id="s-sync-info"></p>
+        <div class="btns"><button type="button" class="btn" id="s-sync-pick">Import a file from Claude</button></div>
+      </div>
       <div class="card">
         <h2>AI visibility</h2>
         <p class="hint">Used by AI visibility. Model names change; update them here when they do.</p>
@@ -619,5 +855,11 @@
 <script src="toolbox.js"></script>
 <script src="visibility.js"></script>
 <script src="strategy.js"></script>
+<script src="content.js"></script>
+<script src="geolab-ui.js"></script>
+<script src="kwdata.js"></script>
+<script src="clients.js"></script>
+<script src="home.js"></script>
+<script src="gsc.js"></script>
 </body>
 </html>

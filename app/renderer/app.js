@@ -32,7 +32,7 @@ const state = { info: null, settings: null, keys: null, screen: 'audit', auditJo
 // ---------- navigation ----------
 const loaders = { reports: loadReports, settings: loadSettings, lead: loadLeadLog, audit: () => {} };
 function go(screen) {
-  if (!state.info.screens.includes(screen)) screen = 'audit';
+  if (!state.info.screens.includes(screen)) screen = 'home';
   state.screen = screen;
   for (const b of document.querySelectorAll('#nav button')) b.classList.toggle('active', b.dataset.screen === screen);
   for (const s of document.querySelectorAll('.screen')) s.hidden = s.id !== 'screen-' + screen;
@@ -41,7 +41,7 @@ function go(screen) {
   if (loaders[screen]) loaders[screen]();
 }
 $('nav').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) go(b.dataset.screen); });
-// Ctrl+1 to Ctrl+7 open the screens in sidebar order.
+// Ctrl+1 to Ctrl+9 open the first nine screens in the order main gives (the sidebar order, Home first).
 document.addEventListener('keydown', (e) => {
   if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || !/^[1-9]$/.test(e.key) || !state.info) return;
   const s = state.info.screens[Number(e.key) - 1];
@@ -123,7 +123,7 @@ $('r-copy').addEventListener('click', () => state.lastAudit && copy(state.lastAu
 $('r-rerun').addEventListener('click', () => $('audit-form').requestSubmit());
 
 // ---------- Reports ----------
-const TYPE_LABEL = { full: 'Full', mini: 'Mini', visibility: 'AI visibility', strategy: 'Strategy' };
+const TYPE_LABEL = { full: 'Full', mini: 'Mini', visibility: 'AI visibility', strategy: 'Strategy', geolab: 'GEO Lab' };
 async function loadReports() {
   try {
     const r = await call(api.reports.list);
@@ -142,7 +142,7 @@ $('rep-refresh').addEventListener('click', loadReports);
 $('rep-open-folder').addEventListener('click', () => call(api.reports.openFolder).catch((e) => toast(e.message)));
 
 // ---------- Settings ----------
-const KEY_ROWS = [['psi', 'PageSpeed Insights'], ['places', 'Places'], ['kg', 'Knowledge Graph'], ['openai', 'OpenAI'], ['gemini', 'Gemini'], ['perplexity', 'Perplexity'], ['anthropic', 'Anthropic']];
+const KEY_ROWS = [['psi', 'PageSpeed Insights'], ['places', 'Places'], ['kg', 'Knowledge Graph'], ['openai', 'OpenAI'], ['gemini', 'Gemini'], ['perplexity', 'Perplexity'], ['anthropic', 'Anthropic'], ['serper', 'Serper (Google top results, optional)'], ['opr', 'Open PageRank (optional)'], ['gsc', 'Google OAuth client secret (Search Console, optional)']];
 async function refreshSettings() {
   const r = await call(api.settings.get);
   state.settings = r.settings; state.keys = r.keys; state.encryption = r.encryption;
@@ -265,33 +265,41 @@ $('l-wa').addEventListener('click', async () => {
 $('l-save').addEventListener('click', async () => {
   try { renderLeadLog(await call(api.lead.save, leadForm())); toast('Saved to the lead log'); } catch (e) { showError('l-error', e); }
 });
-const STATUSES = ['drafted', 'sent', 'replied-yes', 'replied-no', 'client'];
+const STATUSES = ['drafted', 'sent', 'skipped', 'replied', 'replied-yes', 'replied-no', 'client'];
 async function loadLeadLog() {
-  try { renderLeadLog(await call(api.lead.list)); } catch (e) { toast(e.message); }
+  try { renderLeadLog(await call(api.lead.list, $('l-filter').value)); } catch (e) { toast(e.message); }
   if (!$('l-price').value) regenerate();
   if (!$('l-price').value) { try { const g = await call(api.lead.generate, { query: 'x', name: 'x', rank: 1, rating: 5, reviews: 1, leaderReviews: 1 }); $('l-price').value = g.price; } catch { /* ignore */ } }
   autosize(); setLeadButtons();
 }
 function renderLeadLog(r) {
-  $('l-sent-today').textContent = `${r.sentToday} sent today`;
+  $('l-sent-today').textContent = `${r.sentToday} sent today · ${r.total} in the log`;
   const d = $('l-daily'); d.hidden = r.sentToday <= r.limit;
   d.textContent = `You marked ${r.sentToday} openers as sent today. Keep to about ${r.limit} a day to protect the WhatsApp number, and stop if WhatsApp shows any warning.`;
-  if (!r.rows.length) { $('l-log').replaceChildren(el('tr', {}, el('td', { colspan: 8, class: 'empty', text: 'No leads yet. Save an opener and it appears here.' }))); return; }
+  if (!r.rows.length) { $('l-log').replaceChildren(el('tr', {}, el('td', { colspan: 8, class: 'empty', text: r.status ? 'No leads with this status.' : 'No leads yet. Save an opener and it appears here.' }))); return; }
   $('l-log').replaceChildren(...r.rows.map((x) => {
     const sel = el('select', { 'aria-label': 'Status' }, ...STATUSES.map((s) => el('option', { value: s, text: s, selected: s === x.status })));
-    sel.addEventListener('change', async () => { try { renderLeadLog(await call(api.lead.setStatus, x.index, sel.value)); } catch (e) { toast(e.message); } });
-    return el('tr', {}, el('td', { text: x.date }), el('td', { text: x.business, dir: 'auto' }), el('td', { text: x.search, dir: 'rtl' }), el('td', { class: 'num', text: x.rank }),
+    sel.addEventListener('change', async () => { try { renderLeadLog(await call(api.lead.setStatus, x.index, sel.value, $('l-filter').value)); } catch (e) { toast(e.message); } });
+    return el('tr', {}, el('td', { class: 'nowrap', text: x.date }), el('td', { dir: 'auto' }, el('div', { text: x.business }), x.note ? el('div', { class: 'hint', text: x.note }) : null), el('td', { text: x.search, dir: 'rtl' }), el('td', { class: 'num', text: x.rank }),
       el('td', { class: 'num', text: x.rating }), el('td', { class: 'num', text: x.reviews }), el('td', { text: x.issue }), el('td', {}, sel));
   }));
 }
 
 // ---------- start ----------
-(async function init() {
+// Start after every script has run (DOMContentLoaded): init uses functions from the later scripts (clients.js, home.js).
+async function init() {
   state.info = await call(api.app.info);
   $('version').textContent = `Version ${state.info.version}, engine ${state.info.engine}`;
-  document.querySelectorAll('#nav button').forEach((b, i) => { b.title = `Ctrl+${i + 1}`; });
+  // Ctrl+1 to Ctrl+9 open the first nine screens in sidebar order (main gives the order).
+  document.querySelectorAll('#nav button').forEach((b) => { const i = state.info.screens.indexOf(b.dataset.screen); if (i >= 0 && i < 9) b.title = `Ctrl+${i + 1}`; });
   await refreshSettings();
   fillAuditDefaults();
   syncIssueFields();
-  go(state.info.lastScreen || 'audit');
-})().catch((e) => { document.body.textContent = 'Could not start: ' + e.message; });
+  await refreshClientCtx();
+  refreshTopbarStatus();
+  go(state.info.lastScreen || 'home');
+}
+const startApp = () => init().catch((e) => { document.body.textContent = 'Could not start: ' + e.message; });
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', startApp); else startApp();
+
+$('l-filter').addEventListener('change', async () => { try { renderLeadLog(await call(api.lead.list, $('l-filter').value)); } catch (e) { toast(e.message); } });

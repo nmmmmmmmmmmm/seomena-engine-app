@@ -45,6 +45,11 @@ async function loadStrategy() {
     }
     $('st-nokey').hidden = st.meta.hasKey;
     renderClients(st.meta.clients, st.id || $('st-saved').value);
+    // Follow the client chosen at the top, unless another client is open and being edited here.
+    const active = window.clientCtx && window.clientCtx.id;
+    if (active && st.id !== active && (!st.id || st.followsActive)) {
+      try { const r = await call(api.strategy.loadClient, active); stFill(r.intake); st.id = active; st.followsActive = true; $('st-saved').value = active; $('st-gsc-note').textContent = r.gscRows ? `${r.gscRows} Search Console queries imported.` : 'No Search Console data for this client.'; } catch { /* the client may have been removed */ }
+    }
     stEstimate();
   } catch (e) { toast(e.message); }
 }
@@ -70,7 +75,7 @@ $('st-save').addEventListener('click', async () => {
 $('st-load').addEventListener('click', async () => {
   const id = $('st-saved').value; if (!id) return;
   showError('st-error', null);
-  try { const r = await call(api.strategy.loadClient, id); stFill(r.intake); st.id = id; $('st-gsc-note').textContent = r.gscRows ? `${r.gscRows} Search Console queries imported.` : 'No Search Console data for this client.'; toast('Client loaded'); } catch (e) { showError('st-error', e); }
+  try { const r = await call(api.strategy.loadClient, id); stFill(r.intake); st.id = id; st.followsActive = false; $('st-gsc-note').textContent = r.gscRows ? `${r.gscRows} Search Console queries imported.` : 'No Search Console data for this client.'; toast('Client loaded'); } catch (e) { showError('st-error', e); }
 });
 $('st-delete').addEventListener('click', async () => {
   const id = $('st-saved').value; if (!id) return;
@@ -128,10 +133,13 @@ function renderStrategy(r) {
   $('st-notes').hidden = !c.notes.length; $('st-notes').textContent = c.notes.join(' ');
   put($('st-pillars'), ...c.pillars.map((p) => el('div', { class: 'pillar-block' },
     el('h3', {}, el('span', { dir: 'auto', text: p.name_ar }), ' ', el('span', { class: 'muted', text: p.name_en }), ' ', el('span', { class: 'pill ' + (p.core ? 'pill-core' : ''), text: p.core ? 'Core (money)' : 'Supporting' })),
-    table(['Page', 'Type', 'Primary keyword', 'GO', 'Action', 'Competitors with it'], p.clusters.map((x) => [
+    table(['Page', 'Type', 'Primary keyword', 'GO', 'Action', 'Competitors with it', ''], p.clusters.map((x) => [
       el('div', {}, el('div', { dir: 'auto', text: x.name_ar }), el('div', { class: 'hint', text: x.name_en })), PAGE_TYPE[x.page_type] || x.page_type, x.primary, x.go,
       x.action === 'improve' ? el('span', { class: 'small break', text: 'Improve ' + x.clientPage }) : 'Create',
-      x.coveredBy.length ? x.coveredBy.join(', ') : el('span', { class: 'pill pill-ok', text: 'Nobody yet' })]), [3]))));
+      x.coveredBy.length ? x.coveredBy.join(', ') : el('span', { class: 'pill pill-ok', text: 'Nobody yet' }),
+      el('div', { class: 'row-btns' },
+        el('button', { type: 'button', class: 'btn small', text: 'Write', title: 'Open the Content editor for this page', onclick: () => window.openInContentEditor({ keyword: x.primary, title: x.name_ar || x.name_en, geo: (window.clientCtx && window.clientCtx.intake.countries || [])[0] }) }),
+        el('button', { type: 'button', class: 'btn small', text: 'Top 10', title: 'Check the Google top 10 for this page\'s keywords', onclick: () => window.openKeywordTop10([x.primary]) }))]), [3]))));
   put($('st-calendar'), table(['Week', 'Page', 'Type', 'Primary keyword', 'Action'], c.calendar.map((x) => [x.week, x.title_ar || x.title_en, PAGE_TYPE[x.page_type] || x.page_type, x.primary, x.action === 'improve' ? 'Improve' : 'Create']), [0]));
   const V = { GO: 'pill-ok', MAYBE: 'pill-mid', NO: 'pill-bad' };
   put($('st-keywords'), table(['Keyword', 'Score', 'Verdict', 'Intent', 'Demand', 'Win'], c.topKeywords.map((k) => [k.keyword, k.score, el('span', { class: 'pill ' + V[k.verdict], text: k.verdict }), k.intent, k.demand + (k.demandBasis === 'search-console' ? ' (GSC)' : ''), k.win]), [1, 4, 5]));

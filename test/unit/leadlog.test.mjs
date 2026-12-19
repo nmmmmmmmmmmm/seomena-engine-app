@@ -21,7 +21,7 @@ test('lead log: add, list newest first, status, sent today, CSV safe', () => {
   assert.throws(() => log.setStatus(5, 'sent', day));
   assert.throws(() => log.setStatus(0, 'spam', day));
   const raw = readFileSync(join(dir, 'leads.csv'), 'utf8');
-  assert.ok(raw.startsWith('﻿date,business,phone,search,rank,rating,reviews,issue,status,updated\r\n'));
+  assert.ok(raw.startsWith('﻿date,business,phone,search,rank,rating,reviews,issue,status,updated,note\r\n'));
   assert.equal(parseCsv(raw).length, 3);
   rmSync(dir, { recursive: true, force: true });
 });

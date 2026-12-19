@@ -2,7 +2,7 @@
 // Runs in Node 18+ (cli.mjs, with linkedom) or inside a browser page (dist/seomena-browser.js).
 // Same-site crawl → technical, on-page, content, local & trust, AI-readiness and GEO (research-based AI-citation) checks → PageSpeed → scores 0–100.
 import { SeoGeo } from './geo.js';
-export const VERSION = '2.0.0';
+export const VERSION = '2.1.0';
 
 const now = () => (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now());
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

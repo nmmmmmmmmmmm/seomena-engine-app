@@ -32,12 +32,18 @@ build/icon.ico      generated from assets/brand/seomena-icon.svg (16, 24, 32, 48
 
 ## 3. Files and settings
 - Reports folder: default `%USERPROFILE%\Documents\SEO MENA Engine\reports` (changeable in Settings). File names as in the CLI: `<host>-<YYYY-MM-DD>-report.html`, `-mini.html`, `.json`; visibility: `<brand>-ai-visibility-<date>.html/.json`.
-- Lead log: `leads.csv` in the reports folder (date, business, phone, search, rank, rating, reviews, issue, status). Status values: drafted, sent, replied-yes, replied-no, client.
+- Lead log: `leads.csv` in the reports folder (date, business, phone, search, rank, rating, reviews, issue, status, then `updated` and, since 0.5.0, `note`). Status values: drafted, sent, skipped, replied, replied-yes, replied-no, client.
+- Client workspaces (0.5.0): `reports/workspace/<client>.json` (keyword plan, page plan, audits and metrics over time, last Search Console snapshot). Claude sync folder: `<Desktop>/website/claude-sync` or `Documents/SEO MENA Engine/claude-sync` with `inbox/` and `outbox/`. Formats in `docs/PLAN-M8.md`.
 - Settings file: `userData/settings.json`. Keys stored encrypted (`safeStorage.encryptString`) in a separate `userData/keys.bin`; the renderer never receives a full key back, only "set / not set" and the last 4 characters.
 - Defaults: max pages 40, PageSpeed on, WhatsApp number for report buttons `962794455040`, visibility runs 3.
 
 ## 4. Screens
-Left sidebar with the logo at the top and these items. The window remembers size and last screen.
+Left sidebar with the logo at the top and these items, grouped since 0.5.0: Home; Research (Client strategy, Keyword research); Write (Content editor, GEO Lab); Check (Audit, GEO check, AI visibility, Search Console); Sell (Lead check); Library (Reports, Toolbox, Settings). A top bar shows the active client (switcher), its site, a waiting-import chip and the Search Console status. The window remembers size and last screen; a new install opens on Home.
+
+### 4.0 Home (M8, app 0.5.0)
+- For the active client: KPIs (site health with the audit date and source, Search Console impressions with clicks and change, average position, keyword plan GO count, saved content), next steps (each with the button that does it), the page plan (week, page, keyword, status To do / In progress / Done, Write and Top 10), the keyword plan, a Search Console card, history charts (audit score and every saved metric), saved Content editor projects, the lead pipeline (by status, sent today and in 7 days, answered), the sync folder.
+- Import banner when Claude left a file in the inbox: Preview (what would change), then Import. Edit details (website, Search Console property, other names), Copy summary for Claude.
+- Empty state: a short welcome with two ways to start (add a client in Client strategy, import a file from Claude).
 
 ### 4.1 Audit
 - Inputs: website (domain or URL), max pages (10 to 200), PageSpeed on/off (needs the PSI key; if none, show a note and run without it), WhatsApp number for the report button.
@@ -61,6 +67,25 @@ Purpose: produce the first WhatsApp message and the follow-ups exactly as in `do
 ### 4.4 Toolbox
 Tabs, each a small form calling the engine function and showing the result as a table or text:
 robots tester (`robotsTest`), AI bots access (`aiBotAccess`), SERP preview (`serpPreview`, draw the Google snippet with the pixel widths), schema generator (`makeSchema`: type dropdown, JSON editor, copy the `<script type="application/ld+json">` block, list missing fields), review link (`reviewLink`: place ID, or name + city with the Places key), sitemap from CSV (`makeSitemap`: pick a CSV, save sitemap.xml), hreflang (`hreflangTest`), compare fetch (`compareFetch`), RSS (`parseFeed`), Knowledge Graph (`kgSearch`, needs key), algorithm update links (`LINKS`). Hide `renderCompare` (needs Playwright).
+
+### 4.4a Content editor (M7, app 0.4.0)
+- Setup: keyword, country, competitor URLs (3 to 20, or "Get Google top 10" with the optional Serper key), questions people ask. Build guidelines runs as a job with a log; pages blocked by robots.txt, failing or under 80 words are listed with the reason and left out.
+- Editor: title, meta description, optional URL, and the draft (markdown-lite: `#` headings, lists, quotes, images, links). Import from URL, Export HTML, Copy, Save project (`reports\content\*.json`), load a saved project.
+- Side panel, live while typing: Content Score (0.6 × SEO + 0.4 × AI search), the two halves, competitor average and top 3, Spearman ρ of score vs rank; tabs Terms (count ranges, green/yellow/red), Structure, Facts (fact topics, AI answer facts: labels only), Fan-out (sub-queries answered, partly, not; competitor coverage), Questions, Competitors (leave-one-out scores).
+- Method and formulas: `docs/PLAN-M7.md`.
+
+### 4.4b GEO Lab (M7)
+- Inputs: the query; your page as a live URL or the Content Editor draft; optionally the draft as version B; the competitor pages from the Content Editor or pasted URLs (up to 7); runs per version (default 8). The call count, tokens and cost show before running.
+- Output: cited in (Wilson 95% interval), share of the answer (pawc), fair share, cited first, the paired difference B − A (bootstrap 95% interval, sign test), by-position table, competitors' share, example answers, the estimand. Report `<query>-geolab-<date>.html/.json`, listed in Reports.
+
+### 4.4c Keyword research (M7 in the Toolbox; its own screen since 0.5.0)
+- Top 10 check (Serper key; Open PageRank key for difficulty): up to 20 keywords; difficulty estimate 0 to 100, intent, SERP features, what ranks, weak spots, your position, clusters by shared URLs (2+ to 4+), the top 10 per keyword with Open in Content Editor.
+- Wikipedia interest per keyword (12 months), most read in Jordan last month, domain strength (Open PageRank).
+- Tabs Keyword ideas (autocomplete) and Trending now (Google Trends) moved here from the Toolbox.
+
+### 4.4d Search Console (M8)
+- Settings: OAuth client ID (Desktop app, created by the user), optional client secret under API keys, Connect / Cancel / Disconnect. Sign-in in the system browser with a loopback redirect and PKCE; scope `webmasters.readonly`; refresh token encrypted like the keys.
+- Screen: property (the active client's is chosen), period 7 / 28 / 90 days ending 3 days ago, country; totals with the change against the period before; daily impressions and clicks; quick wins (positions 4 to 20 with 5+ impressions; page-1 results with a click rate under half the expected one); top queries and pages with Write, GEO Lab and Top 10; "Use these queries in the Client strategy" (90 days).
 
 ### 4.5 AI visibility
 - Client config form: brand name, aliases (one per line, Arabic and English), domain, competitors (name + aliases), questions (one per line, Arabic or English), engines (checkbox per engine; disabled with "add key in Settings" when its key is missing), runs (1 to 10, default 3), models (advanced; defaults from `ENGINES`).
@@ -106,6 +131,9 @@ Reports folder; PageSpeed key; Places key; Knowledge Graph key; OpenAI, Gemini, 
 - M3: GEO check and Toolbox.
 - M4: AI visibility.
 - M5: Icon, installer, GitHub Actions build, README, screenshots.
+- M6: Client strategy (keyword research, topical map, gap, briefs).
+- M7: Content editor, GEO Lab, keyword data (engine 2.1, app 0.4.0). See `docs/PLAN-M7.md`.
+- M8: Home, grouped sidebar and client switcher, linked screens, Keyword research screen, Search Console, Claude sync folder (import and summaries), lead log statuses, notes and filter (app 0.5.0). See `docs/PLAN-M8.md`.
 
 ## 10. Out of scope for v1
-Auto-update, code signing, WhatsApp automation, scraping Google Maps, multi-user accounts, cloud sync, macOS build.
+Auto-update, code signing, WhatsApp automation, scraping Google Maps, multi-user accounts, cloud sync (the Claude sync folder is a local folder), macOS build.

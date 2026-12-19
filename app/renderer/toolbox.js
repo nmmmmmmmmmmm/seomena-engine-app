@@ -1,7 +1,7 @@
 // Toolbox screen. Uses helpers from app.js ($, el, call, toast, showError, copy).
 'use strict';
 
-const tb = { meta: null, tool: 'ideas', ideas: null, serpTimer: null, schemaTimer: null, sitemapXml: '', schemaSnippet: '' };
+const tb = { meta: null, tool: 'robots', ideas: null, serpTimer: null, schemaTimer: null, sitemapXml: '', schemaSnippet: '' };
 const BOT_LABEL = {
   gptbot: 'GPTBot', 'oai-searchbot': 'OAI-SearchBot', 'chatgpt-user': 'ChatGPT-User', perplexitybot: 'PerplexityBot', claudebot: 'ClaudeBot',
   bingbot: 'Bingbot', 'googlebot-smartphone': 'Googlebot smartphone', 'google-extended': 'Google-Extended', 'applebot-extended': 'Applebot-Extended',

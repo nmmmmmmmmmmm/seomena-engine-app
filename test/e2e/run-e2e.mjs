@@ -4,7 +4,7 @@
 //   node test/e2e/run-e2e.mjs --packaged      runs against the packaged app in dist/
 import { _electron as electron } from 'playwright-core';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, existsSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, existsSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,6 +21,8 @@ if (process.platform === 'linux' && !process.env.DISPLAY) {
 const fx = JSON.parse(readFileSync(join(root, 'fixtures/lead-openers.json'), 'utf8'));
 const tmp = mkdtempSync(join(tmpdir(), 'seomena-e2e-'));
 const userData = join(tmp, 'userData'); const documents = join(tmp, 'Documents');
+// A desktop with a "website" folder, like the laptop: the Claude sync folder defaults to <desktop>/website/claude-sync.
+const desktop = join(tmp, 'Desktop'); mkdirSync(join(desktop, 'website'), { recursive: true }); const syncDir = join(desktop, 'website', 'claude-sync');
 mkdirSync(userData, { recursive: true }); mkdirSync(documents, { recursive: true });
 const shotDir = join(root, 'docs', 'screenshots'); if (SHOTS) mkdirSync(shotDir, { recursive: true });
 
@@ -41,7 +43,7 @@ if (exe && !existsSync(exe)) { console.log('Packaged app not found: ' + exe + '\
 if (exe) console.log('Testing the packaged app: ' + exe);
 const args = exe ? [] : [root];
 if (process.platform === 'linux') args.push('--no-sandbox', '--password-store=basic');
-const env = { ...process.env, SEOMENA_USER_DATA: userData, SEOMENA_DOCUMENTS: documents, SEOMENA_HIDDEN: '', SEOMENA_TEST_KEYSTORE: 'basic', SEOMENA_SUGGEST_DELAY_MS: '0' };
+const env = { ...process.env, SEOMENA_USER_DATA: userData, SEOMENA_DOCUMENTS: documents, SEOMENA_DESKTOP: desktop, SEOMENA_HIDDEN: '', SEOMENA_TEST_KEYSTORE: 'basic', SEOMENA_SUGGEST_DELAY_MS: '0' };
 delete env.NODE_OPTIONS;
 const app = await electron.launch(exe ? { executablePath: exe, args, env } : { args, env });
 const errors = [];
@@ -60,25 +62,32 @@ try {
   const sec = await app.evaluate(({ BrowserWindow }) => { const p = BrowserWindow.getAllWindows()[0].webContents.getLastWebPreferences(); return { ci: p.contextIsolation, sb: p.sandbox, ni: p.nodeIntegration }; });
   check(sec.ci === true && sec.sb === true && !sec.ni, 'contextIsolation, sandbox, no nodeIntegration');
   check(await win.evaluate(() => typeof require === 'undefined' && typeof process === 'undefined'), 'no Node in the renderer');
+  const dupIds = await win.evaluate(() => { const ids = [...document.querySelectorAll('[id]')].map((x) => x.id); return [...new Set(ids.filter((x, i) => ids.indexOf(x) !== i))]; });
+  check(dupIds.length === 0, 'no duplicate element ids' + (dupIds.length ? ': ' + dupIds.join(', ') : ''));
   const font = await win.evaluate(async () => { await document.fonts.load('16px "Readex Pro"', 'سيو مينا'); await document.fonts.load('16px "Readex Pro"', 'SEO'); return document.fonts.check('16px "Readex Pro"', 'سيو') && document.fonts.check('16px "Readex Pro"', 'SEO'); });
   check(font, 'Readex Pro loaded (Arabic and Latin)');
 
   console.log('Screens');
-  for (const s of ['audit', 'strategy', 'lead', 'geo', 'toolbox', 'visibility', 'reports', 'settings']) {
+  check(await win.isVisible('#screen-home'), 'the app opens on Home');
+  check((await win.$$('#nav .nav-group')).length === 5, 'sidebar grouped: Research, Write, Check, Sell, Library');
+  for (const s of ['home', 'strategy', 'keywords', 'content', 'geolab', 'audit', 'geo', 'visibility', 'gsc', 'lead', 'reports', 'toolbox', 'settings']) {
     await win.click(`#nav button[data-screen="${s}"]`);
     await win.waitForSelector(`#screen-${s}:not([hidden])`);
+    await win.waitForSelector(`#screen-${s} h1`);
     const h = await win.textContent(`#screen-${s} h1`);
     check(!!h && h.length > 2, `${s} renders ("${h}")`);
   }
 
   console.log('Shortcuts and About');
   await win.click('#nav button[data-screen="audit"]');
-  await win.keyboard.press('Control+4');
+  await win.keyboard.press('Control+7');
   await win.waitForSelector('#screen-geo:not([hidden])');
-  check(await win.getAttribute('#nav button[data-screen="geo"]', 'title') === 'Ctrl+4', 'Ctrl+4 opens GEO check (shown as a tooltip)');
-  await win.keyboard.press('Control+8');
+  check(await win.getAttribute('#nav button[data-screen="geo"]', 'title') === 'Ctrl+7', 'Ctrl+7 opens GEO check (sidebar order, shown as a tooltip)');
+  await win.keyboard.press('Control+1');
+  await win.waitForSelector('#screen-home:not([hidden])');
+  check(true, 'Ctrl+1 opens Home');
+  await win.click('#nav button[data-screen="settings"]');
   await win.waitForSelector('#screen-settings:not([hidden])');
-  check(true, 'Ctrl+8 opens Settings');
   await app.evaluate(({ dialog }) => { globalThis.__boxes = []; dialog.showMessageBox = async (w, o) => { globalThis.__boxes.push(o || w); return { response: 0 }; }; });
   await win.click('#about');
   await win.waitForTimeout(200);
@@ -219,7 +228,8 @@ try {
 
   console.log('Toolbox');
   const tool = async (t) => { await win.click(`#tb-nav button[data-tool="${t}"]`); await win.waitForSelector(`#tool-${t}:not([hidden])`); };
-  await win.click('#nav button[data-screen="toolbox"]');
+  await win.click('#nav button[data-screen="keywords"]');
+  await win.click('#kw-nav button[data-kw="ideas"]');
   await win.waitForSelector('#tool-ideas:not([hidden])');
   await win.fill('#t-ideas-seed', 'تبييض الاسنان');
   await win.click('#t-ideas-form button[type=submit]');
@@ -228,11 +238,13 @@ try {
   check((await win.$$('#t-ideas-out tbody tr')).length > 5 && ideasText.includes('اسعار تبييض الاسنان'), 'Keyword ideas: autocomplete ideas listed');
   check(ideasText.includes('Buy / price') && ideasText.includes('Jobs'), 'Keyword ideas: intent labels');
   await shot('toolbox-keyword-ideas');
-  await tool('trending');
+  await win.click('#kw-nav button[data-kw="trending"]');
+  await win.waitForSelector('#tool-trending:not([hidden])');
   await win.click('#t-trending-form button[type=submit]');
   await win.waitForSelector('#t-trending-out table');
   check((await win.textContent('#t-trending-out')).includes('تبييض الاسنان بالفحم'), 'Trending now: trending searches with traffic');
   await shot('toolbox-trending');
+  await win.click('#nav button[data-screen="toolbox"]');
   await tool('robots');
   check((await win.$$('#t-robots-ua option')).length >= 10, 'robots tester lists crawlers');
   await win.fill('#t-robots-url', toolsSite.origin + '/private/page.html');
@@ -481,6 +493,205 @@ try {
   await win.click('#nav button[data-screen="reports"]');
   await win.waitForSelector('#rep-rows tr td .btn');
   check((await win.textContent('#rep-rows')).includes('Strategy'), 'Reports lists the strategy report');
+
+  console.log('Content editor');
+  const cSite = await startStaticServer(join(root, 'engine/test/fixtures/content'));
+  try {
+    await win.click('#nav button[data-screen="content"]');
+    await win.waitForSelector('#screen-content:not([hidden])');
+    await win.waitForFunction(() => document.getElementById('c-geo').options.length > 0);
+    check(await win.isDisabled('#c-serp'), '"Get Google top 10" waits for a Serper key');
+    await shot('content-empty');
+    await win.fill('#c-keyword', 'صيانة مكيفات في عمان');
+    await win.fill('#c-urls', ['c1', 'c2', 'c3', 'c4', 'c5'].map((f) => `${cSite.origin}/${f}.html`).join('\n'));
+    await win.fill('#c-questions', 'كم سعر صيانة المكيف');
+    await win.click('#c-build');
+    await win.waitForSelector('#c-workspace:not([hidden])', { timeout: 60000 });
+    await win.waitForFunction(() => /^\d+$/.test(document.querySelector('#c-score .n').textContent));
+    const s0 = Number(await win.textContent('#c-score .n'));
+    check(s0 < 50, `a new draft starts low (${s0})`);
+    check((await win.textContent('#c-tab-terms')).includes('غاز الفريون'), 'terms panel lists the competitor terms');
+    const good = readFileSync(join(root, 'engine/test/fixtures/content/good-draft.md'), 'utf8');
+    await win.fill('#c-title', 'صيانة مكيفات في عمان | تنظيف وتعبئة غاز من 15 دينار');
+    await win.fill('#c-desc', 'صيانة مكيفات في عمان: تنظيف المكيف السبليت من 15 دينار، تعبئة غاز الفريون من 25 دينار، فني يصلك خلال ساعتين وضمان 3 أشهر.');
+    await win.fill('#c-text', good);
+    await win.waitForFunction((x) => Number(document.querySelector('#c-score .n').textContent) > x + 30, s0, { timeout: 10000 });
+    const s1 = Number(await win.textContent('#c-score .n'));
+    check(s1 >= 70, `the complete draft scores high (${s1}), live as you type`);
+    check(Number(await win.textContent('#c-seo')) > 0 && Number(await win.textContent('#c-ai')) > 0, 'SEO and AI search halves shown');
+    check(/Competitors: average \d+/.test(await win.textContent('#c-bench')), 'competitor benchmark shown');
+    await win.click('#c-tabs button[data-tab="facts"]');
+    await win.click('#c-tab-facts .btn');
+    await win.waitForFunction(() => /AI answer/.test(document.getElementById('c-tab-facts').textContent));
+    check(true, 'AI answer facts added (mocked Claude)');
+    await win.click('#c-tabs button[data-tab="fanout"]');
+    await win.click('#c-tab-fanout .btn.primary');
+    await win.waitForFunction(() => /Coverage \d+%/.test(document.getElementById('c-tab-fanout').textContent));
+    await win.click('#c-tab-fanout .btn:not(.primary)');
+    await win.waitForFunction(() => /AI sub-query/.test(document.getElementById('c-tab-fanout').textContent));
+    check(/Coverage \d+%/.test(await win.textContent('#c-tab-fanout')), 'fan-out coverage with AI sub-queries');
+    await win.evaluate(() => { document.getElementById('c-workspace').scrollIntoView(); document.querySelector('#screen-content .side-card').scrollTop = 0; });
+    await shot('content-fanout');
+    await win.click('#c-tabs button[data-tab="terms"]');
+    await shot('content-editor');
+    await win.click('#c-tabs button[data-tab="competitors"]');
+    check((await win.$$('#c-tab-competitors tbody tr')).length === 5, 'competitor scores (leave-one-out) for 5 pages');
+    await win.click('#c-tabs button[data-tab="terms"]');
+    await win.click('#c-save');
+    await win.waitForFunction(() => document.getElementById('c-saved').options.length > 1);
+    check(readdirSync(join(documents, 'SEO MENA Engine', 'reports', 'content')).some((f) => f.endsWith('.json')), 'project saved to reports/content');
+
+    console.log('GEO Lab');
+    await win.click('#nav button[data-screen="geolab"]');
+    await win.waitForSelector('#screen-geolab:not([hidden])');
+    await win.waitForFunction(() => !document.getElementById('gl-useproject').disabled);
+    check(await win.isHidden('#gl-key-note'), 'no key warning once the Anthropic key is set');
+    check((await win.textContent('#gl-project-note')).includes('5 pages'), 'offers the Content Editor pages');
+    await win.check('#gl-useproject');
+    await win.selectOption('#gl-mode', 'url');
+    await win.fill('#gl-url', `${cSite.origin}/c3.html`);
+    await win.check('#gl-edited');
+    await win.fill('#gl-trials', '4');
+    await win.waitForFunction(() => /8 calls/.test(document.getElementById('gl-estimate').textContent));
+    check(true, 'estimate shown before running (8 calls for 4 runs × 2 versions)');
+    await shot('geolab-form');
+    await win.click('#gl-run');
+    await win.waitForSelector('#gl-result:not([hidden])', { timeout: 60000 });
+    const res = await win.textContent('#gl-result');
+    check(/Cited in/.test(res) && /Fair share/.test(res) && /paired runs/.test(res), 'result: citation rate, answer share, paired comparison');
+    await win.evaluate(() => document.getElementById('gl-result').scrollIntoView());
+    await shot('geolab-result');
+    await win.click('#nav button[data-screen="reports"]');
+    await win.waitForSelector('#rep-rows tr td .btn');
+    check((await win.textContent('#rep-rows')).includes('GEO Lab'), 'Reports lists the GEO Lab report');
+
+    console.log('Keyword data');
+    await win.click('#nav button[data-screen="keywords"]');
+    await win.click('#kw-nav button[data-kw="kwdata"]');
+    await win.waitForSelector('#tool-kwdata:not([hidden])');
+    check((await win.textContent('#tool-kwdata h2')).includes('Keyword data'), 'Keyword data tab renders');
+    await win.waitForFunction(() => document.getElementById('t-top10-note').textContent.length > 0);
+    check(await win.isDisabled('#t-top10-run') && /Serper key/.test(await win.textContent('#t-top10-note')), 'top 10 check waits for a Serper key');
+    await win.evaluate(async () => { await window.api.settings.setKey('serper', 'FAKE-SERPER-KEY'); await window.api.settings.setKey('opr', 'FAKE-OPR-KEY'); });
+    await win.click('#nav button[data-screen="keywords"]');
+    await win.waitForFunction(() => !document.getElementById('t-top10-run').disabled);
+    await win.fill('#t-top10-kws', ['صيانة مكيفات في عمان', 'اسعار صيانة مكيفات في عمان', 'كيف انظف المكيف'].join('\n'));
+    await win.fill('#t-top10-you', 'ac2.example.jo');
+    await win.click('#t-top10-run');
+    await win.waitForFunction(() => /Clusters/.test(document.getElementById('t-top10-out').textContent), null, { timeout: 30000 });
+    const kwOut = await win.textContent('#t-top10-out');
+    check(/\d+ · (very easy|easy|possible)/.test(kwOut) && /Local/.test(kwOut) && /Informational/.test(kwOut) && /#2/.test(kwOut), 'top 10 check: difficulty, intent and your position per keyword');
+    check(kwOut.includes('اسعار صيانة مكيفات في عمان (6 shared)'), 'keywords clustered by shared top-10 URLs');
+    check(!kwOut.includes('FAKE-SERPER-KEY') && !kwOut.includes('FAKE-OPR-KEY'), 'no key in the output');
+    await win.evaluate(() => document.getElementById('t-top10-form').scrollIntoView());
+    await shot('toolbox-keyword-data');
+    await win.click('#t-top10-out details.serp-kw summary');
+    await win.evaluate(() => document.querySelector('#t-top10-out details.serp-kw').scrollIntoView());
+    await shot('toolbox-keyword-top10');
+    await win.click('#t-top10-out details.serp-kw .btn');
+    await win.waitForSelector('#screen-content:not([hidden])');
+    check(await win.inputValue('#c-keyword') === 'صيانة مكيفات في عمان' && (await win.inputValue('#c-urls')).split('\n').length === 10, '"Open in Content Editor" fills the keyword and its top 10');
+  } finally { await cSite.close(); }
+
+  console.log('Home, Claude import and clients');
+  // Claude leaves an import file in the sync inbox (the default folder under <desktop>/website).
+  const bundle = { format: 'seomena-engine-import', version: 1, title: 'Seo bus project data (test)', source: 'Claude project "Seo bus"', createdAt: '2026-12-19T20:00:00Z',
+    clients: [{ intake: { nameEn: 'SEO MENA', nameAr: 'سيو مينا', website: 'https://seo-mena.com/', oneLiner: 'SEO and AI search agency in Amman', services: ['Local SEO | 200 JOD'], locations: ['Amman'], countries: ['JO'], aliases: ['SEO MENA Amman'], gscProperty: 'sc-domain:seo-mena.com', competitors: ['SEO Amman | seoamman.com'] },
+      workspace: { keywords: [{ family: 'شركة سيو في الأردن', verdict: 'GO', score: 73, page: '/markets/jordan/', variants: ['خدمات سيو الأردن'] }, { family: 'SEO Amman', verdict: 'GO', score: 71, page: '/en/', variants: ['seo company amman'] }, { family: 'إعلانات جوجل', verdict: 'NO', score: 51, page: 'None' }],
+        pagePlan: [{ priority: '1', page: '/pricing/', keyword: 'أسعار السيو في الأردن', title: 'أسعار السيو في الأردن: باقات من 200 دينار', week: 'Week 1', status: 'To do' }, { priority: '1', page: '/websites/', keyword: 'شركة تصميم مواقع في الأردن', week: 'Week 1', status: 'To do' }],
+        audits: [{ date: '2026-11-16', score: 80 }, { date: '2026-12-14', score: 99 }], metrics: [{ date: '2026-12-15', metric: 'gsc.impressions28', value: 514 }, { date: '2026-12-19', metric: 'gsc.impressions28', value: 594 }, { date: '2026-12-19', metric: 'linkedin.followers', value: 22 }, { date: '2026-12-10', metric: 'linkedin.followers', value: 20 }] } }],
+    leads: [{ date: '2026-12-19', business: 'مؤسسة الواحة للتبريد', phone: '+962700000101', search: 'Appliance repair', rating: '4.0', reviews: '257', issue: 'low rating', status: 'replied-yes', updated: '2026-12-19', note: 'batch 9 · wants the picture' },
+      { date: '2026-12-21', business: 'معرض الريان للسيارات', phone: '+962700000202', search: 'Car showroom', status: 'drafted', note: 'batch 9 day 2' }] };
+  mkdirSync(join(syncDir, 'inbox'), { recursive: true });
+  writeFileSync(join(syncDir, 'inbox', 'seo-bus-test.json'), JSON.stringify(bundle));
+  await win.click('#nav button[data-screen="home"]');
+  await win.waitForSelector('#h-inbox:not([hidden]) .btn');
+  check((await win.textContent('#h-inbox')).includes('Seo bus project data (test)'), 'Home shows the file Claude left in the inbox');
+  check(await win.isVisible('#tb-inbox'), 'top bar shows the waiting import');
+  await win.click('#h-inbox .btn');
+  await win.waitForSelector('#h-import:not([hidden]) table');
+  const pv = await win.textContent('#h-import');
+  check(pv.includes('SEO MENA') && pv.includes('new') && /2 new to the lead log/.test(pv), 'import preview: client, counts and leads before anything changes');
+  await win.click('#h-import-go');
+  await win.waitForFunction(() => /SEO MENA/.test((document.querySelector('#h-hero h1') || {}).textContent || ''));
+  check(await win.inputValue('#client-switch') === 'SEO_MENA', 'the imported client becomes the active client');
+  check(!existsSync(join(syncDir, 'inbox', 'seo-bus-test.json')) && readdirSync(join(syncDir, 'inbox', 'imported')).length === 1, 'the import file moves to inbox/imported');
+  const kp = await win.textContent('#h-kpis');
+  check(/99/.test(kp) && /594/.test(kp) && /2 GO/.test(kp), 'Home KPIs: site health, search impressions, keyword plan');
+  check((await win.$$('#h-plan tbody tr')).length === 2 && (await win.textContent('#h-steps')).includes('Connect Google Search Console'), 'page plan and next steps');
+  check(/interested/.test(await win.textContent('#h-sales')), 'sales pipeline card');
+  await shot('home');
+  // Page plan -> Content editor, with the keyword and the planned title.
+  await win.click('#h-plan tbody tr:first-child .row-btns .btn');
+  await win.waitForSelector('#screen-content:not([hidden])');
+  check(await win.inputValue('#c-keyword') === 'أسعار السيو في الأردن', 'page plan "Write" opens the Content editor for that keyword');
+  // Mark the first page done; it stays done.
+  await win.click('#nav button[data-screen="home"]');
+  await win.waitForSelector('#h-plan tbody tr');
+  await win.selectOption('#h-plan tbody tr:first-child select', 'Done');
+  await win.waitForFunction(() => /1 of 2 done/.test(document.getElementById('h-plan-note').textContent));
+  check(true, 'page status saved from Home');
+  // Switching clients fills empty fields (and fields that still hold the previous client's value).
+  await win.click('#nav button[data-screen="audit"]');
+  await win.fill('#a-site', '');
+  const other = await win.evaluate(() => [...document.querySelectorAll('#client-switch option')].map((o) => o.value).find((v) => v && v !== 'SEO_MENA'));
+  if (other) { await win.selectOption('#client-switch', other); await win.waitForFunction(() => document.getElementById('a-site').value !== ''); }
+  await win.selectOption('#client-switch', 'SEO_MENA');
+  await win.waitForFunction(() => document.getElementById('a-site').value === 'seo-mena.com');
+  check(true, 'switching the client fills the audit site');
+  // The lead log now holds the imported leads; the filter shows the interested ones with their notes.
+  await win.click('#nav button[data-screen="lead"]');
+  await win.selectOption('#l-filter', 'replied-yes');
+  await win.waitForFunction(() => /الواحة للتبريد/.test(document.getElementById('l-log').textContent));
+  check((await win.textContent('#l-log')).includes('wants the picture'), 'lead log filter: interested leads with their notes');
+  await win.selectOption('#l-filter', '');
+  // Outbox: every saved result left a summary for Claude.
+  const outIdx = readFileSync(join(syncDir, 'outbox', 'INDEX.md'), 'utf8');
+  check(['audit', 'ai-visibility', 'strategy', 'content', 'geo-lab', 'leads'].every((k) => outIdx.includes(`| ${k} |`)), 'outbox INDEX.md lists audit, AI visibility, strategy, content, GEO Lab and leads summaries');
+  const outFiles = readdirSync(join(syncDir, 'outbox')).filter((f) => f.endsWith('.md')).map((f) => readFileSync(join(syncDir, 'outbox', f), 'utf8')).join('\n');
+  check(!/FAKE|sk-ant|AIza/.test(outFiles) && !outFiles.includes('962700000101'), 'no keys and no phone numbers in the outbox');
+
+  console.log('Search Console');
+  // The browser sign-in: Google's page answers the app's loopback address with a code and the same state.
+  await app.evaluate(({ shell }) => { shell.openExternal = async (u) => { globalThis.__opened.push(u); if (u.startsWith('https://accounts.google.com/')) { const x = new URL(u); setTimeout(() => fetch(`${x.searchParams.get('redirect_uri')}/?state=${x.searchParams.get('state')}&code=E2E-CODE`), 50); } }; });
+  await win.click('#nav button[data-screen="gsc"]');
+  await win.waitForSelector('#gsc-setup:not([hidden])');
+  check(true, 'Search Console asks for setup first');
+  await win.click('#gsc-setup-go');
+  await win.waitForSelector('#screen-settings:not([hidden])');
+  await win.fill('#s-gsc-id', 'not-a-client-id');
+  await win.click('#s-gsc-form button[type=submit]');
+  await win.waitForSelector('#s-gsc-error:not([hidden])');
+  check(/client ID/.test(await win.textContent('#s-gsc-error')), 'a wrong client ID is refused');
+  await win.fill('#s-gsc-id', '1234567890-e2etest.apps.googleusercontent.com');
+  await win.click('#s-gsc-form button[type=submit]');
+  await win.waitForFunction(() => !document.getElementById('s-gsc-connect').disabled);
+  await win.click('#s-gsc-connect');
+  await win.waitForFunction(() => /Connected/.test(document.getElementById('s-gsc-status').textContent), null, { timeout: 20000 });
+  const googleOpened = await app.evaluate(() => globalThis.__opened.filter((u) => u.startsWith('https://accounts.google.com/')));
+  const authUrl = new URL(googleOpened[googleOpened.length - 1]);
+  check(authUrl.searchParams.get('code_challenge_method') === 'S256' && /webmasters\.readonly/.test(authUrl.searchParams.get('scope')) && /^http:\/\/127\.0\.0\.1:\d+$/.test(authUrl.searchParams.get('redirect_uri')), 'sign-in in the system browser: PKCE, read-only scope, loopback address');
+  await win.evaluate(() => document.getElementById('s-gsc-card').scrollIntoView());
+  await shot('settings-google');
+  const keysOnDisk = readFileSync(join(userData, 'keys.bin'));
+  check(!keysOnDisk.includes(Buffer.from('E2E-REFRESH')), 'the refresh token is stored encrypted');
+  await win.click('#nav button[data-screen="gsc"]');
+  await win.waitForSelector('#gsc-out .kpis', { timeout: 20000 });
+  check(await win.inputValue('#gsc-site') === 'sc-domain:seo-mena.com', 'the client\'s property is picked');
+  const gscText = await win.textContent('#gsc-out');
+  check(/Quick wins \(2\)/.test(gscText) && gscText.includes('seo amman') && /Impressions/.test(gscText), 'Search Console: totals, daily chart, quick wins, top queries');
+  await shot('gsc');
+  check(await win.isVisible('#tb-gsc') && /connected/.test(await win.textContent('#tb-gsc')), 'top bar shows Search Console connected');
+  await win.click('#gsc-wins tbody tr:first-child .row-btns .btn');
+  await win.waitForSelector('#screen-content:not([hidden])');
+  check(await win.inputValue('#c-keyword') === 'seo amman', 'a quick win opens the Content editor for that query');
+  await win.click('#nav button[data-screen="home"]');
+  await win.waitForFunction(() => /clicks/.test(document.getElementById('h-gsc').textContent) && /Quick wins/.test(document.getElementById('h-gsc').textContent));
+  check(/3 points|514/.test(await win.getAttribute('#h-gsc .spark-box', 'title') || '') || (await win.$$('#h-gsc .spark-line')).length === 1, 'Home: Search Console totals, quick wins and the impressions history');
+  await win.click('#nav button[data-screen="home"]');
+  await win.click('#h-hero .btn.primary');
+  await win.waitForTimeout(400);
+  check(readdirSync(join(syncDir, 'outbox')).some((f) => /-client-SEO-MENA\.md$/.test(f)), '"Copy summary for Claude" also writes the client summary to the outbox');
 
   console.log('Console');
   check(errors.length === 0, 'no console errors' + (errors.length ? ': ' + errors.join(' | ') : ''));

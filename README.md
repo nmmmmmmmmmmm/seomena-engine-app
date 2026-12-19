@@ -1,14 +1,20 @@
 # SEO MENA Engine (desktop)
 
-Windows desktop app for SEO MENA. It wraps our own SEO MENA Engine v2.0:
+Windows desktop app for SEO MENA. It wraps our own SEO MENA Engine v2.1. The sidebar is grouped Research, Write, Check, Sell and Library; the top bar picks the client you are working on, and every screen fills its empty fields from that client.
 
+- **Home**: where the active client stands (site health, Search Console impressions and position, keyword plan, content), the next steps, the page plan with statuses, history charts, saved content, the lead pipeline, and files Claude left to import.
+- **Search Console** (read-only, your own Google sign-in): clicks, impressions, click rate and position against the period before, daily charts, quick wins (positions 4 to 20, and page-1 results with a low click rate), top queries and pages, each with Write, GEO Lab and Top 10 buttons.
+- **Keyword research**: top 10 check (difficulty estimate, intent, SERP features, weak spots, clusters; Wikipedia interest; domain strength), keyword ideas (autocomplete) and trending now (Google Trends).
 - **Audit**: crawl a site, score it, write the full and mini bilingual reports.
 - **Client strategy**: one Run button turns the client intake into keyword research with a quality score, pillars and clusters (topical map), a content gap against competitors, zero-day topics, a third-party and expert plan, a content calendar and page briefs.
-- **Lead check**: paste a Google Maps card, get the WhatsApp opener, the three steps and the price answer, and keep a lead log.
+- **Content editor**: Surfer-style guidelines from the pages that rank (terms with count ranges, structure, headings, questions, facts) and a live Content Score while you write (SEO half and AI search half), competitor scores, query fan-out coverage and AI answer facts. Arabic and English.
+- **GEO Lab**: a simulated AI answer engine (Claude) over your page and the competitor pages, run several times with the source order moved around; measures how much of the answer cites you and tests an edited draft against the live page (paired A/B with intervals).
+- **Lead check**: paste a Google Maps card, get the WhatsApp opener, the three steps and the price answer, and keep a lead log (filter by answered, interested, queued, sent, skipped, clients).
 - **GEO check**: one page's AI-citation readiness (GEO-16 score, AutoGEO rules, GEO methods, manipulation risks), by URL or from a local `.html` file.
-- **Toolbox**: keyword ideas (autocomplete), trending now (Google Trends), robots.txt tester, AI bot access, SERP preview, schema generator, review link, sitemap from CSV, hreflang, compare fetch, RSS, Knowledge Graph, algorithm update links.
+- **Toolbox**: robots.txt tester, AI bot access, SERP preview, schema generator, review link, sitemap from CSV, hreflang, compare fetch, RSS, Knowledge Graph, algorithm update links.
 - **AI visibility**: ask ChatGPT, Gemini, Perplexity and Claude the questions customers ask, several times each, and measure how often they name the client.
-- **Reports** and **Settings** (API keys encrypted on the computer).
+- **Reports** and **Settings** (API keys and the Google sign-in encrypted on the computer).
+- **Claude sync folder**: the app imports files Claude prepares (clients, keyword and page plans, past audits and figures, lead batches) and leaves a short summary of every saved result where Claude can read it.
 
 Screenshots of every screen are in [`docs/screenshots/`](docs/screenshots/).
 
@@ -25,9 +31,29 @@ Which key does what:
 | Places | Toolbox, Review link: search by business name (a Place ID works without it) |
 | Knowledge Graph | Toolbox, Knowledge Graph |
 | OpenAI, Gemini, Perplexity, Anthropic | AI visibility (one engine each; Claude uses the Anthropic key) |
-| Anthropic | Client strategy (topical map, keyword checks, off-site plan, briefs). Model in Settings, default `claude-sonnet-5-5`. |
+| Anthropic | Client strategy (topical map, keyword checks, off-site plan, briefs). Model in Settings, default `claude-sonnet-5-5`. Content editor: AI answer facts and AI sub-queries (same model). GEO Lab: the simulated answer engine (`claude-haiku-5-5`). |
+| Serper (optional, 2,500 free searches) | Content editor "Get Google top 10", Keyword research top 10 check |
+| Open PageRank (optional, free) | Keyword research: domain strength and the difficulty estimate |
+| Google OAuth client ID (Settings, Google Search Console card) and client secret (optional, under API keys) | Search Console. Created once by you in Google Cloud, see below. |
 
 Every key has a **Test** button. Engines without a key are shown off on the AI visibility screen.
+
+## Home, clients and the Claude sync folder
+- Pick the client in the top bar. Add one with **New client** and **Save client** in Client strategy, or import it from Claude. Audit, AI visibility, Keyword research, the Content editor and the GEO Lab fill their empty fields from it (site, brand, other names, competitors, country); they never overwrite what you typed.
+- Buttons carry the work between screens: page plan and strategy clusters → **Write** (Content editor) or **Top 10** (Keyword research); Content editor → **Test in GEO Lab**; Search Console quick wins → Write, GEO Lab or Top 10.
+- The sync folder is `Desktop\website\claude-sync` when the Desktop has a `website` folder (the folder linked to Claude), otherwise `Documents\SEO MENA Engine\claude-sync`; change it in Settings.
+  - `inbox\`: Claude writes import files here. Home shows a banner; **Preview** lists what would change and nothing changes until **Import**. Existing clients keep their own answers (only empty fields are filled); leads are matched by phone and a status only moves forward. The file then moves to `inbox\imported\`.
+  - `outbox\`: a Markdown summary of each saved result (audit, AI visibility, strategy, content, GEO Lab, Search Console, the lead pipeline) and `INDEX.md`. No keys, tokens or phone numbers. Ask a Claude chat to read `INDEX.md` to catch up.
+- File format and merge rules: [`docs/PLAN-M8.md`](docs/PLAN-M8.md).
+
+## Search Console: one-time setup (free, about 5 minutes)
+1. Open console.cloud.google.com with the Google account that opens your Search Console properties, and create a project (for example "SEO MENA Engine").
+2. In **Google Auth Platform**, choose the audience **Personal** if Google offers it (only your account, no review, the sign-in does not expire after 7 days). Otherwise choose External and add yourself as a test user (that sign-in expires after 7 days), or Internal for a Google Workspace account.
+3. In **APIs and services**, enable the **Google Search Console API**.
+4. In **Clients**, create a client of type **Desktop app**. Paste the client ID in Settings, Google Search Console card, and the client secret under API keys ("Google OAuth client secret"; optional, but some clients ask for it).
+5. Press **Connect**. Google opens in your browser; sign in and allow read-only access. The app stores the sign-in encrypted; **Disconnect** removes it at Google too.
+
+The app reads only (scope `webmasters.readonly`). Google's data runs about 3 days behind, so the periods end 3 days ago. A 28-day load of the active client's property is added to its history on Home (one point a day).
 
 ## Client strategy: data and honesty
 The strategy run uses free sources only, checked on 9 Dec 2026:
@@ -38,8 +64,16 @@ The strategy run uses free sources only, checked on 9 Dec 2026:
 
 Free sources give no search volumes, no difficulty index and no competitor rankings. So demand and winnability are estimates, labelled as such, and the "gap" compares the topics each site publishes, not rankings. Score = (0.30 value + 0.25 demand + 0.25 winnability + 0.10 click safety + 0.10 relevance) / 5 x 100; GO from 70, MAYBE 50 to 69. Google News RSS is not used (its terms allow personal readers only). A typical run costs about $0.5 to $2 of Anthropic API and takes 5 to 20 minutes; the app shows the estimate before running.
 
+## Content editor, GEO Lab and keyword data: method and honesty
+Full method, formulas and tests: [`docs/PLAN-M7.md`](docs/PLAN-M7.md). Research and sources: [`docs/RESEARCH-2026-12.md`](docs/RESEARCH-2026-12.md).
+- The Content Score is a writing guide, not a ranking promise. Competitor pages are scored the same way (leave-one-out) and the screen shows how well the score tracks this results page (Spearman ρ). Surfer's own study found ρ = 0.28 between its score and Google rank.
+- The app never invents facts: AI answer facts are labels (what to state), and the writer fills in real numbers.
+- The GEO Lab estimates the share of an AI answer that cites your page *given that your page is one of the sources*. It does not say whether Google or ChatGPT finds your page; that is ranking. It shows calls and cost before running (with Haiku 5.5: 8 runs of 2 versions with 5 competitors cost about 1 US cent; 16 runs with 7 competitors about 3 cents).
+- The keyword difficulty (0 to 100) is an estimate from the strength of the sites in the top 10 (Open PageRank, social posts count as weak pages), not Google or Semrush data. Free sources have no search volumes; Wikipedia readers are an interest index for a topic.
+- Competitor pages are fetched with robots.txt followed. Serper answers are cached 7 days, Open PageRank values 30 days.
+
 ## Shortcuts
-Ctrl+1 to Ctrl+8 open the screens in sidebar order (Audit, Client strategy, Lead check, GEO check, Toolbox, AI visibility, Reports, Settings). **About and shortcuts** is at the bottom of the sidebar and in the Help menu.
+Since 0.5.0 the shortcuts follow the sidebar: Ctrl+1 to Ctrl+9 open Home, Client strategy, Keyword research, Content editor, GEO Lab, Audit, GEO check, AI visibility and Search Console. Hover a sidebar item to see its key. **About and shortcuts** is at the bottom of the sidebar and in the Help menu.
 
 ## Where things are saved
 - Reports folder: `%USERPROFILE%\Documents\SEO MENA Engine\reports` (change it in Settings).
@@ -48,8 +82,13 @@ Ctrl+1 to Ctrl+8 open the screens in sidebar order (Audit, Client strategy, Lead
   - Saved AI visibility clients: `visibility-configs\<brand>.json` (the engine's config format, so `node engine/cli.mjs visibility <file>` reads it too).
   - Client strategy: `<client>-strategy-<YYYY-MM-DD>.html` and `.json`, `<client>-keywords-<date>.csv` and `<client>-content-plan-<date>.csv` (open in Excel with Arabic intact). Saved client intakes: `clients\<client>.json` (and `<client>.gsc.json` for imported Search Console rows).
   - Lead log: `leads.csv` (opens in Excel with Arabic intact).
+  - Client workspaces: `workspace\<client>.json` (keyword plan, page plan with statuses, audits and figures over time, the last Search Console snapshot; no keys, no phone numbers).
+  - Content editor projects: `content\<keyword>-<YYYY-MM-DD>.json` (guidelines, draft, AI facts and sub-queries). **Export HTML** saves the draft as a clean article where you choose.
+  - GEO Lab: `<query>-geolab-<YYYY-MM-DD>.html` and `.json`.
 - GEO check **Export JSON**, the sitemap and the schema snippet are saved where you choose in a save dialog (it opens in the reports folder).
-- Settings: `%APPDATA%\SEO MENA Engine\settings.json`. API keys are encrypted with Windows (Electron `safeStorage`) in `keys.bin` next to it. The app never shows a full key again, only the last 4 characters, and keys never go into reports, saved clients or logs.
+- Claude sync folder: `inbox\` and `outbox\`, see above.
+- Caches (no keys inside): autocomplete, Wikipedia, Serper and Open PageRank answers under `%APPDATA%\SEO MENA Engine\cache`.
+- Settings: `%APPDATA%\SEO MENA Engine\settings.json`. API keys and the Google sign-in (refresh token) are encrypted with Windows (Electron `safeStorage`) in `keys.bin` next to it. The app never shows a full key again, only the last 4 characters, and keys never go into reports, saved clients or logs.
 
 ## Develop
 Needs Node.js 22.
@@ -71,14 +110,14 @@ The GitHub Actions workflow `windows-build.yml` runs on every push: `npm test`, 
 ## Layout
 - `app/main.mjs`: window, menu, IPC handlers (all network and file work happens here). Every IPC input is validated; file paths come only from open and save dialogs.
 - `app/preload.cjs`: the narrow `window.api` bridge.
-- `app/backend/`: plain Node modules used by the handlers, unit-tested without Electron: `audit`, `lead`, `leadlog`, `reports`, `settings`, `validate`, `geo`, `tools`, `visibility`, and `strategy/` (intake, autocomplete, trends, site sampler, Anthropic client, score, off-site places, pipeline, report).
+- `app/backend/`: plain Node modules used by the handlers, unit-tested without Electron: `audit`, `lead`, `leadlog`, `reports`, `settings`, `validate`, `geo`, `tools`, `visibility`, `content` (Content editor: fetch, guidelines, score, fan-out, AI helpers, projects), `geolab`, `serp` (keyword top 10 check), `workspace` (client workspace, Home overview), `sync` (Claude sync folder: import and summaries), `gsc` (Search Console sign-in and analysis), and `strategy/` (intake, autocomplete, trends, site sampler, Anthropic client, score, off-site places, pipeline, report, `wiki` for Wikipedia and Open PageRank).
 - `app/config/prices.mjs`: price list v3.1, frozen until 14 Jan 2027. Change prices only here.
-- `app/renderer/`: HTML, CSS and JS for the screens (`app.js`, `strategy.js`, `geo.js`, `toolbox.js`, `visibility.js`; strict Content-Security-Policy, no framework).
-- `engine/`: SEO MENA Engine v2.0. The app calls it exactly like `engine/cli.mjs`. Two additions, both tested in `engine/test/signal-test.mjs`: `runAudit` and `trackVisibility` / `askEngine` accept an optional `signal` to cancel. Without a signal nothing changes.
+- `app/renderer/`: HTML, CSS and JS for the screens (`app.js`, `strategy.js`, `geo.js`, `toolbox.js`, `visibility.js`, `content.js`, `geolab-ui.js`, `kwdata.js`, `clients.js` (top bar and active client), `home.js`, `gsc.js`; strict Content-Security-Policy, no framework). The scripts share one global scope: `test/unit/renderer.test.mjs` fails if two of them declare the same top-level name or an element id repeats.
+- `engine/`: SEO MENA Engine v2.1. The app calls the audit exactly like `engine/cli.mjs`. Additions: `runAudit` and `trackVisibility` / `askEngine` accept an optional `signal` to cancel (`engine/test/signal-test.mjs`); new modules for 2.1, each with its method in the file header: `text.js` (Arabic/English normalisation, light stemming, n-grams), `page.js` (main content and draft reader), `terms.js` (content model), `score.js` (Content Score), `fanout.js` (query fan-out coverage), `geolab.js` (GEO Lab simulation and statistics), `serp.js` (top 10 analysis and clusters), tested in `engine/test/content-test.mjs` and `engine/test/serp-test.mjs`.
 - `reference/lead-message.mjs`: the opener. The app imports it unchanged, so the text stays byte-identical to `fixtures/lead-openers.json`.
-- `test/unit/`: opener fixtures, Maps parser, lead log, settings and key encryption, audit job, GEO check, toolbox, AI visibility (mocked AI APIs).
+- `test/unit/`: opener fixtures, Maps parser, lead log, settings and key encryption, audit job, GEO check, toolbox, AI visibility (mocked AI APIs), workspace, Claude import and Search Console (`workspace.test.mjs`, fake Google).
 - `test/fixtures/tools-site/`: small site for the toolbox tests (robots rules, hreflang pages, RSS feed).
-- `test/fixtures/strategy/`: a client and two competitor sites for the strategy tests; `test/helpers/fake-net.cjs` fakes autocomplete, Google Trends and the Anthropic API.
+- `test/fixtures/strategy/`: a client and two competitor sites for the strategy tests; `test/helpers/fake-net.cjs` fakes autocomplete, Google Trends, the Anthropic API, Serper, Open PageRank and Google (OAuth and Search Console). `engine/test/fixtures/content/`: five Arabic AC-maintenance pages and a complete draft for the Content editor and GEO Lab tests.
 - `test/e2e/run-e2e.mjs`: Playwright `_electron` smoke test of every screen.
 
 ## Notes
@@ -88,5 +127,5 @@ The GitHub Actions workflow `windows-build.yml` runs on every push: `npm test`, 
 
 ## Lead check notes
 - The three steps use the templates in `docs/LEAD-MESSAGES.md`, in the order address, reviews, category, low rating, services and photos. The reviews step is always included (without the leader comparison when the lead already has the most reviews). If only two steps apply, a third "opening hours" step is added; its wording is ours, not from `LEAD-MESSAGES.md`, so review it.
-- `leads.csv` has the spec columns plus `updated` (the date of the last status change), which drives the "sent today" counter and the soft warning above 25 a day.
+- `leads.csv` has the spec columns plus `updated` (the date of the last status change), which drives the "sent today" counter and the soft warning above 25 a day, and `note` (since 0.5.0; what the lead said, shown under the name). Statuses: drafted, sent, skipped, replied, replied-yes, replied-no, client.
 - The app never sends WhatsApp messages. "Open in WhatsApp" opens a `wa.me` link with the text ready; you press Send.

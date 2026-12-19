@@ -1,0 +1,150 @@
+// SERP analysis for keyword research from free data: one Google results page per keyword (Serper, 2,500 free searches)
+// and optional Open PageRank domain strength (free key). For each keyword it gives a difficulty estimate (0-100), the
+// SERP features, the search intent read from the results, what kind of pages rank, and weak spots (forums, social posts
+// and weak domains in the top 10). Keywords are grouped into clusters by shared ranking URLs: two keywords whose top 10
+// share 3 or more URLs can usually be targeted by one page (the SERP-overlap method used by keyword clustering tools).
+// Difficulty is an estimate from link-graph strength, not Google or Semrush data: compare keywords with each other.
+import { stems, norm } from './text.js';
+
+export const SERP_VERSION = '1.0';
+
+const host = (u) => { try { return new URL(u).hostname.toLowerCase().replace(/^(www|m|ar|en)\./, ''); } catch { return ''; } };
+const under = (h, list) => list.some((d) => h === d || h.endsWith('.' + d));
+const path = (u) => { try { const p = new URL(u).pathname; try { return decodeURIComponent(p); } catch { return p; } } catch { return ''; } };
+
+/** Social networks, forums and video platforms: a post there is a weak page whatever the domain's strength. */
+export const SOCIAL = ['facebook.com', 'instagram.com', 'x.com', 'twitter.com', 'tiktok.com', 'reddit.com', 'quora.com', 'pinterest.com', 'linkedin.com', 'medium.com', 'snapchat.com', 'threads.net', 'tumblr.com'];
+export const VIDEO = ['youtube.com', 'youtu.be', 'vimeo.com', 'dailymotion.com'];
+export const LISTINGS = ['opensooq.com', 'tripadvisor.com', 'yelp.com', 'foursquare.com', 'booking.com', 'talabat.com', 'vezeeta.com', 'zomato.com'];
+export const REFERENCE = ['wikipedia.org', 'mawdoo3.com', 'webteb.com', 'altibbi.com', 'britannica.com', 'healthline.com', 'mayoclinic.org', 'webmd.com', 'clevelandclinic.org', 'investopedia.com', 'arageek.com', 'sotor.com'];
+
+const KIND_LIST = /(^|[\s|:-])(افضل|اشهر|احسن|top|best)([\s|:-]|$)|(^|\s)\d{1,2}\s+(من|طرق|نصائح|ways|tips|best|things)/i;
+// Arabic words need their own boundaries (\b does not work on Arabic letters): مكيفات contains كيف.
+const KIND_GUIDE = /(^|[\s|:،-])(كيف|طريقه|طرق|دليل|خطوات|ما هو|ما هي|اسباب|فوائد|نصائح)([\s|:،؟?-]|$)|\b(how to|guide|what is|what are|tips|tutorial)\b/i;
+const ARTICLE_PATH = /\/(blog|blogs|article|articles|news|post|posts|guide|guides|مقالات|مدونه|مدونة)(\/|$)/i;
+
+/** Page kind from the domain, URL and title. */
+export function kindOf(o) {
+  const h = host(o.url); const t = norm(o.title || '');
+  if (under(h, VIDEO)) return 'video';
+  if (under(h, SOCIAL)) return 'social';
+  if (under(h, LISTINGS) || /yellowpages|dalil|directory/.test(h)) return 'listing';
+  if (under(h, REFERENCE)) return 'reference';
+  if (KIND_LIST.test(t)) return 'list';
+  if (KIND_GUIDE.test(t) || ARTICLE_PATH.test(path(o.url))) return 'article';
+  if (/^\/?(index\.\w+)?$/.test(path(o.url)) || /^\/(ar|en)\/?$/.test(path(o.url))) return 'homepage';
+  return 'page';
+}
+export const KIND_LABEL = { video: 'video', social: 'social post or forum', listing: 'listing or directory', reference: 'reference site', list: 'list ("best ...")', article: 'article or guide', homepage: 'homepage', page: 'service or product page' };
+
+/** The parts of a Serper /search answer the analysis uses. */
+export function fromSerper(j = {}) {
+  const n = (x) => (Array.isArray(x) ? x.length : 0);
+  const organic = (j.organic || []).map((o, i) => ({ rank: o.position || i + 1, title: o.title || '', url: o.link || '', snippet: o.snippet || '', sitelinks: n(o.sitelinks) > 0, date: o.date || '' }))
+    .filter((o) => /^https?:/.test(o.url)).sort((a, b) => a.rank - b.rank).slice(0, 10);
+  return {
+    organic,
+    features: { answerBox: !!j.answerBox, knowledgeGraph: !!j.knowledgeGraph, paa: n(j.peopleAlsoAsk), places: n(j.places), topStories: n(j.topStories), videos: n(j.videos), images: n(j.images), shopping: n(j.shopping), sitelinks: organic.some((o) => o.sitelinks) },
+    questions: (j.peopleAlsoAsk || []).map((p) => p.question).filter(Boolean),
+    related: (j.relatedSearches || []).map((p) => p.query).filter(Boolean),
+  };
+}
+
+export function featureLabels(F) {
+  return [F.answerBox && 'Featured snippet', F.knowledgeGraph && 'Knowledge panel', F.places && `Local pack (${F.places})`, F.paa && `People also ask (${F.paa})`,
+    F.topStories && 'Top stories', F.videos && 'Videos', F.images && 'Images', F.shopping && 'Shopping', F.sitelinks && 'Sitelinks'].filter(Boolean);
+}
+
+const PRICE = /(سعر|اسعار|تكلفه|تكاليف|عروض|خصم|ارخص|رخيص)|(^|\s)بكم(\s|$)|\b(price|prices|cost|costs|buy|cheap|deals?|offers?)\b/i;
+const BEST = /(افضل|احسن|اشهر|مقارنه|تجربتي|تقييم)|\b(best|top|reviews?|vs|compare)\b/i;
+const QUESTION = /^(كيف|ماذا|ما هو|ما هي|ما|لماذا|ليش|متى|هل|اين|وين|شو|من هو|how|what|why|when|where|who|is|are|can|does|do)(\s|$)/i;
+const PLACE = /(عمان|اربد|الزرقاء|العقبه|السلط|مادبا|جرش|الكرك|معان|الطفيله|عجلون|المفرق|الاردن|قريب)|\b(near me|amman|jordan|irbid|zarqa|aqaba)\b/i;
+
+/** Search intent read from the keyword and its results; the strongest signal set wins. */
+export function serpIntent(keyword, serp, rows) {
+  const k = norm(keyword); const F = serp.features;
+  const count = (kind) => rows.filter((r) => r.kind === kind).length;
+  const priceTitles = rows.filter((r) => PRICE.test(norm(r.title))).length;
+  const S = {
+    navigational: [rows[0] && rows[0].sitelinks && k.split(/\s+/).some((w) => w.length > 3 && /^[a-z0-9-]+$/.test(w) && host(rows[0].url).includes(w)) && 'the top result is the brand with sitelinks'],
+    local: [F.places > 0 && 'local pack', PLACE.test(k) && 'place name in the keyword', count('listing') >= 2 && `${count('listing')} listings or directories`],
+    commercial: [F.shopping > 0 && 'shopping results', PRICE.test(k) && 'price words in the keyword', BEST.test(k) && 'comparison words in the keyword', priceTitles >= 3 && `${priceTitles} titles mention prices`],
+    informational: [F.answerBox && 'featured snippet', F.knowledgeGraph && 'knowledge panel', F.paa >= 3 && 'many People also ask questions', count('reference') >= 2 && `${count('reference')} reference sites`, QUESTION.test(k) && !PRICE.test(k) && 'question keyword', count('article') + count('list') >= 4 && 'mostly articles'],
+  };
+  const order = ['navigational', 'local', 'commercial', 'informational'];
+  const all = order.map((intent) => ({ intent, signals: S[intent].filter(Boolean) })).filter((x) => x.signals.length).sort((a, b) => b.signals.length - a.signals.length || order.indexOf(a.intent) - order.indexOf(b.intent));
+  return { primary: all.length ? all[0].intent : 'unclear', all };
+}
+
+/** Semrush-style bands for the 0-100 estimate. */
+export const kdLabel = (kd) => (kd == null ? 'unknown' : kd < 15 ? 'very easy' : kd < 30 ? 'easy' : kd < 50 ? 'possible' : kd < 70 ? 'difficult' : kd < 85 ? 'hard' : 'very hard');
+
+const weight = (rank) => 1 / Math.log2(rank + 1);
+/** Page strength for the estimate: posts on social and video platforms count as weak pages whatever the domain. */
+const strengthOf = (r) => (r.kind === 'social' ? 2 : r.kind === 'video' ? 4 : r.opr);
+
+/**
+ * Difficulty 0-100 = 8 × position-weighted strength of the top 10 (0-10) + 15 × share of strong pages (5+)
+ * + 10 × share of titles with the full keyword − 2 per weak result (social post, forum, or a domain under 3). Needs strength
+ * for at least 60% of the results (the Open PageRank key), otherwise it is unknown.
+ */
+export function difficulty(rows) {
+  const known = rows.filter((r) => strengthOf(r) != null);
+  if (rows.length < 3 || known.length < Math.ceil(rows.length * 0.6)) return { kd: null, label: 'unknown', note: 'Needs domain strength: add the free Open PageRank key in Settings.' };
+  const sw = known.reduce((a, r) => a + weight(r.rank), 0);
+  const auth = known.reduce((a, r) => a + weight(r.rank) * strengthOf(r), 0) / sw;
+  const strong = known.filter((r) => strengthOf(r) >= 5).length / known.length;
+  const titled = rows.filter((r) => r.titleMatch === 'full').length / rows.length;
+  const weak = rows.filter(isWeak).length;
+  const kd = Math.max(0, Math.min(100, Math.round(8 * auth + 15 * strong + 10 * titled - 2 * weak)));
+  return { kd, label: kdLabel(kd), strength: Math.round(auth * 10) / 10, strongShare: Math.round(strong * 100) / 100, titleShare: Math.round(titled * 100) / 100, weak };
+}
+const isWeak = (r) => r.kind === 'social' || (r.kind !== 'video' && r.opr != null && r.opr < 3);
+
+/**
+ * Analyse one results page. opr maps a domain to its Open PageRank (0-10); you is your domain (optional).
+ */
+export function analyzeSerp(serp, { keyword, opr = {}, you = '' } = {}) {
+  const ks = [...new Set(stems(keyword))];
+  const me = String(you || '').toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/.*$/, '');
+  const rows = serp.organic.slice(0, 10).map((o) => {
+    const d = host(o.url); const ts = new Set(stems(o.title));
+    const hit = ks.filter((s) => ts.has(s)).length;
+    const pr = opr[d] ?? opr[d.split('.').slice(-2).join('.')] ?? null;
+    return { rank: o.rank, url: o.url, domain: d, title: o.title, kind: kindOf(o), opr: pr == null ? null : Number(pr), sitelinks: o.sitelinks,
+      titleMatch: ks.length && hit === ks.length ? 'full' : ks.length && hit / ks.length >= 0.5 ? 'partial' : 'none', you: !!me && (d === me || d.endsWith('.' + me)) };
+  });
+  const D = difficulty(rows);
+  const kinds = {}; for (const r of rows) kinds[r.kind] = (kinds[r.kind] || 0) + 1;
+  const formats = Object.entries(kinds).sort((a, b) => b[1] - a[1]).map(([kind, n]) => ({ kind, n, label: KIND_LABEL[kind] }));
+  const weakSpots = rows.filter(isWeak).map((r) => ({ rank: r.rank, domain: r.domain, why: r.kind === 'social' ? 'social post or forum' : `Open PageRank ${r.opr}` }));
+  const titled = rows.filter((r) => r.titleMatch === 'full').length;
+  const mine = rows.find((r) => r.you);
+  return {
+    keyword, top: rows, difficulty: D, intent: serpIntent(keyword, serp, rows), features: featureLabels(serp.features), formats, weakSpots,
+    titleGap: rows.length >= 5 && titled / rows.length < 0.4 ? `Only ${titled} of ${rows.length} titles use the full keyword: a page focused on it can stand out.` : null,
+    youRank: mine ? mine.rank : null, questions: serp.questions, related: serp.related,
+  };
+}
+
+/** Comparable form of a URL: host without www, decoded path without a trailing slash, no query or fragment. */
+export function urlKey(u) {
+  try { const x = new URL(u); let p = x.pathname; try { p = decodeURIComponent(p); } catch {} return (x.hostname.replace(/^www\./, '') + p.replace(/\/+$/, '')).toLowerCase(); } catch { return String(u || '').toLowerCase(); }
+}
+export const shared = (a, b) => { const B = new Set(b.map(urlKey)); return [...new Set(a.map(urlKey))].filter((x) => B.has(x)).length; };
+
+/**
+ * Group keywords whose top 10 share at least minShared URLs with the cluster's first keyword (soft, seed-based clustering).
+ * items: [{ keyword, urls }] in priority order; each cluster is one page to write.
+ */
+export function clusterSerps(items, { minShared = 3 } = {}) {
+  const clusters = [];
+  for (const it of items) {
+    const urls = (it.urls || []).slice(0, 10);
+    let best = null; let bestN = 0;
+    for (const c of clusters) { const n = shared(c.urls, urls); if (n >= minShared && n > bestN) { best = c; bestN = n; } }
+    if (best) best.keywords.push({ keyword: it.keyword, shared: bestN });
+    else clusters.push({ seed: it.keyword, urls, keywords: [{ keyword: it.keyword, shared: urls.length }] });
+  }
+  return clusters.map(({ seed, keywords }) => ({ seed, keywords }));
+}

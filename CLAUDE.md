@@ -5,7 +5,7 @@ A Windows desktop app (Electron, NSIS installer) that wraps our own website audi
 Read `docs/SPEC.md` before writing code. It is the source of truth for screens, behaviour and acceptance tests.
 
 ## Repo layout
-- `engine/`: the existing SEO MENA Engine v2.0 (Node 18+ ESM, one dependency: `linkedom`). Treat it as a library. Do not rewrite it. Small, tested changes are fine when the app needs them (for example a progress callback or a cancel signal); keep `cd engine && npm test` passing.
+- `engine/`: SEO MENA Engine v2.1 (Node 18+ ESM, one dependency: `linkedom`). Treat it as a library. Do not rewrite it. Small, tested changes are fine when the app needs them (for example a progress callback or a cancel signal); new modules are fine when they have tests and their method in the file header (2.1 added `text`, `page`, `terms`, `score`, `fanout`, `geolab`, `serp`). Keep `cd engine && npm test` passing.
 - `reference/lead-message.mjs`: reference implementation of the WhatsApp opener. It matches all 25 real openers sent on 2 Dec 2026. Port it or import it, but the output must stay byte-identical on `fixtures/lead-openers.json`.
 - `docs/LEAD-MESSAGES.md`: the message rules and the follow-up templates (Arabic).
 - `docs/BRAND.md` and `assets/`: colours, fonts (Readex Pro, OFL), logo and icon.
@@ -19,7 +19,8 @@ Read `docs/SPEC.md` before writing code. It is the source of truth for screens, 
 
 ## Rules that come from the business (do not break)
 - UI language: English. Arabic text (WhatsApp messages, report content, business names) must render right-to-left (`dir="auto"` / `dir="rtl"`) in Readex Pro.
-- API keys (PageSpeed, Places, Knowledge Graph, OpenAI, Gemini, Perplexity, Anthropic) are entered by the user in Settings, stored encrypted with Electron `safeStorage`, never logged, never written into reports or test fixtures, never committed.
+- API keys (PageSpeed, Places, Knowledge Graph, OpenAI, Gemini, Perplexity, Anthropic, Serper, Open PageRank) and the Google OAuth client secret are entered by the user in Settings, stored encrypted with Electron `safeStorage`, never logged, never written into reports or test fixtures, never committed. The same goes for the Google refresh token from the Search Console sign-in. The user signs in to Google in their own browser; the app never asks for a Google password.
+- The Claude sync folder (`inbox/`, `outbox/`) and client workspaces never hold keys, tokens or phone numbers (outbox summaries leave phones out). Imports change nothing until the user presses Import.
 - Never store or display a payment alias, bank detail or password anywhere in the app.
 - WhatsApp: the app only prepares text and opens a `wa.me` link; the user presses Send. No automation of WhatsApp, no bulk sending.
 - First WhatsApp message to a lead: no links, no prices, no promise of calls ("no calls": the owner cannot take phone calls). Never promise rankings. Never suggest fake reviews, review gating or gifts for reviews.

@@ -4,10 +4,11 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync, renameSync } from '
 import { join } from 'node:path';
 import { InputError } from './validate.mjs';
 
-export const KEY_NAMES = ['psi', 'places', 'kg', 'openai', 'gemini', 'perplexity', 'anthropic'];
+export const KEY_NAMES = ['psi', 'places', 'kg', 'openai', 'gemini', 'perplexity', 'anthropic', 'serper', 'opr', 'gsc'];
 export const KEY_LABELS = {
   psi: 'PageSpeed Insights', places: 'Places', kg: 'Knowledge Graph',
   openai: 'OpenAI', gemini: 'Gemini', perplexity: 'Perplexity', anthropic: 'Anthropic',
+  serper: 'Serper (Google results, optional)', opr: 'Open PageRank (optional)', gsc: 'Google OAuth client secret (Search Console, optional)',
 };
 
 export function defaults(documents) {
@@ -19,8 +20,12 @@ export function defaults(documents) {
     visibilityRuns: 3,
     strategyModel: 'claude-sonnet-5-5',
     models: { openai: 'gpt-4.1-mini', gemini: 'gemini-2.5-flash', perplexity: 'sonar', claude: 'claude-haiku-4-5' },
-    lastScreen: 'audit',
+    lastScreen: 'home',
     window: { width: 1240, height: 820 },
+    activeClient: '', // id of the client the screens are filled for (reports/clients/<id>.json)
+    syncDir: '', // Claude sync folder; empty = the default (see sync.mjs)
+    gscClientId: '', // Google OAuth client ID ("Desktop app") for Search Console; not secret, the secret and token are keys
+    gscCountry: '',
   };
 }
 
@@ -65,6 +70,10 @@ export function createSettings({ dir, documents, safeStorage }) {
       if ('lastScreen' in p) data.lastScreen = String(p.lastScreen);
       if ('window' in p) data.window = p.window;
       if ('models' in p) for (const [k, v] of Object.entries(p.models || {})) if (k in base.models) data.models[k] = String(v).trim() || base.models[k];
+      if ('activeClient' in p) data.activeClient = String(p.activeClient || '').slice(0, 80);
+      if ('syncDir' in p) data.syncDir = String(p.syncDir || '');
+      if ('gscClientId' in p) { const v = String(p.gscClientId || '').trim(); if (v && !/^[\w.-]{10,200}\.apps\.googleusercontent\.com$/.test(v)) throw new InputError('That is not a Google OAuth client ID (it ends in .apps.googleusercontent.com).'); data.gscClientId = v; }
+      if ('gscCountry' in p) data.gscCountry = /^[A-Z]{2}$/.test(String(p.gscCountry || '')) ? String(p.gscCountry) : '';
       save();
       return this.get();
     },
@@ -86,6 +95,9 @@ export function createSettings({ dir, documents, safeStorage }) {
     },
     // Main process only: never send the result to the renderer.
     getKey: (name) => readKeys()[name] || '',
+    // Tokens the app gets by itself (the Search Console refresh token). Stored with the keys, never listed or shown.
+    getSecret: (name) => readKeys()['secret:' + name] || '',
+    setSecret(name, value) { const k = readKeys(); if (value) k['secret:' + name] = String(value); else delete k['secret:' + name]; writeKeys(k); },
   };
 }
 
@@ -116,6 +128,9 @@ export async function testKey(name, key, { fetch: f = fetch, models = {} } = {})
       case 'gemini': await get('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1', { headers: { 'x-goog-api-key': key } }); break;
       case 'perplexity': await get('https://api.perplexity.ai/chat/completions', { method: 'POST', headers: { authorization: 'Bearer ' + key, 'content-type': 'application/json' }, body: JSON.stringify({ model: models.perplexity || 'sonar', max_tokens: 1, messages: [{ role: 'user', content: 'Hi' }] }) }); break;
       case 'anthropic': await get('https://api.anthropic.com/v1/models?limit=1', { headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01' } }); break;
+      case 'serper': await get('https://google.serper.dev/search', { method: 'POST', headers: { 'x-api-key': key, 'content-type': 'application/json' }, body: JSON.stringify({ q: 'amman', num: 1 }) }); break;
+      case 'opr': await get('https://openpagerank.keywordseverywhere.com/v1/domains/bulk', { method: 'POST', headers: { authorization: 'Bearer ' + key, 'content-type': 'application/json' }, body: JSON.stringify({ domains: ['seo-mena.com'] }) }); break;
+      case 'gsc': return { ok: true, message: 'Saved. Google checks it when you press Connect in the Search Console section.' };
       default: return { ok: false, message: 'Unknown key.' };
     }
     return { ok: true, message: 'OK' };

@@ -1,0 +1,85 @@
+// SERP analysis tests (engine/src/serp.js): parsing, page kinds, difficulty, intent, weak spots and clusters. No network.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { fromSerper, kindOf, analyzeSerp, difficulty, kdLabel, clusterSerps, urlKey, shared, serpIntent } from '../src/serp.js';
+
+const serp = (q, links, extra = {}) => fromSerper({ organic: links.map((l, i) => ({ title: typeof l === 'string' ? `${q} ${i + 1}` : l.title, link: typeof l === 'string' ? l : l.link, position: i + 1 })), ...extra });
+const tenLocal = (q) => serp(q, ['https://ac1.jo/', 'https://ac2.jo/services/ac', 'https://ac3.jo/', { title: `${q} منشور`, link: 'https://www.facebook.com/ac.page/posts/1' }, 'https://ac5.jo/', 'https://ac6.jo/', 'https://ac7.jo/', 'https://ac8.jo/', 'https://ac9.jo/', 'https://ac10.jo/'], { places: [{}, {}, {}], peopleAlsoAsk: [{ question: 'كم سعر صيانة المكيف؟' }] });
+
+test('fromSerper keeps the organic top 10 in rank order and reads the SERP features', () => {
+  const s = fromSerper({ organic: [{ title: 'b', link: 'https://b.jo/', position: 2 }, { title: 'a', link: 'https://a.jo/', position: 1, sitelinks: [{}] }, { title: 'x', link: 'ftp://x', position: 3 }],
+    answerBox: { snippet: 's' }, peopleAlsoAsk: [{ question: 'q1' }, { question: 'q2' }], relatedSearches: [{ query: 'r' }], places: [{}, {}] });
+  assert.deepEqual(s.organic.map((o) => o.title), ['a', 'b']);
+  assert.equal(s.features.answerBox, true); assert.equal(s.features.paa, 2); assert.equal(s.features.places, 2); assert.equal(s.features.sitelinks, true); assert.equal(s.features.knowledgeGraph, false);
+  assert.deepEqual(s.questions, ['q1', 'q2']); assert.deepEqual(s.related, ['r']);
+});
+
+test('page kinds: social, video, listing, reference, list, article, homepage, page', () => {
+  const k = (url, title = 'صيانة مكيفات') => kindOf({ url, title });
+  assert.equal(k('https://www.facebook.com/x/posts/1'), 'social');
+  assert.equal(k('https://m.youtube.com/watch?v=1'), 'video');
+  assert.equal(k('https://jo.opensooq.com/ar/find?term=x'), 'listing');
+  assert.equal(k('https://ar.wikipedia.org/wiki/مكيف'), 'reference');
+  assert.equal(k('https://mawdoo3.com/x'), 'reference');
+  assert.equal(k('https://a.jo/x', 'أفضل 10 شركات صيانة مكيفات في عمان'), 'list');
+  assert.equal(k('https://a.jo/x', 'كيف تنظف المكيف بنفسك'), 'article');
+  assert.equal(k('https://a.jo/blog/ac-tips'), 'article');
+  assert.equal(k('https://a.jo/'), 'homepage');
+  assert.equal(k('https://a.jo/ar/'), 'homepage');
+  assert.equal(k('https://a.jo/services/ac'), 'page');
+});
+
+test('difficulty: unknown without domain strength, banded, and rising with stronger sites', () => {
+  const q = 'صيانة مكيفات في عمان';
+  const none = analyzeSerp(tenLocal(q), { keyword: q });
+  assert.equal(none.difficulty.kd, null); assert.match(none.difficulty.note, /Open PageRank/);
+  const weakOpr = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`ac${i + 1}.jo`, 2]));
+  const strongOpr = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`ac${i + 1}.jo`, 7]));
+  const weak = analyzeSerp(tenLocal(q), { keyword: q, opr: weakOpr }).difficulty;
+  const strong = analyzeSerp(tenLocal(q), { keyword: q, opr: strongOpr }).difficulty;
+  assert.ok(weak.kd < 30, `weak top 10 is easy (${weak.kd})`); assert.ok(strong.kd >= 70, `strong top 10 is hard (${strong.kd})`);
+  assert.ok(strong.kd > weak.kd);
+  // facebook.com is a 10 as a domain, but a post counts as a weak page.
+  const fb = analyzeSerp(tenLocal(q), { keyword: q, opr: { ...weakOpr, 'facebook.com': 10 } }).difficulty;
+  assert.equal(fb.kd, weak.kd);
+  assert.deepEqual(['very easy', 'easy', 'possible', 'difficult', 'hard', 'very hard', 'unknown'], [5, 20, 40, 60, 80, 90, null].map(kdLabel));
+  assert.equal(difficulty([{ rank: 1, opr: 5, kind: 'page', titleMatch: 'full' }]).kd, null, 'fewer than 3 results');
+});
+
+test('analysis: weak spots, title gap, your rank, features and formats', () => {
+  const q = 'صيانة مكيفات في عمان';
+  const s = serp(q, [{ title: 'شركة التبريد الحديث', link: 'https://ac1.jo/' }, { title: 'خدماتنا', link: 'https://ac2.jo/services/ac' }, { title: 'الرئيسية', link: 'https://www.seo-mena.com/' },
+    { title: 'منشور', link: 'https://www.facebook.com/ac.page/posts/1' }, { title: 'أفضل 10 شركات صيانة مكيفات في عمان', link: 'https://list.jo/best' }, { title: 'مكيفات', link: 'https://ac6.jo/' }], { places: [{}, {}] });
+  const A = analyzeSerp(s, { keyword: q, opr: { 'ac1.jo': 4, 'ac2.jo': 2.5, 'seo-mena.com': 1, 'list.jo': 3, 'ac6.jo': 3.5 }, you: 'https://seo-mena.com/' });
+  assert.equal(A.youRank, 3);
+  assert.deepEqual(A.weakSpots.map((w) => w.rank), [2, 3, 4]);
+  assert.match(A.titleGap, /Only 1 of 6 titles/);
+  assert.ok(A.features.includes('Local pack (2)'));
+  assert.equal(A.top.find((t) => t.rank === 5).kind, 'list');
+  assert.equal(A.intent.primary, 'local');
+  assert.ok(A.formats.reduce((a, f) => a + f.n, 0) === 6);
+});
+
+test('intent from the keyword and the results', () => {
+  const rows = (s, k) => analyzeSerp(s, { keyword: k }).top;
+  const how = 'كيف انظف المكيف';
+  const sh = serp(how, ['https://a.jo/blog/1', 'https://mawdoo3.com/x', 'https://ar.wikipedia.org/wiki/x', 'https://b.jo/blog/2'], { answerBox: {}, peopleAlsoAsk: [{}, {}, {}] });
+  assert.equal(serpIntent(how, sh, rows(sh, how)).primary, 'informational');
+  const price = 'اسعار مكيفات انفرتر';
+  const sp = serp(price, ['https://a.jo/', 'https://b.jo/', 'https://c.jo/'], { shopping: [{}] });
+  assert.equal(serpIntent(price, sp, rows(sp, price)).primary, 'commercial');
+  assert.equal(serpIntent('xyz', serp('xyz', ['https://a.jo/']), rows(serp('xyz', ['https://a.jo/']), 'xyz')).primary, 'unclear');
+});
+
+test('clusters by shared top-10 URLs, with comparable URLs', () => {
+  assert.equal(urlKey('https://www.a.jo/خدمات/?utm=1#x'), urlKey('https://a.jo/%D8%AE%D8%AF%D9%85%D8%A7%D8%AA'));
+  const base = Array.from({ length: 10 }, (_, i) => `https://s${i}.jo/p`);
+  const price = [...base.slice(0, 5), ...Array.from({ length: 5 }, (_, i) => `https://p${i}.jo/`)];
+  const other = [base[0], ...Array.from({ length: 9 }, (_, i) => `https://o${i}.jo/`)];
+  assert.equal(shared(base, price), 5);
+  const C = clusterSerps([{ keyword: 'صيانة مكيفات', urls: base }, { keyword: 'اسعار صيانة مكيفات', urls: price }, { keyword: 'وظائف فني تكييف', urls: other }]);
+  assert.equal(C.length, 2);
+  assert.deepEqual(C[0].keywords.map((k) => [k.keyword, k.shared]), [['صيانة مكيفات', 10], ['اسعار صيانة مكيفات', 5]]);
+  assert.equal(C[1].seed, 'وظائف فني تكييف');
+  assert.equal(clusterSerps([{ keyword: 'a', urls: base }, { keyword: 'b', urls: price }], { minShared: 6 }).length, 2, 'a higher threshold splits them');
+});

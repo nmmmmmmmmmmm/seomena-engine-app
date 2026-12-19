@@ -2,7 +2,7 @@
 import { app, BrowserWindow, ipcMain, shell, dialog, safeStorage, Menu, nativeImage } from 'electron';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, basename } from 'node:path';
-import { existsSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync, readFileSync, readdirSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { createSettings, testKey, KEY_NAMES } from './backend/settings.mjs';
 import { runAuditJob, ENGINE_VERSION } from './backend/audit.mjs';
@@ -21,14 +21,23 @@ import { intentOf, demandOf } from './backend/strategy/score.mjs';
 import { INDUSTRIES } from './backend/strategy/offsite.mjs';
 import { normKey } from './backend/strategy/normalize.mjs';
 import * as V from './backend/validate.mjs';
+import * as Content from './backend/content.mjs';
+import { runGeoLabJob, estimateGeoLab, LAB_DEFAULT_MODEL, MAX_COMPETITORS } from './backend/geolab.mjs';
+import * as Wiki from './backend/strategy/wiki.mjs';
+import * as Serp from './backend/serp.mjs';
+import * as WS from './backend/workspace.mjs';
+import * as Sync from './backend/sync.mjs';
+import * as Gsc from './backend/gsc.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const APP_NAME = 'SEO MENA Engine';
-const SCREENS = ['audit', 'strategy', 'lead', 'geo', 'toolbox', 'visibility', 'reports', 'settings'];
+// Screens in sidebar order; Ctrl+1..9 open the first nine (since 0.5.0 the shortcuts follow the sidebar).
+const SCREENS = ['home', 'strategy', 'keywords', 'content', 'geolab', 'audit', 'geo', 'visibility', 'gsc', 'lead', 'reports', 'toolbox', 'settings'];
 
 // Tests point userData and Documents at a temporary folder.
 if (process.env.SEOMENA_USER_DATA) app.setPath('userData', process.env.SEOMENA_USER_DATA);
 if (process.env.SEOMENA_DOCUMENTS) app.setPath('documents', process.env.SEOMENA_DOCUMENTS);
+if (process.env.SEOMENA_DESKTOP) app.setPath('desktop', process.env.SEOMENA_DESKTOP);
 app.setName(APP_NAME);
 if (process.platform === 'win32') app.setAppUserModelId('com.seomena.engine');
 
@@ -36,6 +45,8 @@ let win = null;
 let settings = null;
 let leadLog = null;
 let lastGeo = null; // last GEO check result, for Export JSON
+let contentProject = null; // the Content Editor's open project (model + competitor pages)
+let lastFanout = null; // last fan-out coverage of the draft, used by the live score
 const jobs = new Map(); // jobId -> { kind, ctrl }
 
 const icon = () => {
@@ -90,7 +101,7 @@ function openViewer(file) {
 function showAbout() {
   return dialog.showMessageBox(win, {
     type: 'info', title: 'About ' + APP_NAME, message: APP_NAME, icon: icon(),
-    detail: `App version ${app.getVersion()}\nEngine version ${ENGINE_VERSION}\nseo-mena.com\n\nShortcuts: Ctrl+1 to Ctrl+8 open the screens in sidebar order.`, buttons: ['OK', 'Open seo-mena.com'], defaultId: 0,
+    detail: `App version ${app.getVersion()}\nEngine version ${ENGINE_VERSION}\nseo-mena.com\n\nShortcuts: Ctrl+1 to Ctrl+9 open the sidebar items in order, from Home to Search Console (Home, Client strategy, Keyword research, Content editor, GEO Lab, Audit, GEO check, AI visibility, Search Console). Hover a sidebar item to see its key.`, buttons: ['OK', 'Open seo-mena.com'], defaultId: 0,
   }).then((r) => { if (r.response === 1) shell.openExternal('https://seo-mena.com/'); return true; });
 }
 function buildMenu() {
@@ -128,6 +139,7 @@ function registerIpc() {
     if ('psi' in p) patch.psi = !!p.psi;
     if ('visibilityRuns' in p) patch.visibilityRuns = V.int(p.visibilityRuns, 1, 10, 'Runs per question');
     if ('strategyModel' in p) patch.strategyModel = V.str(p.strategyModel, 80, 'Strategy model');
+    if ('gscClientId' in p) patch.gscClientId = V.str(p.gscClientId, 200, 'Google OAuth client ID');
     if ('models' in p && p.models && typeof p.models === 'object') patch.models = Object.fromEntries(Object.entries(p.models).map(([k, v]) => [k, V.str(v, 80, 'Model')]));
     return settings.set(patch);
   });
@@ -153,7 +165,7 @@ function registerIpc() {
     jobs.set(jobId, { kind: 'audit', ctrl });
     const outDir = settings.get().reportsDir;
     runAuditJob({ url, maxPages, psi: usePsi, psiKey, whatsapp, outDir, signal: ctrl.signal, onProgress: (x) => send('job:progress', { jobId, ...x }) })
-      .then((result) => send('job:done', { jobId, kind: 'audit', result }))
+      .then((result) => { outbox(() => Sync.auditMd(result, { client: clientLabel() })); send('job:done', { jobId, kind: 'audit', result }); })
       .catch((err) => send('job:done', { jobId, kind: 'audit', cancelled: err && err.name === 'AbortError', error: err && err.name === 'AbortError' ? 'Audit cancelled.' : String(err && err.message || err).slice(0, 300) }))
       .finally(() => jobs.delete(jobId));
     return { jobId, psi: usePsi, psiNote: p.psi && !psiKey ? 'No PageSpeed key in Settings, so this audit runs without PageSpeed.' : '' };
@@ -195,8 +207,9 @@ function registerIpc() {
   handle('lead:parse', (text) => parseMapsText(V.str(text, 5000, 'Pasted text')));
   handle('lead:generate', (f) => generateAll(leadForm(f)));
   handle('lead:save', (f) => { const x = leadForm(f); const g = generateAll(x); leadLog.add({ ...g.input, phone: x.phone }); return leadLog.list(); });
-  handle('lead:list', () => leadLog.list());
-  handle('lead:setStatus', (index, status) => leadLog.setStatus(V.int(index, 0, 1e7, 'Lead'), V.oneOf(status, STATUSES, 'Status')));
+  const LEAD_FILTERS = ['', 'answered', 'replied-yes', 'drafted', 'sent', 'skipped', 'client'];
+  handle('lead:list', (filter = '') => leadLog.list(20, new Date(), V.oneOf(String(filter || ''), LEAD_FILTERS, 'Filter')));
+  handle('lead:setStatus', (index, status, filter = '') => { const r = leadLog.setStatus(V.int(index, 0, 1e7, 'Lead'), V.oneOf(status, STATUSES, 'Status'), new Date(), V.oneOf(String(filter || ''), LEAD_FILTERS, 'Filter')); outbox(() => Sync.leadsMd(leadLog.summary())); return r; });
   handle('lead:logFile', () => leadLog.file());
 
   // WhatsApp: only opens a wa.me link with the text ready. The user presses Send in WhatsApp.
@@ -223,7 +236,7 @@ function registerIpc() {
   });
 
   // Toolbox. Network tools take a URL; key-based tools read the key from Settings here.
-  handle('tools:meta', () => ({ uas: Tools.ROBOTS_UAS, schemaTypes: Tools.SCHEMA_TYPES, links: Tools.links(), countries: COUNTRIES, keys: { places: !!settings.getKey('places'), kg: !!settings.getKey('kg') } }));
+  handle('tools:meta', () => ({ uas: Tools.ROBOTS_UAS, schemaTypes: Tools.SCHEMA_TYPES, links: Tools.links(), countries: COUNTRIES, keys: { places: !!settings.getKey('places'), kg: !!settings.getKey('kg'), serper: !!settings.getKey('serper'), opr: !!settings.getKey('opr') } }));
   handle('tools:robots', (p = {}) => Tools.robots(V.siteUrl(p.url), V.oneOf(p.ua || 'googlebot', Tools.ROBOTS_UA_IDS, 'User agent')));
   handle('tools:aiBots', (p = {}) => Tools.aiBots(V.siteUrl(p.url)));
   handle('tools:serp', (p = {}) => Tools.serp(V.str(p.title, 300, 'Title'), V.str(p.desc, 1000, 'Description'), p.url ? V.siteUrl(p.url) : ''));
@@ -257,7 +270,7 @@ function registerIpc() {
     const jobId = randomUUID(); const ctrl = new AbortController();
     jobs.set(jobId, { kind: 'visibility', ctrl });
     Vis.runVisibilityJob({ config: cfg, keys, outDir: settings.get().reportsDir, signal: ctrl.signal, onProgress: (x) => send('job:progress', { jobId, ...x }) })
-      .then((result) => send('job:done', { jobId, kind: 'visibility', result }))
+      .then((result) => { outbox(() => Sync.visibilityMd(result.card, { client: clientLabel() })); send('job:done', { jobId, kind: 'visibility', result }); })
       .catch((err) => send('job:done', { jobId, kind: 'visibility', cancelled: err && err.name === 'AbortError', error: err && err.name === 'AbortError' ? 'Run cancelled. Nothing was saved.' : Vis.scrubKeys(String(err && err.message || err), keys).slice(0, 300) }))
       .finally(() => jobs.delete(jobId));
     const used = cfg.engines.filter((e) => keys[e]);
@@ -312,7 +325,7 @@ function registerIpc() {
     const jobId = randomUUID(); const ctrl = new AbortController();
     jobs.set(jobId, { kind: 'strategy', ctrl });
     runStrategyJob({ intake, key, model: settings.get().strategyModel, outDir: settings.get().reportsDir, cacheDir: suggestCache(), gscRows, signal: ctrl.signal, onProgress: (x) => send('job:progress', { jobId, ...x }), deps: { delayMs: suggestDelay() } })
-      .then((result) => send('job:done', { jobId, kind: 'strategy', result }))
+      .then((result) => { outbox(() => Sync.strategyMd(result.card, { client: clientLabel() })); send('job:done', { jobId, kind: 'strategy', result }); })
       .catch((err) => send('job:done', { jobId, kind: 'strategy', cancelled: err && err.name === 'AbortError', error: err && err.name === 'AbortError' ? 'Run cancelled. Nothing was saved.' : String(err && err.message || err).split(key).join('[key]').slice(0, 300) }))
       .finally(() => jobs.delete(jobId));
     return { jobId };
@@ -338,6 +351,251 @@ function registerIpc() {
   });
 
   // Save text the user made (sitemap, schema). The kind decides the file type; the path comes from the save dialog.
+  // ---- Content Editor (Surfer-style guidelines + live Content Score) ----
+  const projectView = (P) => P && ({
+    id: P.id || null, keyword: P.keyword, lang: P.lang, urls: P.urls, extraQuestions: P.extraQuestions || [], failed: P.failed || [], builtAt: P.builtAt,
+    model: { ...P.model, terms: P.model.terms.map(({ density, ...t }) => t) }, competitorScores: P.competitorScores, aiFacts: P.aiFacts || [], fanoutQueries: P.fanoutQueries || [], draft: P.draft || null,
+  });
+  const draftOf = (d = {}) => ({ title: V.str(d.title, 300, 'Title'), description: V.str(d.description, 400, 'Meta description'), url: d.url ? V.siteUrl(d.url) : '', text: V.str(d.text, 400000, 'Draft') });
+  handle('content:meta', () => ({ serper: settings.keyStatus().serper.set, anthropic: settings.keyStatus().anthropic.set, projects: Content.listProjects(settings.get().reportsDir), open: projectView(contentProject) }));
+  handle('content:serp', async (p = {}) => {
+    const q = V.str(p.keyword, 120, 'Keyword', { required: true });
+    const gl = V.oneOf(String(p.geo || 'JO').toUpperCase(), Object.keys(COUNTRIES), 'Country').toLowerCase();
+    return Content.serperTop({ q, key: settings.getKey('serper'), gl, num: 10 });
+  });
+  handle('content:build', (p = {}) => {
+    for (const j of jobs.values()) if (j.kind === 'content') throw new V.InputError('Guidelines are already being built.');
+    const keyword = V.str(p.keyword, 120, 'Keyword', { required: true });
+    const urls = (Array.isArray(p.urls) ? p.urls : String(p.urls || '').split(/\s+/)).map((u) => String(u).trim()).filter(Boolean).slice(0, 20).map((u) => V.siteUrl(u));
+    if (urls.length < 2) throw new V.InputError('Add at least 3 competitor URLs (the pages that rank for the keyword), one per line.');
+    const extraQuestions = (Array.isArray(p.questions) ? p.questions : []).map((q) => V.str(q, 160, 'Question')).filter(Boolean).slice(0, 30);
+    const jobId = randomUUID(); const ctrl = new AbortController();
+    jobs.set(jobId, { kind: 'content', ctrl });
+    Content.buildGuidelines({ keyword, urls, extraQuestions, signal: ctrl.signal, onProgress: (x) => send('job:progress', { jobId, ...x }) })
+      .then((P) => { contentProject = P; lastFanout = null; send('job:done', { jobId, kind: 'content', result: projectView(P) }); })
+      .catch((err) => send('job:done', { jobId, kind: 'content', cancelled: err && err.name === 'AbortError', error: err && err.name === 'AbortError' ? 'Cancelled.' : String(err && err.message || err).slice(0, 300) }))
+      .finally(() => jobs.delete(jobId));
+    return { jobId };
+  });
+  handle('content:cancel', (jobId) => { const j = jobs.get(String(jobId)); if (j && j.kind === 'content') j.ctrl.abort(); return !!j; });
+  handle('content:score', (p = {}) => {
+    const r = Content.scoreProject(contentProject, draftOf(p.draft), { fanout: lastFanout });
+    const bench = contentProject.competitorScores || {};
+    contentProject.lastScore = { score: r.score, seo: r.seo, ai: r.ai, competitorAvg: bench.avg ?? null, fanout: lastFanout ? lastFanout.coverage : null,
+      missing: (r.terms || []).filter((t) => t.status === 'missing' && t.tier !== 'extra').map((t) => t.term).slice(0, 15), factsMissing: (r.facts || []).filter((f) => !f.covered).map((f) => f.fact).slice(0, 10) };
+    return r;
+  });
+  handle('content:fanout', (p = {}) => { lastFanout = Content.fanoutProject(contentProject, draftOf(p.draft), { location: V.str(p.location, 60, 'Location') }); return lastFanout; });
+  handle('content:aiFacts', async () => {
+    if (!contentProject) throw new V.InputError('Build the guidelines first.');
+    const key = settings.getKey('anthropic'); if (!key) throw new V.InputError('Add the Anthropic key in Settings first.');
+    const r = await Content.aiFacts({ keyword: contentProject.keyword, key, model: settings.get().strategyModel });
+    contentProject.aiFacts = r.facts; return r;
+  });
+  handle('content:aiFanout', async () => {
+    if (!contentProject) throw new V.InputError('Build the guidelines first.');
+    const key = settings.getKey('anthropic'); if (!key) throw new V.InputError('Add the Anthropic key in Settings first.');
+    const r = await Content.aiFanout({ keyword: contentProject.keyword, key, model: settings.get().strategyModel });
+    contentProject.fanoutQueries = r.queries; return r;
+  });
+  handle('content:import', (p = {}) => Content.importUrl(V.siteUrl(p.url)));
+  handle('content:save', (p = {}) => {
+    if (!contentProject) throw new V.InputError('Build the guidelines first.');
+    contentProject.draft = draftOf(p.draft);
+    if (!contentProject.client) contentProject.client = activeId();
+    const r = Content.saveProject(settings.get().reportsDir, contentProject); contentProject.id = r.id;
+    const L = contentProject.lastScore || {};
+    outbox(() => Sync.contentMd({ keyword: contentProject.keyword, pages: (contentProject.pages || []).length, savedAt: new Date().toISOString(), title: contentProject.draft.title, ...L }, { client: clientLabel() }));
+    return r;
+  });
+  handle('content:list', () => Content.listProjects(settings.get().reportsDir));
+  handle('content:load', (id) => { contentProject = Content.loadProject(settings.get().reportsDir, V.str(id, 80, 'Project', { required: true })); lastFanout = null; return projectView(contentProject); });
+  handle('content:exportHtml', (p = {}) => { const d = draftOf(p.draft); return saveText('article', Content.draftToHtml(d), (contentProject && contentProject.keyword) || 'article'); });
+
+  // ---- GEO Lab (simulated answer engine with Claude) ----
+  handle('geolab:meta', () => ({ anthropic: settings.keyStatus().anthropic.set, model: settings.get().labModel || LAB_DEFAULT_MODEL, maxCompetitors: MAX_COMPETITORS, project: contentProject ? { keyword: contentProject.keyword, pages: contentProject.pages.length, urls: contentProject.pages.map((x) => x.url), hasDraft: !!(contentProject.draft && contentProject.draft.text) } : null }));
+  handle('geolab:estimate', (p = {}) => estimateGeoLab({ competitors: V.int(p.competitors ?? 5, 1, 20, 'Competitors'), variants: V.int(p.variants ?? 1, 1, 2, 'Versions'), trials: V.int(p.trials ?? 8, 2, 30, 'Runs'), model: settings.get().labModel || LAB_DEFAULT_MODEL, arabic: /[\u0600-\u06FF]/.test(String(p.query || '')) }));
+  handle('geolab:start', (p = {}) => {
+    for (const j of jobs.values()) if (j.kind === 'geolab') throw new V.InputError('A GEO Lab run is already going.');
+    const key = settings.getKey('anthropic'); if (!key) throw new V.InputError('Add the Anthropic key in Settings first. The GEO Lab uses Claude as the answer engine.');
+    const query = V.str(p.query, 200, 'Query', { required: true });
+    const trials = V.int(p.trials ?? 8, 2, 30, 'Runs');
+    const mode = V.oneOf(p.mode || 'url', ['url', 'draft'], 'Your page');
+    const yours = mode === 'url' ? { mode, url: V.siteUrl(p.url) } : { mode, draft: draftOf(p.draft) };
+    const edited = p.edited ? draftOf(p.edited) : null;
+    const useProject = !!p.useProject && contentProject;
+    const competitorUrls = useProject ? [] : String(p.competitors || '').split(/\s+/).map((u) => u.trim()).filter(Boolean).slice(0, 12).map((u) => V.siteUrl(u));
+    if (!useProject && !competitorUrls.length) throw new V.InputError('Add 3-7 competitor URLs, or use the pages from the Content Editor.');
+    const jobId = randomUUID(); const ctrl = new AbortController();
+    jobs.set(jobId, { kind: 'geolab', ctrl });
+    runGeoLabJob({ client: activeId(), query, competitorUrls, competitorPages: useProject ? contentProject.pages : null, yours, edited, trials, key, model: settings.get().labModel || LAB_DEFAULT_MODEL, outDir: settings.get().reportsDir, signal: ctrl.signal, onProgress: (x) => send('job:progress', { jobId, ...x }) })
+      .then((r) => { outbox(() => Sync.geolabMd(r.result, { client: clientLabel() })); send('job:done', { jobId, kind: 'geolab', result: { ...r.result, files: r.files } }); })
+      .catch((err) => send('job:done', { jobId, kind: 'geolab', cancelled: err && err.name === 'AbortError', error: err && err.name === 'AbortError' ? 'Run cancelled.' : String(err && err.message || err).split(key).join('[key]').slice(0, 300) }))
+      .finally(() => jobs.delete(jobId));
+    return { jobId };
+  });
+  handle('geolab:cancel', (jobId) => { const j = jobs.get(String(jobId)); if (j && j.kind === 'geolab') j.ctrl.abort(); return !!j; });
+
+  // ---- Keyword data (free): Wikipedia interest, Jordan's most-read topics, Open PageRank ----
+  handle('tools:wikiDemand', async (p = {}) => {
+    const kws = String(p.keywords || '').split(/\n+/).map((x) => x.trim()).filter(Boolean).slice(0, 25).map((k) => V.str(k, 120, 'Keyword'));
+    if (!kws.length) throw new V.InputError('Write one keyword per line.');
+    return Wiki.wikiDemand(kws, { cacheDir: suggestCache() });
+  });
+  handle('tools:wikiTop', async (p = {}) => Wiki.topInCountry({ country: V.oneOf(String(p.country || 'JO').toUpperCase(), Object.keys(COUNTRIES), 'Country'), cacheDir: suggestCache() }));
+  handle('tools:domainStrength', async (p = {}) => {
+    const key = settings.getKey('opr'); if (!key) throw new V.InputError('Add the Open PageRank key in Settings (free, 30,000 domains a month).');
+    const domains = String(p.domains || '').split(/\s+/).map((x) => x.trim()).filter(Boolean).slice(0, 100);
+    if (!domains.length) throw new V.InputError('Write one domain or URL per line.');
+    return Wiki.openPageRank(domains, { key });
+  });
+
+  handle('tools:serpCheck', async (p = {}) => {
+    const keywords = String(p.keywords || '').split(/\n+/).map((x) => x.trim()).filter(Boolean).slice(0, Serp.SERP_MAX_KEYWORDS).map((k) => V.str(k, 120, 'Keyword'));
+    if (!keywords.length) throw new V.InputError('Write one keyword per line.');
+    const serperKey = settings.getKey('serper'); if (!serperKey) throw new V.InputError('Add the Serper key in Settings (2,500 free searches) to check the Google top 10.');
+    const gl = V.oneOf(String(p.geo || 'JO').toUpperCase(), Object.keys(COUNTRIES), 'Country').toLowerCase();
+    const you = p.you ? V.str(p.you, 200, 'Your domain') : '';
+    const minShared = Math.max(2, Math.min(6, Number(p.minShared) || 3));
+    return Serp.serpCheck({ keywords, gl, you, minShared, serperKey, oprKey: settings.getKey('opr') || null, cacheDir: suggestCache() });
+  });
+
+  // ---- Clients, Home, Claude sync folder and Search Console (0.5.0) ----
+  const rDir = () => settings.get().reportsDir;
+  const syncDir = () => Sync.ensureSyncDir(settings.get().syncDir || Sync.defaultSyncDir({ desktop: app.getPath('desktop'), documents: app.getPath('documents') }));
+  const activeId = () => { const id = settings.get().activeClient; try { return id && existsSync(Intake.clientPath(cDir(), id)) ? id : ''; } catch { return ''; } };
+  const clientLabel = () => { const id = activeId(); if (!id) return ''; try { return Intake.displayName(Intake.loadClient(cDir(), id)); } catch { return ''; } };
+  // A summary that cannot be written (folder gone, disk full) never stops the result itself.
+  function outbox(build) { try { return Sync.writeOutbox(syncDir(), build()); } catch (e) { console.error('Claude outbox:', e && e.message); return null; } }
+  const LAB_JSON = /^(.+)-geolab-(\d{4}-\d{2}-\d{2})\.json$/;
+  function labSummaries() {
+    const dir = rDir(); if (!existsSync(dir)) return [];
+    const out = [];
+    for (const f of readdirSync(dir)) {
+      if (!LAB_JSON.test(f)) continue;
+      try { const j = JSON.parse(readFileSync(join(dir, f), 'utf8')); const v = j.variants && j.variants[j.variants.length - 1]; out.push({ client: j.client || '', query: j.query, date: String(j.ranAt || '').slice(0, 10), share: v && v.pawc ? v.pawc.mean : null, cited: v && v.cited ? v.cited.rate : null, verdict: j.diff ? j.diff.verdict : null, path: join(dir, f.replace(/\.json$/, '.html')) }); } catch { /* skip */ }
+    }
+    return out.sort((a, b) => b.date.localeCompare(a.date));
+  }
+  function contextOf(id) {
+    if (!id) return { id: '', intake: null, clients: Intake.listClients(cDir()) };
+    const intake = Intake.loadClient(cDir(), id); const ws = WS.loadWs(rDir(), id);
+    const go = ws.keywords.filter((k) => k.verdict === 'GO');
+    return { id, intake, clients: Intake.listClients(cDir()), keywords: go.map((k) => k.family).slice(0, 20), variants: go.flatMap((k) => [k.family, ...k.variants]).slice(0, 40), competitors: [...new Set([...intake.competitors.map((c) => WS.hostOf(c.website)).filter(Boolean), ...ws.competitors.map((c) => c.domain)])] };
+  }
+  function overviewOf(id) {
+    const intake = Intake.loadClient(cDir(), id);
+    return WS.clientOverview({ id, intake, ws: WS.loadWs(rDir(), id), reports: listReports(rDir()), projects: Content.listProjects(rDir()), labs: labSummaries(), gsc: gscState() });
+  }
+  handle('clients:list', () => ({ clients: Intake.listClients(cDir()), active: activeId() }));
+  handle('clients:setActive', (id) => {
+    id = id ? String(id) : '';
+    if (id && !existsSync(Intake.clientPath(cDir(), id))) throw new V.InputError('That client no longer exists.');
+    settings.set({ activeClient: id }); return contextOf(id);
+  });
+  handle('clients:context', () => contextOf(activeId()));
+  handle('clients:saveExtra', (p = {}) => {
+    const id = activeId(); if (!id) throw new V.InputError('Choose a client first.');
+    const cur = Intake.loadClient(cDir(), id);
+    cur.aliases = V.str(p.aliases, 3000, 'Other names').split(/\r?\n/);
+    cur.gscProperty = V.str(p.gscProperty, 300, 'Search Console property');
+    if (p.website != null && String(p.website).trim()) cur.website = String(p.website).trim();
+    Intake.saveClient(cDir(), cur); return overviewOf(id);
+  });
+  handle('home:overview', () => {
+    const id = activeId();
+    const sd = syncDir();
+    const agency = { leads: leadLog.summary(), inbox: Sync.listInbox(sd), outbox: Sync.outboxStatus(sd), syncDir: sd, gsc: gscState(), keys: Object.fromEntries(Object.entries(settings.keyStatus()).map(([k, v]) => [k, v.set])) };
+    return { client: id ? overviewOf(id) : null, clients: Intake.listClients(cDir()), agency };
+  });
+  handle('home:setPageStatus', (p = {}) => {
+    const id = activeId(); if (!id) throw new V.InputError('Choose a client first.');
+    const ws = WS.setPageStatus(WS.loadWs(rDir(), id), V.int(p.index, 0, 500, 'Page'), String(p.status || ''));
+    WS.saveWs(rDir(), id, ws); return overviewOf(id);
+  });
+  handle('home:summary', () => {
+    const id = activeId(); if (!id) throw new V.InputError('Choose a client first.');
+    const s = Sync.clientMd(overviewOf(id)); outbox(() => s); return s.md;
+  });
+  handle('sync:status', () => { const d = syncDir(); return { dir: d, custom: !!settings.get().syncDir, inbox: Sync.listInbox(d), outbox: Sync.outboxStatus(d) }; });
+  handle('sync:chooseFolder', async () => {
+    const r = await dialog.showOpenDialog(win, { title: 'Choose the Claude sync folder', properties: ['openDirectory', 'createDirectory'], defaultPath: syncDir() });
+    if (!r.canceled && r.filePaths[0]) settings.set({ syncDir: r.filePaths[0] });
+    const d = syncDir(); return { dir: d, custom: !!settings.get().syncDir, inbox: Sync.listInbox(d), outbox: Sync.outboxStatus(d) };
+  });
+  handle('sync:openFolder', async () => { const e = await shell.openPath(syncDir()); if (e) throw new Error(e); return true; });
+  handle('sync:pickFile', async () => {
+    const r = await dialog.showOpenDialog(win, { title: 'Open an import file from Claude', properties: ['openFile'], filters: [{ name: 'SEO MENA Engine import', extensions: ['json'] }] });
+    if (r.canceled || !r.filePaths[0]) return null;
+    Sync.readImport(r.filePaths[0]); // refuse a wrong file before copying it
+    const name = basename(r.filePaths[0]).replace(/[^\p{L}\p{N} ._()-]+/gu, '_');
+    writeFileSync(join(syncDir(), 'inbox', name.endsWith('.json') ? name : name + '.json'), readFileSync(r.filePaths[0]));
+    return name;
+  });
+  handle('sync:preview', (name) => Sync.previewImport(Sync.readImport(Sync.inboxFile(syncDir(), name)), { clientsDir: cDir(), phones: leadLog.phones() }));
+  handle('sync:import', (name) => {
+    const d = syncDir(); const b = Sync.readImport(Sync.inboxFile(d, name));
+    const r = Sync.applyImport(b, { reportsDir: rDir(), clientsDir: cDir(), leadLog });
+    Sync.markImported(d, name);
+    if (!activeId() && r.clients[0]) settings.set({ activeClient: r.clients[0].id });
+    if (r.leads) outbox(() => Sync.leadsMd(leadLog.summary()));
+    return r;
+  });
+
+  // Search Console: the client ID is a setting, the client secret is the "gsc" key, the refresh token a hidden secret.
+  let gscCache = null;
+  function gscState() { return { configured: !!settings.get().gscClientId, connected: !!settings.getSecret('gscRefresh'), country: settings.get().gscCountry || '' }; }
+  function gscApi() {
+    const refresh = settings.getSecret('gscRefresh'); const clientId = settings.get().gscClientId;
+    if (!clientId) throw new V.InputError('Add the Google OAuth client ID in Settings first.');
+    if (!refresh) throw new V.InputError('Connect Search Console in Settings first.');
+    if (!gscCache || gscCache.refresh !== refresh) gscCache = { refresh, api: Gsc.createGscClient({ clientId, clientSecret: settings.getKey('gsc'), refreshToken: refresh }) };
+    return gscCache.api;
+  }
+  let gscSignIn = null;
+  handle('gsc:status', () => gscState());
+  handle('gsc:connect', async () => {
+    if (gscSignIn) throw new V.InputError('Sign-in is already open in the browser.');
+    const clientId = settings.get().gscClientId; if (!clientId) throw new V.InputError('Add the Google OAuth client ID first.');
+    gscSignIn = new AbortController();
+    try {
+      const t = await Gsc.signIn({ clientId, clientSecret: settings.getKey('gsc'), open: (url) => shell.openExternal(url), signal: gscSignIn.signal });
+      settings.setSecret('gscRefresh', t.refreshToken); gscCache = null;
+      return { ...gscState(), sites: await gscApi().sites() };
+    } finally { gscSignIn = null; }
+  });
+  handle('gsc:cancel', () => { if (gscSignIn) gscSignIn.abort(); return true; });
+  handle('gsc:disconnect', async () => { await Gsc.revoke(settings.getSecret('gscRefresh')); settings.setSecret('gscRefresh', ''); gscCache = null; return gscState(); });
+  handle('gsc:sites', async () => {
+    const sites = await gscApi().sites(); const id = activeId(); let suggested = '';
+    if (id) { const c = Intake.loadClient(cDir(), id); suggested = Gsc.pickSite(sites, { gscProperty: c.gscProperty, host: WS.hostOf(c.website) }); }
+    return { sites, suggested };
+  });
+  handle('gsc:overview', async (p = {}) => {
+    const api = gscApi(); const sites = (await api.sites()).map((x) => x.siteUrl);
+    const siteUrl = V.oneOf(p.siteUrl, sites, 'Search Console property');
+    const days = V.oneOf(Number(p.days) || 28, [7, 28, 90], 'Period');
+    const country = p.country ? V.oneOf(String(p.country), Object.keys(Gsc.ALPHA3), 'Country') : '';
+    settings.set({ gscCountry: country });
+    const snap = await Gsc.overview(api, { siteUrl, days, country });
+    const id = activeId();
+    if (id) {
+      const c = Intake.loadClient(cDir(), id);
+      if (Gsc.pickSite([{ siteUrl }], { gscProperty: c.gscProperty, host: WS.hostOf(c.website) }) === siteUrl) {
+        if (!c.gscProperty) { c.gscProperty = siteUrl; Intake.saveClient(cDir(), c); }
+        if (days === 28 && !country) WS.saveWs(rDir(), id, WS.addGscSnapshot(WS.loadWs(rDir(), id), snap));
+      }
+    }
+    outbox(() => Sync.gscMd(snap, { client: clientLabel() }));
+    return snap;
+  });
+  handle('gsc:toStrategy', async (p = {}) => {
+    const id = activeId(); if (!id) throw new V.InputError('Choose a client first.');
+    const api = gscApi(); const sites = (await api.sites()).map((x) => x.siteUrl);
+    const rows = await Gsc.strategyRows(api, { siteUrl: V.oneOf(p.siteUrl, sites, 'Search Console property') });
+    writeFileSync(gscFile(id), JSON.stringify(rows)); return { rows: rows.length };
+  });
+
   handle('files:saveText', (p = {}) => {
     const kind = V.oneOf(p.kind, Object.keys(SAVE_KINDS), 'File type');
     return saveText(kind, V.str(p.content, 20 * 1024 * 1024, 'Content', { required: true }), V.str(p.name, 120, 'File name'));
@@ -346,6 +604,7 @@ function registerIpc() {
 
 const SAVE_KINDS = {
   sitemap: { title: 'Save sitemap', ext: 'xml', filter: 'XML sitemap', name: 'sitemap.xml' },
+  article: { title: 'Export article', ext: 'html', filter: 'HTML page', name: 'article.html' },
   schema: { title: 'Save schema', ext: 'html', filter: 'HTML snippet', name: 'schema.html' },
   geo: { title: 'Export GEO check', ext: 'json', filter: 'JSON', name: 'geo-check.json' },
   csv: { title: 'Save CSV', ext: 'csv', filter: 'CSV (Excel)', name: 'keywords.csv' },

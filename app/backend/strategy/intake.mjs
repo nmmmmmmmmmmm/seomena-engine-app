@@ -26,7 +26,7 @@ function site(v, name, required = false) {
 // "Name | value | value" lines.
 const piped = (l) => l.split('|').map(clean).filter(Boolean);
 
-export const FIELDS = ['nameAr', 'nameEn', 'website', 'industry', 'oneLiner', 'services', 'locations', 'countries', 'languages', 'customers', 'problems', 'questions', 'customerWords', 'objections', 'experts', 'differentiators', 'proof', 'competitors', 'listings', 'seasons', 'goal', 'rules', 'pagesPerWeek', 'depth', 'maxCompetitorPages'];
+export const FIELDS = ['nameAr', 'nameEn', 'website', 'industry', 'oneLiner', 'services', 'locations', 'countries', 'languages', 'customers', 'problems', 'questions', 'customerWords', 'objections', 'experts', 'differentiators', 'proof', 'competitors', 'listings', 'seasons', 'goal', 'rules', 'pagesPerWeek', 'depth', 'maxCompetitorPages', 'aliases', 'gscProperty'];
 
 // Already-normalised intakes (objects) and form input (lines) are both accepted, so normalising twice changes nothing.
 const asLines = (v, fn) => (Array.isArray(v) ? v.map((x) => (x && typeof x === 'object' ? fn(x) : x)) : v);
@@ -60,7 +60,17 @@ export function normalizeIntake(c = {}) {
     differentiators: lines(c.differentiators, 10, 300, 'What sets them apart'), proof: lines(c.proof, 20, 400, 'Proof'), competitors,
     listings: lines(c.listings, 30, 300, 'Current listings'), seasons: lines(c.seasons, 12, 200, 'Seasons'), goal: text(c.goal, 400, 'Goal'),
     rules: lines(c.rules, 20, 300, 'Rules'), pagesPerWeek: per, depth: ['quick', 'standard', 'deep'].includes(c.depth) ? c.depth : 'standard', maxCompetitorPages: maxPages,
+    // Client workspace fields (Home screen): other names the brand goes by, and its Search Console property.
+    aliases: lines(c.aliases, 20, 120, 'Other names'), gscProperty: gscProp(c.gscProperty),
   };
+}
+
+// A Search Console property: "sc-domain:example.com" (Domain property) or a URL-prefix property "https://example.com/".
+function gscProp(v) {
+  const s = clean(v); if (!s) return '';
+  if (/^sc-domain:[a-z0-9.-]+\.[a-z]{2,}$/i.test(s)) return s.toLowerCase();
+  if (/^https?:\/\/[^\s/]+\.[^\s/]+\/?\S*$/i.test(s)) return s.endsWith('/') ? s : s + '/';
+  throw new InputError('Search Console property: use sc-domain:example.com or https://example.com/');
 }
 
 export const displayName = (i) => i.nameEn || i.nameAr;
@@ -86,6 +96,10 @@ export function listClients(dir) {
   return out.sort((a, b) => a.name.localeCompare(b.name));
 }
 export function saveClient(dir, intake) {
+  // The strategy form does not show the workspace fields: keep the saved ones when the form leaves them out.
+  const id0 = slug(displayName(normalizeIntake({ ...intake, aliases: [], gscProperty: '' })));
+  const f0 = clientPath(dir, id0);
+  if (existsSync(f0)) { try { const prev = JSON.parse(readFileSync(f0, 'utf8')); intake = { ...intake }; for (const k of ['aliases', 'gscProperty']) if (intake[k] === undefined && prev[k] !== undefined) intake[k] = prev[k]; } catch { /* damaged file: overwrite */ } }
   const i = normalizeIntake(intake); mkdirSync(dir, { recursive: true });
   const id = slug(displayName(i)); writeFileSync(clientPath(dir, id), JSON.stringify(i, null, 2));
   return { id, intake: i };

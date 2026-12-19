@@ -51,9 +51,18 @@ function assignOne(kw) {
 function fakeAnthropic(body, log = []) {
   const name = body.tool_choice && body.tool_choice.name; const user = body.messages[0].content;
   log.push({ name, model: body.model });
+  // GEO Lab: free-text answer citing the sources that mention prices and gas refills most.
+  if (!name) {
+    const blocks = user.split(/\n\n(?=\[\d+\])/).slice(1);
+    const best = blocks.map((b, i) => ({ i, s: (b.match(/دينار|الفريون|تنظيف|سعر/g) || []).length })).sort((a, b) => b.s - a.s || a.i - b.i);
+    const c = (k) => `[${(best[k] || best[0]).i + 1}]`;
+    return json({ id: 'msg_test', type: 'message', role: 'assistant', model: body.model, stop_reason: 'end_turn', content: [{ type: 'text', text: `تنظيف المكيف يبدأ من 15 دينار ${c(0)}. تعبئة غاز الفريون من 25 إلى 40 دينار ${c(1)}${c(0)}. ننصح بالصيانة كل 6 أشهر ${c(2)}.` }], usage: { input_tokens: 1500, output_tokens: 120 } });
+  }
   let input;
   if (name === 'seeds') input = { seeds: [{ text: 'تبييض الاسنان', lang: 'ar' }, { text: 'زراعة الاسنان', lang: 'ar' }, { text: 'تقويم الاسنان', lang: 'ar' }, { text: 'teeth whitening', lang: 'en' }] };
   else if (name === 'topical_map') input = MAP;
+  else if (name === 'answer_facts') input = { facts: [{ fact: 'سعر تنظيف المكيف السبليت بالدينار', terms: ['سعر', 'تنظيف'], numeric: true }, { fact: 'مدة زيارة الفني', terms: ['مدة', 'زيارة'], numeric: true }, { fact: 'ضمان تعبئة الغاز', terms: ['ضمان', 'تعبئة'], numeric: false }, { fact: 'عدد مرات الصيانة في السنة', terms: ['صيانة', 'السنة'], numeric: true }, { fact: 'نوع غاز الفريون', terms: ['نوع', 'غاز'], numeric: false }, { fact: 'مناطق الخدمة في عمان', terms: ['مناطق', 'عمان'], numeric: false }] };
+  else if (name === 'fanout') input = { queries: [{ q: 'كم سعر تنظيف المكيف السبليت في عمان', type: 'price' }, { q: 'كم مرة أنظف المكيف في السنة', type: 'how' }, { q: 'أفضل فني صيانة مكيفات في خلدا', type: 'local' }, { q: 'تعبئة غاز الفريون R410 السعر', type: 'entity' }, { q: 'المكيف لا يبرد ما السبب', type: 'problem' }, { q: 'صيانة المكيف مقابل شراء مكيف جديد', type: 'comparative' }, { q: 'هل تنظيف المكيف يوفر الكهرباء', type: 'implicit' }, { q: 'ضمان صيانة المكيفات', type: 'related' }] };
   else if (name === 'assign') {
     const items = [...user.matchAll(/^(\d+): (.+)$/gm)].map((m) => ({ k: Number(m[1]), ...assignOne(m[2]) }));
     input = { items };
@@ -61,6 +70,56 @@ function fakeAnthropic(body, log = []) {
   else if (name === 'briefs') input = { briefs: [...user.matchAll(/^Page (p\d+c\d+):/gm)].map((m) => ({ page: m[1], h1: 'دليل ' + m[1], meta_title: 'عنوان ' + m[1], meta_description: 'وصف', answer_first: 'جواب مباشر في 40 كلمة.', sections: [{ h2: 'القسم الاول', points: ['نقطة'] }], questions: ['سؤال؟'], quotes_needed: ['رأي الطبيب'], stats_to_find: ['نسبة النجاح من مصدر رسمي'], sources_to_cite: ['وزارة الصحة'], schema: ['Service', 'FAQPage'], cta: 'احجز عبر واتساب' })) };
   else return json({ type: 'error', error: { type: 'invalid_request_error', message: 'unknown tool' } }, 400);
   return json({ id: 'msg_test', type: 'message', role: 'assistant', model: body.model, stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 'tu_1', name, input }], usage: { input_tokens: 2000, output_tokens: 800 } });
+}
+
+// Fake Serper /search: a deterministic top 10 per keyword. Keywords about the same service share most URLs (one cluster):
+// a price keyword shares 6 of 10 with the plain one, a "how" keyword only 2.
+function fakeSerper(body) {
+  const q = String(body.q || '');
+  const topic = /زراع/.test(q) ? 'implant' : /تبييض/.test(q) ? 'white' : /مكيف/.test(q) ? 'ac' : 'misc';
+  const price = /سعر|اسعار|أسعار/.test(q); const how = /^(كيف|how)/.test(q);
+  const organic = [];
+  for (let i = 1; i <= 10; i++) {
+    let link = `https://${topic}${i}.example.jo/${i % 3 === 0 ? 'blog/guide' : ''}`;
+    if (price && i > 6) link = `https://${topic}-price${i}.example.jo/`;
+    if (how && i > 1) link = `https://${topic}-how${i}.example.jo/`;
+    organic.push({ title: `${q} ${i}`, link, snippet: 'snippet', position: i });
+  }
+  organic[3] = { title: `${q} - منشور`, link: `https://www.facebook.com/${topic}.page/posts/1`, snippet: '', position: 4 };
+  if (topic !== 'misc') organic[6] = { title: `ما هو ${q}`, link: `https://mawdoo3.com/${encodeURIComponent(q)}`, snippet: '', position: 7 };
+  const res = { searchParameters: { q, gl: body.gl, hl: body.hl }, organic, peopleAlsoAsk: [{ question: `كم سعر ${q}؟` }, { question: `هل ${q} ضروري؟` }], relatedSearches: [{ query: `${q} عروض` }] };
+  if (/عمان/.test(q)) res.places = [{ title: 'Shop A' }, { title: 'Shop B' }, { title: 'Shop C' }];
+  if (how) { res.answerBox = { snippet: 'جواب' }; res.peopleAlsoAsk.push({ question: 'متى أنظف المكيف؟' }, { question: 'ما أدوات تنظيف المكيف؟' }); }
+  return res;
+}
+// Fake Open PageRank bulk answer (same shape as openpagerank.keywordseverywhere.com/v1/domains/bulk).
+function fakeOpr(body) {
+  const pr = (d) => (d === 'facebook.com' ? 10 : d === 'mawdoo3.com' ? 6.2 : d.endsWith('.example.jo') ? 1.5 + (d.length % 4) * 0.5 : null);
+  return { status_code: 200, results: (body.domains || []).map((d, i) => (pr(d) == null ? { domain: d, found: false } : { domain: d, found: true, open_page_rank: pr(d), rank: 1000 + i, referring_domains: 10 * (i + 1) })) };
+}
+
+// Fake Google sign-in and Search Console API. Code "E2E-CODE" gives refresh token "E2E-REFRESH"; data is deterministic:
+// 20 impressions a day in the current period and 10 before, two queries, one page, and query+page pairs for quick wins.
+function fakeGoogle(u, init = {}) {
+  const json = (b, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { 'content-type': 'application/json' } });
+  if (u === 'https://oauth2.googleapis.com/token') {
+    const p = new URLSearchParams(String(init.body));
+    if (p.get('grant_type') === 'authorization_code') return p.get('code') === 'E2E-CODE' && p.get('code_verifier') ? json({ access_token: 'E2E-AT', expires_in: 3600, refresh_token: 'E2E-REFRESH' }) : json({ error: 'invalid_grant' }, 400);
+    return p.get('refresh_token') === 'E2E-REFRESH' ? json({ access_token: 'E2E-AT2', expires_in: 3600 }) : json({ error: 'invalid_grant' }, 400);
+  }
+  if (u.startsWith('https://oauth2.googleapis.com/revoke')) return new Response('', { status: 200 });
+  if (u === 'https://www.googleapis.com/webmasters/v3/sites') return json({ siteEntry: [{ siteUrl: 'sc-domain:seo-mena.com', permissionLevel: 'siteOwner' }, { siteUrl: 'https://clinic.example.jo/', permissionLevel: 'siteFullUser' }] });
+  const m = /^https:\/\/www\.googleapis\.com\/webmasters\/v3\/sites\/([^/]+)\/searchAnalytics\/query$/.exec(u);
+  if (m) {
+    const b = JSON.parse(init.body); const dims = b.dimensions.join(',');
+    const start = new Date(b.endDate + 'T12:00:00Z'); start.setUTCDate(start.getUTCDate() - 27); const cutoff = start.toISOString().slice(0, 10);
+    if (dims === 'date') { const rows = []; for (let d = new Date(b.startDate + 'T12:00:00Z'); d <= new Date(b.endDate + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + 1)) { const day = d.toISOString().slice(0, 10); const cur = day >= cutoff; rows.push({ keys: [day], clicks: cur && d.getUTCDate() % 7 === 0 ? 1 : 0, impressions: cur ? 18 + (d.getUTCDate() % 5) : 9 + (d.getUTCDate() % 3), ctr: 0, position: cur ? 44 : 49 }); } return json({ rows }); }
+    if (dims === 'query') return json({ rows: [{ keys: ['seo amman'], clicks: 1, impressions: 44, ctr: 0.023, position: 8.6 }, { keys: ['mena seo agency'], clicks: 2, impressions: 12, ctr: 0.17, position: 2.1 }, { keys: ['how does chatgpt choose which businesses to recommend'], clicks: 0, impressions: 31, ctr: 0, position: 11.4 }] });
+    if (dims === 'page') return json({ rows: [{ keys: ['https://seo-mena.com/en/'], clicks: 3, impressions: 60, ctr: 0.05, position: 12 }, { keys: ['https://seo-mena.com/en/insights/how-ai-chooses-businesses/'], clicks: 0, impressions: 31, ctr: 0, position: 11.4 }] });
+    if (dims === 'query,page') return json({ rows: [{ keys: ['seo amman', 'https://seo-mena.com/en/'], clicks: 1, impressions: 44, ctr: 0.023, position: 8.6 }, { keys: ['how does chatgpt choose which businesses to recommend', 'https://seo-mena.com/en/insights/how-ai-chooses-businesses/'], clicks: 0, impressions: 31, ctr: 0, position: 11.4 }] });
+    return json({ rows: [] });
+  }
+  return null;
 }
 
 // fetch replacement. opts.anthropicLog collects the tool names; opts.blockBing makes Bing answer 429 (blocked source test).
@@ -82,6 +141,13 @@ function makeFakeFetch(realFetch, opts = {}) {
       if (opts.anthropicFail) return json({ type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key ' + (init.headers || {})['x-api-key'] } }, 401);
       return fakeAnthropic(JSON.parse(init.body), opts.anthropicLog || []);
     }
+    if (u === 'https://google.serper.dev/search') {
+      calls.serper = (calls.serper || 0) + 1; calls.keys.push((init.headers || {})['x-api-key']);
+      if (opts.serperFail) return json({ message: 'Unauthorized: bad key ' + (init.headers || {})['x-api-key'] }, 403);
+      return json(fakeSerper(JSON.parse(init.body)));
+    }
+    if (u === 'https://openpagerank.keywordseverywhere.com/v1/domains/bulk') { calls.opr = (calls.opr || 0) + 1; return json(fakeOpr(JSON.parse(init.body))); }
+    if (u.startsWith('https://oauth2.googleapis.com/') || u.startsWith('https://www.googleapis.com/webmasters/')) { calls.google = (calls.google || 0) + 1; const r = fakeGoogle(u, init); if (r) return r; }
     if (/^https?:\/\/(localhost|127\.0\.0\.1)[:/]/.test(u)) return realFetch(url, init);
     throw new Error('unexpected network call in test: ' + u);
   };
@@ -89,4 +155,4 @@ function makeFakeFetch(realFetch, opts = {}) {
   return fn;
 }
 
-module.exports = { fakeSuggestions, TRENDS_RSS, fakeAnthropic, makeFakeFetch };
+module.exports = { fakeSuggestions, TRENDS_RSS, fakeAnthropic, fakeSerper, fakeOpr, fakeGoogle, makeFakeFetch };
