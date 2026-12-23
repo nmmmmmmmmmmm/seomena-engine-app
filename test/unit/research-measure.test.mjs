@@ -1,0 +1,142 @@
+// The measurements of the accuracy project (research/measure/, research/lib/stats.mjs, aivis.mjs), on made-up data.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { spearman, ranks, wilson, bootstrap, mean } from '../../research/lib/stats.mjs';
+import { allFindings, drawFindings, falseAlarms } from '../../research/measure/findings.mjs';
+import { scoreSearch, positions } from '../../research/measure/positions.mjs';
+import { todaysVerdict, demandSignals, realTop, keywords } from '../../research/measure/keywords.mjs';
+import { audits } from '../../research/measure/audits.mjs';
+import { knownProblems } from '../../research/measure/known-problems.mjs';
+import { locationCheck, loadData, main } from '../../research/measure.mjs';
+import W from '../helpers/research-web.cjs';
+import { collectSerps, readSerps, topOf } from '../../research/lib/serps.mjs';
+import { collectPages, readPages } from '../../research/lib/pages.mjs';
+import { siteTable, pickSites } from '../../research/lib/sites.mjs';
+import { auditSite, collectAudits, CRAWL } from '../../research/lib/audits.mjs';
+import { createPolite } from '../../research/lib/polite.mjs';
+import { aiCost, collectAi, readAi, costOf, usageOf } from '../../research/lib/aivis.mjs';
+import { createStore } from '../../research/lib/store.mjs';
+
+const near = (a, b, e = 0.005) => assert.ok(Math.abs(a - b) <= e, `${a} is not ${b}`);
+const autocomplete = JSON.parse(readFileSync(new URL('../../research/autocomplete-jo-2026-12-23.json', import.meta.url), 'utf8'));
+
+test('statistics: rank correlation, Wilson interval and bootstrap give the textbook values', () => {
+  assert.deepEqual(ranks([10, 20, 20, 5]), [2, 3.5, 3.5, 1]);
+  assert.equal(spearman([1, 2, 3, 4], [2, 4, 6, 9]), 1); assert.equal(spearman([1, 2, 3, 4], [9, 6, 4, 2]), -1);
+  near(spearman([106, 100, 86, 101, 99, 103, 97, 113, 112, 110], [7, 27, 2, 50, 28, 29, 20, 12, 6, 17]), -0.1758, 0.0001); // the worked example on Wikipedia
+  assert.equal(spearman([1, 2, 3], [5, 5, 5]), null); assert.equal(spearman([1, 2], [1, 2]), null);
+  near(wilson(0, 20).high, 0.1611); near(wilson(5, 150).low, 0.0143); near(wilson(5, 150).high, 0.0757); assert.equal(wilson(0, 0).rate, null);
+  const b = bootstrap([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], mean); assert.equal(b.value, 5.5); assert.ok(b.low > 3.4 && b.low < 4.1 && b.high > 6.9 && b.high < 7.6); assert.deepEqual(b, bootstrap([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], mean));
+});
+
+const result = (rules) => ({ issues: rules.map((id) => ({ id, cat: 'tech', sev: 'low', scope: id.startsWith('p_') ? 'page' : 'site', count: 3, share: 0.5, en: id, fixEn: 'fix', examples: id.startsWith('p_') ? ['https://x/a', 'https://x/b', 'https://x/c'] : [] })) });
+const twentyFive = Array.from({ length: 25 }, (_, i) => ({ host: `h${i}.example`, result: result(['p_often', 'often', 'p_half', ...(i % 2 ? ['half'] : []), ...Array.from({ length: 6 }, (_, k) => `r${k}`), ...(i === 3 ? ['once'] : [])]) }));
+
+test('findings: 150 drawn, every rule at least twice (or as often as it fired), nothing twice, repeatable', () => {
+  const all = allFindings(twentyFive); const a = drawFindings(all); assert.equal(a.length, 150); assert.deepEqual(a, drawFindings(all)); assert.notDeepEqual(a, drawFindings(all, { seed: 1 }));
+  const n = (rule) => a.filter((f) => f.rule === rule).length; assert.equal(n('once'), 1); for (const r of ['p_often', 'often', 'p_half', 'half', 'r0', 'r5']) assert.ok(n(r) >= 2, r);
+  assert.equal(new Set(a.map((f) => f.host + f.rule)).size, 150); for (const f of a) assert.equal(f.scope === 'page', !!f.page);
+});
+
+test('findings: the false-alarm rate, per rule and corrected for the drawing; no verdict is an error', () => {
+  const all = allFindings(twentyFive); const a = drawFindings(all);
+  assert.throws(() => falseAlarms(a, all), /have no verdict/);
+  const F = falseAlarms(a.map((f, i) => ({ ...f, verdict: f.rule === 'once' ? 'false' : i === 0 ? 'unclear' : 'true' })), all);
+  assert.equal(F.all.k, 1); assert.equal(F.all.unclear, 1); assert.equal(F.all.n, 149); near(F.all.rate, 1 / 149, 1e-9); near(F.all.weighted, 1 / all.length, 0.001); assert.equal(F.rules[0].rule, 'once'); assert.equal(F.rules[0].fired, 1);
+});
+
+const words = (n, extra = '') => Array.from({ length: n }, (_, i) => `نشرح في العيادة خطوات علاج الاسنان ${extra} ومدة الجلسة رقم ${i + 1} وما يحتاجه المريض قبل الموعد.`).join('</p><p>'); // one paragraph each: the reader cuts a paragraph at 2,000 characters
+const html = (n, title, extra) => `<html lang="ar"><head><title>${title}</title></head><body><main><h1>${title}</h1><p>${words(n, extra)}</p><h2>كم السعر؟</h2><p>السعر 40 دينار. ${words(3, extra)}</p></main></body></html>`;
+const serp = (n, q, urls, extra = {}) => ({ n, q, group: 'dental', set: n % 2 ? 'train' : 'test', at: '2026-12-23T10:00:00Z', params: {}, answer: { organic: urls.map((link, i) => ({ position: i + 1, link, title: `${q} ${i}` })), ...extra } });
+
+test('positions: a score that follows the order gives a positive rho; pages that could not be read are named', () => {
+  const q = 'زراعة اسنان عمان'; const urls = Array.from({ length: 7 }, (_, i) => `https://s${i}.example/p`);
+  const pages = new Map(urls.slice(0, 5).map((u, i) => [u, { url: u, finalUrl: u, at: '2026-12-23T10:00:00Z', status: 200, html: i < 3 ? html(24 - i * 4, q, 'وزراعة اسنان عمان') : html(6 - i, 'صفحة اخرى') }])); pages.set(urls[5], { url: urls[5], reason: 'HTTP 403' });
+  const r = scoreSearch(serp(1, q, urls), pages); assert.equal(r.read, 5); assert.ok(r.rho.content > 0.5, String(r.rho.content)); assert.equal(r.rho.words, 1);
+  assert.equal(r.rows[5].left, 'HTTP 403'); assert.equal(r.rows[6].left, 'not saved'); assert.ok(!('page' in r.rows[0]));
+  const P = positions([serp(1, q, urls), serp(2, q, urls), serp(3, q, urls)], pages); assert.equal(P.mean.content.n, 3); near(P.mean.content.value, r.rho.content, 1e-9); assert.equal(P.test.content.n, 1);
+});
+
+test('keywords: today\'s verdict comes from the app\'s own functions; hand-made corrections of the site kind are used', () => {
+  const s = demandSignals(autocomplete); const v = todaysVerdict('افضل دكتور اسنان في عمان', s); assert.equal(v.intent, 'local'); assert.equal(v.win, 4.5); assert.equal(v.verdict, 'GO'); assert.equal(todaysVerdict('افضل دكتور اسنان في عمان', s, { coverage: 3 }).win, 3);
+  const top = serp(1, 'دكتور اسنان عمان', ['https://jordan.vezeeta.com/x', 'https://a.example/', 'https://www.facebook.com/p', 'https://b.example/']);
+  assert.deepEqual(realTop(top).kinds, { directory: 1, clinic: 2, social: 1 }); assert.deepEqual(realTop(top, { kinds: new Map([['b.example', 'hospital']]) }).kinds, { directory: 1, clinic: 1, social: 1, hospital: 1 });
+  assert.equal(realTop(top).kd, null); assert.ok(realTop(top, { opr: { 'jordan.vezeeta.com': 5, 'a.example': 1, 'b.example': 2 } }).kd > 0);
+  const K = keywords([top, serp(2, 'افضل دكتور جلدية في عمان', ['https://a.example/', 'https://b.example/'])], { autocomplete }); assert.equal(K.rows.length, 2); assert.equal(K.agreement.difficulty.value, null);
+});
+
+test('audits: rho is positive when better places have higher scores; the high group is compared with the low group', () => {
+  const rows = [1, 2, 3, 2, 7, 8, 9, 10].map((best, i) => ({ ok: true, host: `h${i}`, level: best <= 3 ? 'high' : 'low', best, scores: { overall: 95 - best * 3, speed: null } }));
+  const A = audits([...rows, { ok: false, host: 'x', level: 'low' }]); assert.equal(A.sites, 8); near(A.rho.overall.value, 1); assert.ok(A.gap.overall.gap > 15 && A.gap.overall.from > 0); assert.equal(A.speedMeasured, 0); assert.equal(A.rho.speed.value, null);
+});
+
+test('location check: shared websites and how far they move', () => {
+  const a = serp(12, 'q', ['https://a.example/', 'https://b.example/', 'https://c.example/']); const b = { ...serp(12, 'q', ['https://b.example/', 'https://a.example/', 'https://d.example/']), params: { location: 'Amman, Jordan' } };
+  assert.deepEqual(locationCheck([a], [b]), [{ n: 12, q: 'q', location: 'Amman, Jordan', shared: 2, of: 4, sameTop3: 2, meanMove: 1 }]);
+});
+
+test('the measuring command reads what the collector saves: strength, corrections made by hand, findings that cannot be judged', async () => {
+  const w = W.makeResearchWeb(); const plan = JSON.parse(readFileSync(new URL('../../research/searches.json', import.meta.url), 'utf8')); const dir = mkdtempSync(join(tmpdir(), 'seomena-measure-')); const S = createStore(join(dir, 'data')); const no = { sleep: async () => {} };
+  await collectSerps({ plan, key: 'K-1234567', fetch: w.fetch, store: S, gapMs: 0, ...no }); const serps = readSerps(S); const table = siteTable(serps); const pick = pickSites(table); const four = pick.audit.filter((s) => !/clinic0[56]/.test(s.host)).slice(0, 4); const urls = serps.slice(0, 6).flatMap((s) => topOf(s).map((o) => o.url));
+  await collectPages({ urls, polite: createPolite({ fetch: w.fetch, gapMs: 0, ...no }), store: S, headers: {} }); w.sites[four[0].host]['/robots.txt'].body = 'User-agent: *\nDisallow: /llms.txt\n';
+  await collectAudits({ sites: four, store: S, atOnce: 1, run: (s) => auditSite(s, { fetch: w.fetch, store: S, crawl: { ...CRAWL, delay: 0 }, gapMs: 0, ...no }) });
+  // The same files, under the names the collector gives them in research/data.
+  S.json('serps.json', [...serps, ...readSerps(S, { repeats: true })]); S.jsonl('pages.jsonl.gz', readPages(S)); S.json('sites.json', { ...pick, table }); S.json('strength.json', { rows: table.map((t, i) => ({ domain: t.site, found: true, pageRank: i % 7 })) });
+  for (const s of four) S.gz(`audits/${s.host}.result.json.gz`, S.readGz(`audits/${s.host}/result.json.gz`));
+  const checks = join(dir, 'checks'); mkdirSync(checks); writeFileSync(join(checks, 'sites.json'), JSON.stringify({ kinds: { [four[1].host]: 'hospital' } })); const D = loadData(join(dir, 'data'), checks);
+  assert.equal(D.serps.length, 40); assert.equal(D.repeats.length, 5); assert.equal(D.rows.length, 3, 'the site that is really a hospital is left out'); assert.equal(typeof D.opr['tebcan.com'], 'number');
+  const findings = allFindings(D.results); assert.ok(findings.some((f) => f.rule === 'no_llms') && !findings.some((f) => f.rule === 'no_llms' && f.host === four[0].host), 'robots.txt closed llms.txt there, so nobody can say it is missing');
+  const say = console.log; const out = []; console.log = (s) => out.push(s); const args = [`--data=${join(dir, 'data')}`, `--checks=${checks}`, `--out=${join(dir, 'results')}`]; try { assert.equal(main(['scores', ...args]), 0); assert.equal(main(['draw', ...args]), 0); assert.equal(main(['draw', ...args]), 1, 'never drawn twice'); assert.equal(main(['nonsense']), 2); } finally { console.log = say; }
+  assert.match(out[0], /Agreement with the measured difficulty of the top 10: rho -?[\d.]+ \(/); assert.match(out[0], /\| 1 \| دكتور اسنان عمان \| GO \d+ \| 4 \| \d+ (very easy|easy|possible|difficult|hard)/); assert.match(out[0], /## The same search with the location set to Amman\n\n\| # \|/); assert.match(out[0], /this sample is too small to prove that a score predicts rankings/);
+});
+
+const KEYS = { openai: 'OPENAI-secret-1234567', gemini: 'GEMINI-secret-1234567', claude: 'CLAUDE-secret-1234567', perplexity: '' };
+const plan = { runs: 2, questions: [{ n: 1, lang: 'ar', text: 'مين افضل دكتور؟' }, { n: 2, lang: 'en', text: 'Best dentist?' }] };
+const reply = (url) => (/openai/.test(url) ? { model: 'gpt-4.1-mini-2025-04-14', output: [{ type: 'web_search_call' }, { type: 'message', content: [{ type: 'output_text', text: 'A', annotations: [{ url: 'https://a.example/' }] }] }], usage: { input_tokens: 300, output_tokens: 400 } }
+  : /googleapis/.test(url) ? { modelVersion: 'gemini-3.5-flash-lite', candidates: [{ content: { parts: [{ text: 'B' }] }, groundingMetadata: { webSearchQueries: ['x', 'y'], groundingChunks: [{ web: { uri: 'https://v.example/1', title: 'b.example' } }] } }], usageMetadata: { promptTokenCount: 20, candidatesTokenCount: 500 } }
+    : { model: 'claude-haiku-4-5', content: [{ type: 'text', text: 'C' }], usage: { input_tokens: 9000, output_tokens: 300, server_tool_use: { web_search_requests: 1 } } });
+const quiet = { sleep: async () => {} };
+
+test('AI test: the cost is shown before anything is sent, and nothing runs without an approved amount', async () => {
+  const S = createStore(mkdtempSync(join(tmpdir(), 'seomena-ai-')), { secrets: Object.values(KEYS) }); const C = aiCost({ plan, keys: KEYS, store: S });
+  assert.deepEqual(C.rows.map((r) => [r.engine, r.calls]), [['openai', 4], ['gemini', 4], ['claude', 4]]); assert.ok(C.low > 0 && C.high > C.low); assert.deepEqual(C.noPrice, []);
+  const other = aiCost({ plan, keys: KEYS, models: { openai: 'gpt-5.5', claude: 'claude-sonnet-5-6' }, store: S }); assert.deepEqual(other.noPrice, ['ChatGPT (OpenAI) (gpt-5.5)'], 'a model without a known price is never asked'); assert.ok(other.rows.find((r) => r.engine === 'claude').high > 2 * C.rows.find((r) => r.engine === 'claude').high - 0.2);
+  let sent = 0; await collectAi({ plan, keys: { openai: KEYS.openai }, models: { openai: 'gpt-5.5' }, maxUsd: 9, fetch: async () => { sent++; }, store: S, ...quiet }); assert.equal(sent, 0);
+  let asked = 0; await assert.rejects(collectAi({ plan, keys: KEYS, maxUsd: 0, fetch: async () => { asked++; }, store: S, ...quiet }), /not approved/); assert.equal(asked, 0);
+});
+
+test('AI test: answers, sources, real model and cost are saved, no key in any file, and a second run asks for nothing', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'seomena-ai-')); const S = createStore(dir, { secrets: Object.values(KEYS) }); let asked = 0;
+  const f = async (url) => { asked++; return new Response(JSON.stringify({ ...reply(url), echo: `key ${KEYS.openai}` }), { status: 200 }); };
+  const r = await collectAi({ plan, keys: KEYS, maxUsd: 5, fetch: f, store: S, ...quiet }); assert.equal(asked, 12); assert.equal(r.saved, 12); assert.deepEqual(r.stopped, {});
+  const one = readAi(S).find((x) => x.engine === 'gemini'); assert.equal(one.asked, 'gemini-2.5-flash'); assert.equal(one.answered, 'gemini-3.5-flash-lite'); assert.deepEqual(one.urls, ['https://b.example/']); assert.equal(one.usage.searches, 2);
+  near(readAi(S).find((x) => x.engine === 'openai').usd, (8000 * 0.4 + 400 * 1.6) / 1e6 + 0.01, 1e-9); near(readAi(S).find((x) => x.engine === 'claude').usd, (9000 + 300 * 5) / 1e6 + 0.01, 1e-9);
+  for (const file of readdirSync(join(dir, 'ai'))) assert.ok(!Object.values(KEYS).some((k) => k && readFileSync(join(dir, 'ai', file), 'utf8').includes(k)), file);
+  await collectAi({ plan, keys: KEYS, maxUsd: 5, fetch: f, store: S, ...quiet }); assert.equal(asked, 12);
+});
+
+test('AI test: it stops at the approved amount, and an engine that keeps failing is left after three errors', async () => {
+  const S = createStore(mkdtempSync(join(tmpdir(), 'seomena-ai-')), { secrets: Object.values(KEYS) }); let asked = 0;
+  const r = await collectAi({ plan: { ...plan, runs: 7 }, keys: { claude: KEYS.claude }, maxUsd: 0.2, fetch: async (u) => { asked++; return new Response(JSON.stringify(reply(u))); }, store: S, ...quiet });
+  assert.ok(r.usd <= 0.2 && asked < 14 && asked >= 5, `${asked} calls, $${r.usd}`); assert.match(r.stopped.claude, /approved amount/);
+  // A question without an answer counts at its high price, and so does one that was open when the program was stopped.
+  const S3 = createStore(mkdtempSync(join(tmpdir(), 'seomena-ai-')), { secrets: Object.values(KEYS) }); S3.json('ai/spent.json', { usd: 0.1, calls: 3, open: { claude: 0.071 } }); let lost = 0;
+  const slow = await collectAi({ plan, keys: { claude: KEYS.claude }, maxUsd: 5, fetch: async (u) => { if (lost++ < 1) throw new TypeError('fetch failed'); return new Response(JSON.stringify(reply(u))); }, store: S3, ...quiet }); assert.equal(slow.saved, 3); near(slow.usd, 0.1 + 0.071 + 0.071 + 3 * ((9000 + 300 * 5) / 1e6 + 0.01), 0.001);
+  asked = 0; const S2 = createStore(mkdtempSync(join(tmpdir(), 'seomena-ai-')), { secrets: Object.values(KEYS) });
+  const bad = await collectAi({ plan, keys: { openai: KEYS.openai }, maxUsd: 5, fetch: async () => { asked++; return new Response(JSON.stringify({ error: { message: `no credit for ${KEYS.openai}` } }), { status: 429 }); }, store: S2, ...quiet });
+  assert.equal(asked, 3); assert.match(bad.stopped.openai, /three errors/); assert.ok(!JSON.stringify(bad).includes(KEYS.openai));
+  near(costOf('openai', usageOf('openai', {}), 'gpt-4.1-mini'), 0.040412, 1e-9); // an unknown bill counts as the high case
+});
+
+test('AI test: when an answer cannot be saved, every engine stops and nothing more is sent', async () => {
+  const S = createStore(mkdtempSync(join(tmpdir(), 'seomena-ai-')), { secrets: Object.values(KEYS) }); const broken = { ...S, json: (rel, v) => { if (/^ai\/gemini-/.test(rel)) throw new Error('EPERM: operation not permitted'); return S.json(rel, v); } }; let sent = 0;
+  await assert.rejects(collectAi({ plan: { ...plan, runs: 7 }, keys: KEYS, maxUsd: 9, fetch: async (u) => { sent++; await new Promise((r) => setTimeout(r, 5)); return new Response(JSON.stringify(reply(u))); }, store: broken, ...quiet }), /EPERM/);
+  const until = sent; await new Promise((r) => setTimeout(r, 60)); assert.equal(sent, until); assert.ok(sent <= 6, `${sent} questions sent`);
+});
+
+test('the list of engine problems found while preparing: five, each one shown by a run of the engine', async () => {
+  const rows = await knownProblems(); assert.equal(rows.length, 5); for (const r of rows) { assert.equal(typeof r.there, 'boolean', r.problem); assert.ok(r.shown.length > 20, r.problem); }
+});
