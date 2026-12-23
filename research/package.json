@@ -1,0 +1,15 @@
+{
+  "name": "seomena-research",
+  "version": "1.0.0",
+  "private": true,
+  "description": "What the data collector needs on the laptop: Electron (to read the keys from the app Settings) and linkedom (the engine's HTML parser). Same versions as the app.",
+  "type": "module",
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "dependencies": {
+    "electron": "45.6.1",
+    "linkedom": "0.18.15"
+  }
+}

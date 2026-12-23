@@ -1,0 +1,17 @@
+{
+ "note": "Questions for the AI visibility test: how much do answers change between runs, and which sources do the engines cite. Each comes from one of the approved searches. Paid: it runs only after a typed YES.",
+ "status": "proposed",
+ "runs": 7,
+ "questions": [
+  { "n": 1, "lang": "ar", "group": "dental", "from": 2, "text": "مين أفضل دكتور أسنان في عمان؟" },
+  { "n": 2, "lang": "ar", "group": "dental", "from": 7, "text": "كم تكلفة زراعة الأسنان في الأردن، وأي عيادة بعمان بتنصح فيها؟" },
+  { "n": 3, "lang": "ar", "group": "physio", "from": 14, "text": "شو أفضل مركز علاج طبيعي في عمان؟" },
+  { "n": 4, "lang": "ar", "group": "physio", "from": 18, "text": "وين بعالج الديسك بدون جراحة في عمان؟" },
+  { "n": 5, "lang": "ar", "group": "derm", "from": 22, "text": "مين أفضل دكتور جلدية في عمان؟" },
+  { "n": 6, "lang": "ar", "group": "derm", "from": 26, "text": "وين في مركز ليزر للرجال منيح في عمان؟" },
+  { "n": 7, "lang": "ar", "group": "other", "from": 32, "text": "مين دكتورة نسائية شاطرة في عمان؟" },
+  { "n": 8, "lang": "en", "group": "dental", "from": 11, "text": "Who is the best dentist in Amman, Jordan?" },
+  { "n": 9, "lang": "en", "group": "physio", "from": 20, "text": "Which physiotherapy clinic in Amman, Jordan do you recommend?" },
+  { "n": 10, "lang": "en", "group": "derm", "from": 28, "text": "What is the best dermatology clinic in Amman, Jordan?" }
+ ]
+}

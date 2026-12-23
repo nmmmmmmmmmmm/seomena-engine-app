@@ -13,9 +13,10 @@
     "test": "npm run test:engine && npm run test:unit && npm run test:e2e",
     "test:engine": "cd engine && npm test",
     "test:unit": "node --test test/unit/*.test.mjs",
-    "test:e2e": "node test/e2e/run-e2e.mjs",
+    "test:e2e": "node test/e2e/run-e2e.mjs && node test/e2e/run-collector.mjs",
     "screenshots": "node test/e2e/run-e2e.mjs --screenshots",
     "test:packaged": "node test/e2e/run-e2e.mjs --packaged",
+    "research": "node research/start.mjs",
     "icon": "electron scripts/make-icon.mjs",
     "dist": "electron-builder --win nsis --x64 --publish never",
     "pack:linux": "electron-builder --linux dir --publish never"

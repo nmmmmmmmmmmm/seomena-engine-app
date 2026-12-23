@@ -101,6 +101,7 @@ npm run screenshots    # smoke test that also saves docs/screenshots/*.png
 npm run dist           # Windows installer in dist/ (run on Windows; CI does this)
 npm run pack:linux     # unpacked Linux build in dist/linux-unpacked (development only)
 npm run test:packaged  # smoke test against the packaged app in dist/ (after dist or pack:linux)
+npm run research       # accuracy project: collect real data (see research/README.md; not part of the app)
 npm run icon           # rebuild build/icon.ico from assets/brand/seomena-icon.svg
 ```
 On Linux the Electron smoke test runs itself under `xvfb-run`. Tests never call real sites or real AI APIs: they use local fixture servers and mocked responses.
@@ -119,6 +120,7 @@ The GitHub Actions workflow `windows-build.yml` runs on every push: `npm test`, 
 - `test/fixtures/tools-site/`: small site for the toolbox tests (robots rules, hreflang pages, RSS feed).
 - `test/fixtures/strategy/`: a client and two competitor sites for the strategy tests; `test/helpers/fake-net.cjs` fakes autocomplete, Google Trends, the Anthropic API, Serper, Open PageRank and Google (OAuth and Search Console). `engine/test/fixtures/content/`: five Arabic AC-maintenance pages and a complete draft for the Content editor and GEO Lab tests.
 - `test/e2e/run-e2e.mjs`: Playwright `_electron` smoke test of every screen.
+- `research/`: the accuracy project: evidence for every audit rule, a collector for real data and the measurements. Not part of the app or the installer. Tests: `test/unit/research*.test.mjs`, `test/e2e/run-collector.mjs`.
 
 ## Notes
 - Reports open in a viewer window with JavaScript off. The Arabic/English switch in the reports works without JavaScript; use **Open in browser** in the viewer's menu for printing.
