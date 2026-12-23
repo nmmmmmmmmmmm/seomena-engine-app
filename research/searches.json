@@ -1,0 +1,343 @@
+{
+ "title": "Searches patients in Amman make (accuracy project, Phase 1)",
+ "proposed": "2026-12-23",
+ "status": "approved",
+ "approvedOn": "2026-12-23",
+ "country": "jo",
+ "evidence": {
+  "A": "the same words (alef spelling ignored) are in Google autocomplete for Jordan, read 2026-12-23",
+  "A*": "same source, stored copy from 2026-09-29",
+  "B": "seen in the search terms of a client's own Google profile or in a dated earlier check"
+ },
+ "split": "12 test searches, drawn before any result was seen (Python random, seed 20261223, stratified by group and language)",
+ "repeatWithLocation": [
+  12,
+  16,
+  24,
+  26,
+  38
+ ],
+ "repeatNote": "these searches are asked a second time with the location set to Amman, to see how much the top 10 changes (seed 202612231: one per group and one more)",
+ "searches": [
+  {
+   "n": 1,
+   "q": "دكتور اسنان عمان",
+   "lang": "ar",
+   "group": "dental",
+   "evidence": "A",
+   "set": "train"
+  },
+  {
+   "n": 2,
+   "q": "افضل دكتور اسنان في عمان",
+   "lang": "ar",
+   "group": "dental",
+   "evidence": "A",
+   "set": "train"
+  },
+  {
+   "n": 3,
+   "q": "عيادة اسنان عمان",
+   "lang": "ar",
+   "group": "dental",
+   "evidence": "A",
+   "set": "test"
+  },
+  {
+   "n": 4,
+   "q": "دكتور اسنان اطفال عمان",
+   "lang": "ar",
+   "group": "dental",
+   "evidence": "A",
+   "set": "test"
+  },
+  {
+   "n": 5,
+   "q": "دكتور اسنان طبربور",
+   "lang": "ar",
+   "group": "dental",
+   "evidence": "A",
+   "set": "train"
+  },
+  {
+   "n": 6,
+   "q": "زراعة اسنان في الاردن",
+   "lang": "ar",
+   "group": "dental",
+   "evidence": "A",
+   "set": "train"
+  },
+  {
+   "n": 7,
+   "q": "تكلفة زراعة اسنان في الاردن",
+   "lang": "ar",
+   "group": "dental",
+   "evidence": "A",
+   "set": "train"
+  },
+  {
+   "n": 8,
+   "q": "تقويم اسنان عمان الاردن",
+   "lang": "ar",
+   "group": "dental",
+   "evidence": "A",
+   "set": "test"
+  },
+  {
+   "n": 9,
+   "q": "تكلفة ابتسامة هوليود في الاردن",
+   "lang": "ar",
+   "group": "dental",
+   "evidence": "A",
+   "set": "train"
+  },
+  {
+   "n": 10,
+   "q": "dentist amman",
+   "lang": "en",
+   "group": "dental",
+   "evidence": "A",
+   "set": "test"
+  },
+  {
+   "n": 11,
+   "q": "best dentist in amman",
+   "lang": "en",
+   "group": "dental",
+   "evidence": "A",
+   "set": "train"
+  },
+  {
+   "n": 12,
+   "q": "dental implants amman jordan",
+   "lang": "en",
+   "group": "dental",
+   "evidence": "A",
+   "set": "train"
+  },
+  {
+   "n": 13,
+   "q": "علاج طبيعي عمان",
+   "lang": "ar",
+   "group": "physio",
+   "evidence": "A*+B",
+   "set": "train"
+  },
+  {
+   "n": 14,
+   "q": "مركز علاج طبيعي عمان",
+   "lang": "ar",
+   "group": "physio",
+   "evidence": "A*+B",
+   "set": "train"
+  },
+  {
+   "n": 15,
+   "q": "مركز علاج طبيعي مرج الحمام",
+   "lang": "ar",
+   "group": "physio",
+   "evidence": "A",
+   "set": "train"
+  },
+  {
+   "n": 16,
+   "q": "مركز علاج طبيعي خلدا",
+   "lang": "ar",
+   "group": "physio",
+   "evidence": "A",
+   "set": "test"
+  },
+  {
+   "n": 17,
+   "q": "دكتور علاج طبيعي عمان",
+   "lang": "ar",
+   "group": "physio",
+   "evidence": "A*",
+   "set": "train"
+  },
+  {
+   "n": 18,
+   "q": "علاج الديسك بدون جراحة عمان",
+   "lang": "ar",
+   "group": "physio",
+   "evidence": "B",
+   "set": "train"
+  },
+  {
+   "n": 19,
+   "q": "physiotherapy amman",
+   "lang": "en",
+   "group": "physio",
+   "evidence": "A+B",
+   "set": "train"
+  },
+  {
+   "n": 20,
+   "q": "best physiotherapy amman",
+   "lang": "en",
+   "group": "physio",
+   "evidence": "A",
+   "set": "test"
+  },
+  {
+   "n": 21,
+   "q": "دكتور جلدية في عمان",
+   "lang": "ar",
+   "group": "derm",
+   "evidence": "A",
+   "set": "train"
+  },
+  {
+   "n": 22,
+   "q": "افضل دكتور جلدية في عمان",
+   "lang": "ar",
+   "group": "derm",
+   "evidence": "A",
+   "set": "test"
+  },
+  {
+   "n": 23,
+   "q": "عيادة جلدية عمان",
+   "lang": "ar",
+   "group": "derm",
+   "evidence": "A",
+   "set": "train"
+  },
+  {
+   "n": 24,
+   "q": "دكتور جلدية جبل الحسين",
+   "lang": "ar",
+   "group": "derm",
+   "evidence": "A",
+   "set": "train"
+  },
+  {
+   "n": 25,
+   "q": "فيلر شفايف عمان",
+   "lang": "ar",
+   "group": "derm",
+   "evidence": "A",
+   "set": "test"
+  },
+  {
+   "n": 26,
+   "q": "مركز ليزر للرجال في عمان",
+   "lang": "ar",
+   "group": "derm",
+   "evidence": "A",
+   "set": "train"
+  },
+  {
+   "n": 27,
+   "q": "dermatologist amman",
+   "lang": "en",
+   "group": "derm",
+   "evidence": "A",
+   "set": "train"
+  },
+  {
+   "n": 28,
+   "q": "best dermatologist amman",
+   "lang": "en",
+   "group": "derm",
+   "evidence": "A",
+   "set": "train"
+  },
+  {
+   "n": 29,
+   "q": "laser hair removal amman prices",
+   "lang": "en",
+   "group": "derm",
+   "evidence": "A",
+   "set": "test"
+  },
+  {
+   "n": 30,
+   "q": "دكتور عيون عمان",
+   "lang": "ar",
+   "group": "other",
+   "evidence": "A",
+   "set": "test"
+  },
+  {
+   "n": 31,
+   "q": "ليزك في عمان",
+   "lang": "ar",
+   "group": "other",
+   "evidence": "A",
+   "set": "train"
+  },
+  {
+   "n": 32,
+   "q": "دكتورة نسائية شاطرة في عمان",
+   "lang": "ar",
+   "group": "other",
+   "evidence": "A",
+   "set": "train"
+  },
+  {
+   "n": 33,
+   "q": "دكتور اطفال عمان",
+   "lang": "ar",
+   "group": "other",
+   "evidence": "A",
+   "set": "train"
+  },
+  {
+   "n": 34,
+   "q": "دكتور عظام في عمان",
+   "lang": "ar",
+   "group": "other",
+   "evidence": "A",
+   "set": "test"
+  },
+  {
+   "n": 35,
+   "q": "دكتور انف واذن وحنجرة عمان",
+   "lang": "ar",
+   "group": "other",
+   "evidence": "A",
+   "set": "train"
+  },
+  {
+   "n": 36,
+   "q": "دكتور تغذية في عمان",
+   "lang": "ar",
+   "group": "other",
+   "evidence": "A",
+   "set": "train"
+  },
+  {
+   "n": 37,
+   "q": "lasik amman",
+   "lang": "en",
+   "group": "other",
+   "evidence": "A",
+   "set": "train"
+  },
+  {
+   "n": 38,
+   "q": "gynecologist amman",
+   "lang": "en",
+   "group": "other",
+   "evidence": "A",
+   "set": "test"
+  },
+  {
+   "n": 39,
+   "q": "orthopedic doctor amman",
+   "lang": "en",
+   "group": "other",
+   "evidence": "A",
+   "set": "train"
+  },
+  {
+   "n": 40,
+   "q": "ent doctor amman",
+   "lang": "en",
+   "group": "other",
+   "evidence": "A",
+   "set": "train"
+  }
+ ]
+}
