@@ -98,13 +98,16 @@ test('Home overview: history, next steps and the client summary for Claude', () 
     assert.match(md, /# Client: SEO MENA \(seo-mena\.com\)/); assert.match(md, /Last audit: 98\/100/); assert.match(md, /\[ \] \/pricing\//);
     // Search Console snapshots go into the history once a day.
     const snap = { siteUrl: 'sc-domain:seo-mena.com', days: 28, range: { start: '2026-11-20', end: '2026-12-17' }, totals: { cur: { clicks: 2, impressions: 610, ctr: 0.003, position: 47 }, prev: { clicks: 1, impressions: 400, ctr: 0.002, position: 50 } }, queryCount: 90, queries: [], opportunities: [{ query: 'seo amman', page: 'https://seo-mena.com/en/', position: 9, impressions: 30, clicks: 0 }] };
-    const ws2 = WS.addGscSnapshot(ws, snap); assert.equal(ws2.metrics.filter((m) => m.metric === 'gsc.impressions28').length, 3); assert.equal(ws2.gsc.opportunities.length, 1);
+    const ws2 = WS.addGscSnapshot(ws, snap); assert.equal(ws2.metrics.filter((m) => m.metric === 'gsc.impressions28').length, 3); assert.equal(ws2.gsc.opportunities.length, 1); assert.equal(ws2.gsc.ai, null);
+    const ws3 = WS.addGscSnapshot(ws, { ...snap, ai: { cur: { clicks: 3, impressions: 56, ctr: 0.05 }, prev: null, pages: [{ page: 'https://seo-mena.com/ai-agent/', clicks: 2, impressions: 40 }] } }); assert.equal(ws3.metrics.find((m) => m.metric === 'gsc.aiImpressions28').value, 56); assert.equal(ws3.gsc.ai.cur.clicks, 3);
+    const o3 = WS.clientOverview({ id: 'SEO_MENA', intake, ws: ws3, reports: reportRows, projects: [], gsc: { configured: true, connected: true }, now: new Date('2026-12-20T10:00:00Z') }); assert.equal(o3.metrics.aiClicks.value, 3); assert.match(Sync.clientMd(o3).md, /In Google's AI answers \(28 days, 2026-12-17\): 56 impressions, 3 clicks/);
+    assert.match(Sync.gscMd({ ...snap, ai: { cur: { clicks: 3, impressions: 56 }, prev: { clicks: 1, impressions: 20 }, pages: [{ page: 'https://seo-mena.com/ai-agent/', clicks: 2, impressions: 40 }] } }).md, /AI answers \(AI Overviews and AI Mode\): clicks \*\*3\*\*[\s\S]*## Pages shown in AI answers/);
     assert.equal(WS.addGscSnapshot(ws2, { ...snap, totals: { ...snap.totals, cur: { ...snap.totals.cur, impressions: 620 } } }).metrics.filter((m) => m.metric === 'gsc.impressions28').length, 3, 'same day replaces');
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
 // ---- Search Console with a fake Google ----
-function fakeGoogle({ code = 'CODE-123', refresh = 'REFRESH-XYZ', sites = ['sc-domain:seo-mena.com', 'https://trackjo.com/'] } = {}) {
+function fakeGoogle({ code = 'CODE-123', refresh = 'REFRESH-XYZ', sites = ['sc-domain:seo-mena.com', 'https://trackjo.com/'], noAi = false } = {}) {
   const calls = { token: [], query: [] };
   const json = (b, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { 'content-type': 'application/json' } });
   const f = async (url, init = {}) => {
@@ -119,6 +122,11 @@ function fakeGoogle({ code = 'CODE-123', refresh = 'REFRESH-XYZ', sites = ['sc-d
     if (m) {
       const b = JSON.parse(init.body); calls.query.push({ site: decodeURIComponent(m[1]), ...b });
       const dims = b.dimensions.join(',');
+      if (b.scope === 'generativeAi') {
+        if (noAi) return json({ error: { message: 'Invalid value at scope' } }, 400);
+        if (dims === 'date') return json({ rows: [{ keys: ['2026-11-10'], clicks: 1, impressions: 20, ctr: 0.05 }, { keys: ['2026-12-01'], clicks: 2, impressions: 50, ctr: 0.04 }, { keys: ['2026-12-02'], clicks: 1, impressions: 6, ctr: 0.16 }] });
+        if (dims === 'page') return json({ rows: [{ keys: ['https://seo-mena.com/pricing/'], clicks: 1, impressions: 16 }, { keys: ['https://seo-mena.com/ai-agent/'], clicks: 2, impressions: 40 }] });
+      }
       if (dims === 'date') { const rows = []; for (let d = new Date(b.startDate + 'T12:00:00Z'); d <= new Date(b.endDate + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + 1)) { const day = d.toISOString().slice(0, 10); rows.push({ keys: [day], clicks: day >= '2026-11-20' ? 1 : 0, impressions: day >= '2026-11-20' ? 20 : 10, ctr: 0, position: 40 }); } return json({ rows }); }
       if (dims === 'query') return json({ rows: [{ keys: ['seo amman'], clicks: 2, impressions: 40, ctr: 0.05, position: 9.2 }, { keys: ['mena seo agency'], clicks: 3, impressions: 12, ctr: 0.25, position: 2.1 }] });
       if (dims === 'page') return json({ rows: [{ keys: ['https://seo-mena.com/en/'], clicks: 4, impressions: 60, ctr: 0.066, position: 12 }] });
@@ -166,6 +174,12 @@ test('Search Console overview: totals vs the period before, quick wins, strategy
   assert.deepEqual(G.calls.query[0].dimensionFilterGroups, [{ filters: [{ dimension: 'country', operator: 'equals', expression: 'jor' }] }]);
   assert.deepEqual(o.opportunities.map((x) => [x.query, x.why]), [['seo amman', 'striking distance'], ['seo agency bahrain', 'low click rate for its position']], 'under 5 impressions is left out');
   assert.equal(G.calls.token.length, 1, 'one access token for all the calls');
+  // Google's AI answers come in their own two requests, without queries or positions.
+  assert.deepEqual(o.ai.cur, { clicks: 3, impressions: 56, ctr: 0.0536 }); assert.deepEqual(o.ai.prev, { clicks: 1, impressions: 20, ctr: 0.05 }); assert.equal(o.ai.share, 0.1); assert.deepEqual(o.ai.pages.map((x) => x.page), ['https://seo-mena.com/ai-agent/', 'https://seo-mena.com/pricing/']);
+  const aiCalls = G.calls.query.filter((x) => x.scope); assert.equal(aiCalls.length, 2); assert.ok(aiCalls.every((x) => x.scope === 'generativeAi' && !x.dimensions.includes('query') && x.dimensionFilterGroups)); assert.ok(G.calls.query.filter((x) => !x.scope).length === 4);
+  const early = await Gsc.overview(c, { siteUrl: 'sc-domain:seo-mena.com', days: 28, now: new Date('2026-06-20T10:00:00Z') }); assert.equal(early.ai.prev, null, 'nothing before 18 May 2026 to compare with'); assert.equal(early.range.start, '2026-05-21');
+  const none = await Gsc.overview(Gsc.createGscClient({ clientId: 'abc', refreshToken: 'REFRESH-XYZ', fetch: fakeGoogle({ noAi: true }).f }), { siteUrl: 'sc-domain:seo-mena.com', days: 28, now: new Date('2026-12-20T10:00:00Z') });
+  assert.match(none.ai.error, /Invalid value/); assert.equal(none.totals.cur.impressions, 560, 'the report still opens when Google refuses the AI part');
   const rows = await Gsc.strategyRows(c, { siteUrl: 'sc-domain:seo-mena.com', now: new Date('2026-12-20T10:00:00Z') });
   assert.deepEqual(Object.keys(rows[0]).sort(), ['clicks', 'ctr', 'impressions', 'position', 'query']);
 });

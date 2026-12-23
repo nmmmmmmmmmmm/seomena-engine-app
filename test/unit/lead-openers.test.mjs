@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { leadOpener, generateAll, leadSteps, priceAnswer, checkOpener, OFFER_39, waLink, toLeadInput } from '../../app/backend/lead.mjs';
+import { leadOpener, generateAll, leadSteps, priceAnswer, checkOpener, OFFER_39, waLink, toLeadInput, notesLine, SAW } from '../../app/backend/lead.mjs';
 
 const fx = JSON.parse(readFileSync(new URL('../../fixtures/lead-openers.json', import.meta.url), 'utf8'));
 
@@ -66,3 +66,12 @@ test('wa.me link encodes the text and keeps only digits of the number', () => {
 });
 
 test('form with no issue gives issue null', () => assert.equal(toLeadInput({ issueType: 'none' }).issue, null));
+
+test('notes line for the bot: only what the form shows or what was ticked', () => {
+  const p = (o) => toLeadInput({ query: 'صيانة مكيفات', name: 'النور | للتكييف', rank: 5, rating: 4.7, reviews: 12, leaderReviews: 340, ...o });
+  assert.equal(notesLine(p({ issueType: 'pluscode', issueCode: 'P7W6+27' }), '0791234567', ['services']), '/notes النور للتكييف | صيانة مكيفات | 962791234567 | عنوان: P7W6+27، تقييمات 12/340، خدمات');
+  assert.equal(notesLine(p({ issueType: 'category', issueCategory: 'متجر، عام' }), '', []), '/notes النور للتكييف | صيانة مكيفات |  | فئة: متجر عام، تقييمات 12/340');
+  assert.equal(notesLine(p({ reviews: 900 }), '', []), '', 'he leads and nothing was seen: no line');
+  assert.equal(notesLine(p({ reviews: 4, leaderReviews: 4 }), '', ['nonsense', 'dup']), '/notes النور للتكييف | صيانة مكيفات |  | تقييمات 4، مكرر');
+  assert.equal(Object.keys(SAW).length, 10);
+});

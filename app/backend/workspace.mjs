@@ -103,9 +103,13 @@ export function addGscSnapshot(ws, snap, now = new Date()) {
     { date: d, metric: `gsc.clicks${snap.days}`, value: t.clicks, source: 'search console' },
     { date: d, metric: `gsc.position${snap.days}`, value: t.position, source: 'search console' },
     { date: d, metric: `gsc.queries${snap.days}`, value: snap.queryCount, source: 'search console' },
+    ...(snap.ai && snap.ai.cur ? [
+      { date: d, metric: `gsc.aiImpressions${snap.days}`, value: snap.ai.cur.impressions, source: 'search console' },
+      { date: d, metric: `gsc.aiClicks${snap.days}`, value: snap.ai.cur.clicks, source: 'search console' },
+    ] : []),
   ] : [];
   const merged = mergeInto(ws, { metrics });
-  merged.gsc = { siteUrl: snap.siteUrl, days: snap.days, country: snap.country || '', range: snap.range, totals: snap.totals, opportunities: (snap.opportunities || []).slice(0, 20), topQueries: (snap.queries || []).slice(0, 20), at: now.toISOString() };
+  merged.gsc = { siteUrl: snap.siteUrl, days: snap.days, country: snap.country || '', range: snap.range, totals: snap.totals, opportunities: (snap.opportunities || []).slice(0, 20), topQueries: (snap.queries || []).slice(0, 20), ai: snap.ai && snap.ai.cur ? { cur: snap.ai.cur, prev: snap.ai.prev, pages: snap.ai.pages.slice(0, 10) } : null, at: now.toISOString() };
   return merged;
 }
 
@@ -141,7 +145,7 @@ export function clientOverview({ id, intake, ws, reports = [], projects = [], la
   const imported = (ws.audits || []).length ? ws.audits[ws.audits.length - 1] : null;
   if (host && !lastAudit && imported) add(3, `The last audit (${imported.score} on ${imported.date}) was done outside the app. Run one here to track changes.`, { screen: 'audit', site: host });
   else if (host && !lastAudit) add(2, `Run the first audit of ${host}.`, { screen: 'audit', site: host });
-  else if (lastAudit && daysSince(lastAudit.date, now) > 30) add(3, `The last audit is ${daysSince(lastAudit.date, now)} days old. Run it again.`, { screen: 'audit', site: host });
+  else if (lastAudit && daysSince(imported && imported.date > lastAudit.date ? imported.date : lastAudit.date, now) > 30) add(3, `The last audit is ${daysSince(imported && imported.date > lastAudit.date ? imported.date : lastAudit.date, now)} days old. Run it again.`, { screen: 'audit', site: host });
   if (!intake.gscProperty) add(4, 'Add the Search Console property so the app can pull real queries.', { screen: 'home', edit: true });
   else if (!gsc.connected) add(4, 'Connect Google Search Console to pull real queries and clicks.', { screen: gsc.configured ? 'gsc' : 'settings', focus: 'gsc' });
   const opp = ws.gsc && ws.gsc.opportunities ? ws.gsc.opportunities.length : 0;
@@ -162,7 +166,7 @@ export function clientOverview({ id, intake, ws, reports = [], projects = [], la
     strategy: lastStrat ? { date: lastStrat.date, score: lastStrat.score, path: lastStrat.path } : null,
     content: mine.slice(0, 8), labs: myLabs.slice(0, 5),
     keywords: ws.keywords || [], pagePlan: ws.pagePlan || [], gsc: ws.gsc || null, gscQueries: ws.gscQueries || [],
-    metrics: { series, gscImpressions: latest('gsc.impressions28'), gscClicks: latest('gsc.clicks28'), gscPosition: latest('gsc.position28'), gscQueries: latest('gsc.queries28'), indexed: latest('google.siteResults'), linkedin: latest('linkedin.followers'), reviews: latest('gbp.reviews') },
+    metrics: { series, gscImpressions: latest('gsc.impressions28'), gscClicks: latest('gsc.clicks28'), gscPosition: latest('gsc.position28'), gscQueries: latest('gsc.queries28'), aiImpressions: latest('gsc.aiImpressions28'), aiClicks: latest('gsc.aiClicks28'), indexed: latest('google.siteResults'), linkedin: latest('linkedin.followers'), reviews: latest('gbp.reviews') },
     steps: steps.slice(0, 8), notes: ws.notes || [], updatedAt: ws.updatedAt,
   };
 }

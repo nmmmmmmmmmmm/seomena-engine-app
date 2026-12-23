@@ -210,6 +210,7 @@ function leadForm() {
     query: $('l-query').value, name: $('l-name').value, rank: $('l-rank').value, rating: $('l-rating').value, reviews: $('l-reviews').value,
     leaderReviews: $('l-leader').value, leaderLabel: label, leaderVerb: $('l-leader-verb').value, audience: $('l-audience').value,
     issueType: $('l-issue').value, issueCode: $('l-code').value, issueCategory: $('l-cat').value, issueSeek: $('l-seek').value, phone: $('l-phone').value,
+    saw: [...document.querySelectorAll('#l-saw [aria-pressed="true"]')].map((b) => b.dataset.saw),
   };
 }
 function syncIssueFields() {
@@ -220,7 +221,9 @@ function syncIssueFields() {
 const formReady = (f) => f.query.trim() && f.name.trim() && f.rank && f.rating && f.reviews !== '' && f.leaderReviews !== '';
 function autosize() { for (const t of document.querySelectorAll('textarea.auto')) { t.style.height = 'auto'; t.style.height = (t.scrollHeight + 2) + 'px'; } }
 function setLeadButtons() { const has = !!$('l-opener').value; for (const id of ['l-copy-opener', 'l-wa', 'l-save', 'l-copy-steps']) $(id).disabled = !has; }
-function clearOutputs() { $('l-opener').value = ''; $('l-chars').textContent = ''; $('l-warn').replaceChildren(); $('l-steps').value = ''; autosize(); setLeadButtons(); }
+function clearOutputs() { $('l-opener').value = ''; $('l-chars').textContent = ''; $('l-warn').replaceChildren(); $('l-steps').value = ''; setNotes(''); autosize(); setLeadButtons(); }
+// The /notes line for our Telegram bot, and how many notes it holds: three is what the first message needs.
+function setNotes(line) { const n = line ? line.split('|').at(-1).split('،').length : 0; $('l-notes').value = line; $('l-copy-notes').disabled = !line; $('l-notes-n').textContent = !n ? '' : n < 3 ? `${n} of 3 notes. Look at his page and tick what is missing.` : n > 5 ? `${n} notes: a lot for a first message.` : `${n} notes`; }
 async function regenerate() {
   syncIssueFields();
   const f = leadForm();
@@ -230,7 +233,7 @@ async function regenerate() {
     showError('l-error', null);
     $('l-opener').value = g.opener; $('l-chars').textContent = g.chars + ' characters';
     $('l-warn').replaceChildren(...g.warnings.map((w) => el('li', { text: w })));
-    $('l-steps').value = g.steps; $('l-price').value = g.price;
+    $('l-steps').value = g.steps; $('l-price').value = g.price; setNotes(g.notes);
     autosize(); setLeadButtons();
   } catch (e) { showError('l-error', e); clearOutputs(); }
 }
@@ -256,6 +259,8 @@ $('l-parse').addEventListener('click', async () => {
   } catch (e) { $('l-parse-note').textContent = e.message; }
 });
 $('l-copy-opener').addEventListener('click', () => $('l-opener').value && copy($('l-opener').value, 'Opener copied'));
+for (const b of document.querySelectorAll('#l-saw button')) b.addEventListener('click', () => { b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') === 'true' ? 'false' : 'true'); regenerate(); });
+$('l-copy-notes').addEventListener('click', () => $('l-notes').value && copy($('l-notes').value, 'Copied. Paste it to our Telegram bot'));
 $('l-copy-steps').addEventListener('click', () => $('l-steps').value && copy($('l-steps').value, 'Steps copied'));
 $('l-copy-price').addEventListener('click', () => $('l-price').value && copy($('l-price').value, 'Price answer copied'));
 $('l-wa').addEventListener('click', async () => {
@@ -272,16 +277,19 @@ async function loadLeadLog() {
   if (!$('l-price').value) { try { const g = await call(api.lead.generate, { query: 'x', name: 'x', rank: 1, rating: 5, reviews: 1, leaderReviews: 1 }); $('l-price').value = g.price; } catch { /* ignore */ } }
   autosize(); setLeadButtons();
 }
+// "/link name | trade | phone" for the Telegram bot. It guesses the trade from the words we searched for.
+function shopLinkLine(x) { const c = (s) => String(s || '').replace(/[|\n]/g, ' ').replace(/\s+/g, ' ').trim(); return `/link ${c(x.business)} | ${c(x.search)} | ${c(x.phone)}`; }
 function renderLeadLog(r) {
   $('l-sent-today').textContent = `${r.sentToday} sent today · ${r.total} in the log`;
   const d = $('l-daily'); d.hidden = r.sentToday <= r.limit;
   d.textContent = `You marked ${r.sentToday} openers as sent today. Keep to about ${r.limit} a day to protect the WhatsApp number, and stop if WhatsApp shows any warning.`;
-  if (!r.rows.length) { $('l-log').replaceChildren(el('tr', {}, el('td', { colspan: 8, class: 'empty', text: r.status ? 'No leads with this status.' : 'No leads yet. Save an opener and it appears here.' }))); return; }
+  if (!r.rows.length) { $('l-log').replaceChildren(el('tr', {}, el('td', { colspan: 9, class: 'empty', text: r.status ? 'No leads with this status.' : 'No leads yet. Save an opener and it appears here.' }))); return; }
   $('l-log').replaceChildren(...r.rows.map((x) => {
     const sel = el('select', { 'aria-label': 'Status' }, ...STATUSES.map((s) => el('option', { value: s, text: s, selected: s === x.status })));
     sel.addEventListener('change', async () => { try { renderLeadLog(await call(api.lead.setStatus, x.index, sel.value, $('l-filter').value)); } catch (e) { toast(e.message); } });
     return el('tr', {}, el('td', { class: 'nowrap', text: x.date }), el('td', { dir: 'auto' }, el('div', { text: x.business }), x.note ? el('div', { class: 'hint', text: x.note }) : null), el('td', { text: x.search, dir: 'rtl' }), el('td', { class: 'num', text: x.rank }),
-      el('td', { class: 'num', text: x.rating }), el('td', { class: 'num', text: x.reviews }), el('td', { text: x.issue }), el('td', {}, sel));
+      el('td', { class: 'num', text: x.rating }), el('td', { class: 'num', text: x.reviews }), el('td', { text: x.issue }), el('td', {}, sel),
+      el('td', {}, x.phone ? el('button', { type: 'button', class: 'btn small', text: 'Shop link', title: 'Copies the line for our Telegram bot. It answers with this shop\u2019s own trial link.', onclick: () => copy(shopLinkLine(x), 'Copied. Paste it to our Telegram bot') }) : null));
   }));
 }
 

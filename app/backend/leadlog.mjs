@@ -9,7 +9,7 @@ export const STATUSES = ['drafted', 'sent', 'skipped', 'replied', 'replied-yes',
 // How far a lead got, so an import never moves a lead backwards.
 const STAGE = { drafted: 0, skipped: 1, sent: 2, replied: 3, 'replied-no': 4, 'replied-yes': 4, client: 5 };
 export const phoneKey = (p) => { const d = String(p || '').replace(/\D/g, ''); return d.startsWith('00') ? d.slice(2) : d.startsWith('07') && d.length === 10 ? '962' + d.slice(1) : d; };
-export const DAILY_SOFT_LIMIT = 25;
+export const DAILY_SOFT_LIMIT = 30; // new WhatsApp chats a day; 25 until the account was restricted on 20 Dec 2026, when 30 became the hard ceiling
 
 const BOM = '﻿';
 const q = (v) => { const s = String(v ?? ''); return /[",\r\n]/.test(s) || /^\s|\s$/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };

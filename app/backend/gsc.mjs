@@ -113,6 +113,29 @@ function totalsOf(rows) {
 }
 const r1 = (x) => (x == null ? null : Math.round(x * 10) / 10);
 
+// Google's AI answers (AI Overviews and AI Mode, counted together). Since 9 December 2026 the API returns them with
+// scope: "generativeAi": clicks, impressions and click rate by page, country, device and date, from 18 May 2026 on.
+// Google gives no queries and no position for them.
+// https://developers.google.com/search/blog/2026/12/search-console-api-ai-platforms
+export const AI_SINCE = '2026-05-18';
+const ctrOf = (c, i) => (i ? Math.round((c / i) * 10000) / 10000 : 0);
+export async function aiAnswers(q, { start, end, prevStart, webImpressions = 0 }) {
+  const from = start < AI_SINCE ? AI_SINCE : start; const hasPrev = prevStart >= AI_SINCE;
+  if (from > end) return { error: `Google has this data from ${AI_SINCE}.` };
+  try {
+    const [days, pages] = await Promise.all([
+      q({ scope: 'generativeAi', startDate: hasPrev ? prevStart : from, endDate: end, dimensions: ['date'], rowLimit: 1000 }),
+      q({ scope: 'generativeAi', startDate: from, endDate: end, dimensions: ['page'], rowLimit: 100 }),
+    ]);
+    const D = days.map((r) => ({ date: r.keys[0], clicks: r.clicks || 0, impressions: r.impressions || 0 })).sort((a, b) => a.date.localeCompare(b.date));
+    const sum = (rows) => { const c = rows.reduce((a, r) => a + r.clicks, 0); const i = rows.reduce((a, r) => a + r.impressions, 0); return { clicks: c, impressions: i, ctr: ctrOf(c, i) }; };
+    const cur = sum(D.filter((d) => d.date >= from));
+    return { cur, prev: hasPrev ? sum(D.filter((d) => d.date < from)) : null, daily: D.filter((d) => d.date >= from), since: from,
+      share: webImpressions ? Math.round((cur.impressions / webImpressions) * 1000) / 1000 : null,
+      pages: pages.map((r) => ({ page: r.keys[0], clicks: r.clicks || 0, impressions: r.impressions || 0, ctr: ctrOf(r.clicks || 0, r.impressions || 0) })).sort((a, b) => b.impressions - a.impressions) };
+  } catch (e) { return { error: e.message }; } // the rest of the report still opens
+}
+
 /**
  * Totals with the change against the period before, a daily series, top queries and pages, and opportunities:
  * queries at positions 4 to 20 with impressions (striking distance), and page-1 results whose click rate is under half
@@ -140,7 +163,8 @@ export async function overview(client, { siteUrl, days = 28, country = '', now =
     else if (pos < 4 && r.impressions >= 20 && exp && r.ctr < exp / 2) opp.push({ query, page, impressions: r.impressions, clicks: r.clicks, position: r1(pos), why: 'low click rate for its position', gain: Math.round(r.impressions * (exp - r.ctr) * 10) / 10 });
   }
   opp.sort((a, b) => b.gain - a.gain);
-  return { siteUrl, days, country, range: { start, end, prevStart, prevEnd }, totals: { cur, prev }, daily: D.filter((d) => d.date >= start), queries: Q, pages: P, queryCount: Q.length, opportunities: opp.slice(0, 40) };
+  const ai = await aiAnswers(q, { start, end, prevStart, webImpressions: cur.impressions });
+  return { siteUrl, days, country, range: { start, end, prevStart, prevEnd }, totals: { cur, prev }, daily: D.filter((d) => d.date >= start), queries: Q, pages: P, queryCount: Q.length, opportunities: opp.slice(0, 40), ai };
 }
 
 /** Rows for the Client strategy (same shape as the Search Console CSV import): the last 3 months, by query. */

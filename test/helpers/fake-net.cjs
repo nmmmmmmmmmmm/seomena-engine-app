@@ -113,6 +113,10 @@ function fakeGoogle(u, init = {}) {
   if (m) {
     const b = JSON.parse(init.body); const dims = b.dimensions.join(',');
     const start = new Date(b.endDate + 'T12:00:00Z'); start.setUTCDate(start.getUTCDate() - 27); const cutoff = start.toISOString().slice(0, 10);
+    if (b.scope === 'generativeAi') { // Google's AI answers: no queries, no positions
+      if (dims === 'date') { const rows = []; for (let d = new Date(b.startDate + 'T12:00:00Z'); d <= new Date(b.endDate + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + 1)) { const day = d.toISOString().slice(0, 10); rows.push({ keys: [day], clicks: day === b.endDate ? 2 : 0, impressions: day >= cutoff ? 2 : 1, ctr: 0 }); } return json({ rows }); }
+      return json({ rows: [{ keys: ['https://seo-mena.com/en/insights/how-ai-chooses-businesses/'], clicks: 2, impressions: 41, ctr: 0.049 }, { keys: ['https://seo-mena.com/ai-agent/'], clicks: 0, impressions: 15, ctr: 0 }] });
+    }
     if (dims === 'date') { const rows = []; for (let d = new Date(b.startDate + 'T12:00:00Z'); d <= new Date(b.endDate + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + 1)) { const day = d.toISOString().slice(0, 10); const cur = day >= cutoff; rows.push({ keys: [day], clicks: cur && d.getUTCDate() % 7 === 0 ? 1 : 0, impressions: cur ? 18 + (d.getUTCDate() % 5) : 9 + (d.getUTCDate() % 3), ctr: 0, position: cur ? 44 : 49 }); } return json({ rows }); }
     if (dims === 'query') return json({ rows: [{ keys: ['seo amman'], clicks: 1, impressions: 44, ctr: 0.023, position: 8.6 }, { keys: ['mena seo agency'], clicks: 2, impressions: 12, ctr: 0.17, position: 2.1 }, { keys: ['how does chatgpt choose which businesses to recommend'], clicks: 0, impressions: 31, ctr: 0, position: 11.4 }] });
     if (dims === 'page') return json({ rows: [{ keys: ['https://seo-mena.com/en/'], clicks: 3, impressions: 60, ctr: 0.05, position: 12 }, { keys: ['https://seo-mena.com/en/insights/how-ai-chooses-businesses/'], clicks: 0, impressions: 31, ctr: 0, position: 11.4 }] });

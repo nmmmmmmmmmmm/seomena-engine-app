@@ -61,11 +61,13 @@ function renderHome(d) {
   // KPIs
   const m = o.metrics; const S = m.series || {};
   const kpi = (k, v, sub, cls = '') => el('div', { class: 'kpi ' + cls }, el('div', { class: 'k', text: k }), el('div', { class: 'big-num', text: String(v) }), sub ? el('div', { class: 'ci', text: sub }) : null);
-  const lastAudit = o.audit || (o.auditSeries.length ? o.auditSeries[o.auditSeries.length - 1] : null);
+  // The newest audit wins, whether the app ran it or it was imported (auditSeries holds both, sorted by date).
+  const newest = o.auditSeries.length ? o.auditSeries[o.auditSeries.length - 1] : null;
+  const lastAudit = newest && (!o.audit || newest.date > o.audit.date) ? newest : (o.audit || newest);
   const go_ = o.keywords.filter((k) => k.verdict === 'GO').length; const todo = o.pagePlan.filter((p) => p.status !== 'Done').length;
   const best = o.content.filter((p) => p.score != null).sort((a, b) => b.score - a.score)[0];
   put($('h-kpis'),
-    kpi('Site health', lastAudit && lastAudit.score != null ? lastAudit.score : '—', lastAudit ? `audit ${hDate(lastAudit.date)}${o.audit ? '' : ' (imported)'}` : 'no audit yet', lastAudit ? scoreClass(Number(lastAudit.score)) : ''),
+    kpi('Site health', lastAudit && lastAudit.score != null ? lastAudit.score : '—', lastAudit ? `audit ${hDate(lastAudit.date)}${lastAudit !== o.audit && lastAudit.source && lastAudit.source !== 'app' ? ' (imported)' : ''}` : 'no audit yet', lastAudit ? scoreClass(Number(lastAudit.score)) : ''),
     kpi('Search impressions', m.gscImpressions ? hNum(m.gscImpressions.value) : '—', m.gscImpressions ? `28 days to ${hDate(m.gscImpressions.date)}${m.gscClicks ? ' · ' + hNum(m.gscClicks.value) + (m.gscClicks.value === 1 ? ' click' : ' clicks') : ''}${change(S['gsc.impressions28']) ? ' · ' + change(S['gsc.impressions28']) : ''}` : 'connect Search Console'),
     kpi('Average position', m.gscPosition ? m.gscPosition.value : '—', m.gscQueries ? `${m.gscQueries.value} queries` : ''),
     kpi('Keyword plan', o.keywords.length ? `${go_} GO` : '—', o.keywords.length ? `of ${o.keywords.length} families · ${todo} pages to do` : 'no plan yet'),
@@ -110,6 +112,7 @@ function renderGscCard(o, g) {
   if (o.gsc && o.gsc.totals) {
     const t = o.gsc.totals.cur;
     box.push(el('p', { text: `${hNum(t.clicks)} clicks, ${hNum(t.impressions)} impressions, average position ${t.position ?? '—'} (${o.gsc.range.start} to ${o.gsc.range.end}).` }));
+    if (o.gsc.ai) box.push(el('p', { id: 'h-ai', text: o.gsc.ai.cur.impressions ? `In Google's AI answers: shown ${hNum(o.gsc.ai.cur.impressions)} times, ${hNum(o.gsc.ai.cur.clicks)} ${o.gsc.ai.cur.clicks === 1 ? 'click' : 'clicks'}.` : "Not shown in Google's AI answers in this period." }));
     if (o.gsc.opportunities && o.gsc.opportunities.length) box.push(el('h3', { class: 'top-gap-s', text: 'Quick wins' }), el('ul', { class: 'plain-list' }, ...o.gsc.opportunities.slice(0, 4).map((q) => el('li', { dir: 'auto', text: `${q.query}: position ${q.position}, ${q.impressions} impressions` }))));
   } else if (o.gscQueries.length) {
     const q = [...o.gscQueries].sort((a, b) => b.impressions - a.impressions).slice(0, 6);
@@ -122,7 +125,7 @@ function renderHistory(o) {
   const S = o.metrics.series || {}; const parts = [];
   const item = (label, points) => el('div', { class: 'history-item' }, el('h3', { text: label }), homeSpark(points, { w: 300, h: 48, label, wide: true }));
   if (o.auditSeries.length) parts.push(item('Audit score', o.auditSeries.map((a) => ({ date: a.date, value: a.score }))));
-  const named = { 'google.siteResults': 'Pages Google shows (site: search)', 'gsc.indexed': 'Pages indexed (Search Console)', 'linkedin.followers': 'LinkedIn followers', 'gbp.views': 'Google profile views', 'gbp.calls': 'Calls from the Google profile (a month)', 'gbp.directions': 'Direction requests (a month)', 'gbp.reviews': 'Google reviews', 'clients.paying': 'Paying clients' };
+  const named = { 'gsc.aiImpressions28': "Shown in Google's AI answers (28 days)", 'gsc.aiClicks28': "Clicks from Google's AI answers (28 days)", 'google.siteResults': 'Pages Google shows (site: search)', 'gsc.indexed': 'Pages indexed (Search Console)', 'linkedin.followers': 'LinkedIn followers', 'gbp.views': 'Google profile views', 'gbp.calls': 'Calls from the Google profile (a month)', 'gbp.directions': 'Direction requests (a month)', 'gbp.reviews': 'Google reviews', 'clients.paying': 'Paying clients' };
   for (const [k, label] of Object.entries(named)) if (S[k] && S[k].length) parts.push(item(label, S[k]));
   // Any other figure Claude or the app saved, under its own name.
   for (const k of Object.keys(S).sort()) if (!named[k] && !/^gsc\.(impressions|clicks|position|queries)\d+$/.test(k) && S[k].length) parts.push(item(k, S[k]));

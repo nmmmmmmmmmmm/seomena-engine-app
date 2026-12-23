@@ -45,6 +45,21 @@ function gscActions(query, page) {
     page ? el('button', { type: 'button', class: 'btn small', text: 'GEO Lab', title: 'Test this page in the GEO Lab', onclick: () => window.openInGeoLab({ query, url: page }) }) : null,
     el('button', { type: 'button', class: 'btn small', text: 'Top 10', onclick: () => window.openKeywordTop10([query]) }));
 }
+// Google's AI answers, counted apart. The page column leads to the GEO Lab, because the page is all Google tells us.
+function gscAiCard(r) {
+  const a = r.ai || {}; const head = el('div', { class: 'card-head' }, el('h2', { text: "In Google's AI answers" }), el('span', { class: 'hint', text: 'AI Overviews and AI Mode together, from Google itself. It gives no query and no position for them.' }));
+  if (!a.cur) return el('div', { class: 'card', id: 'gsc-ai' }, head, el('p', { class: 'muted', text: a.error ? `Google did not return this data: ${a.error}` : 'No data.' }));
+  if (!a.cur.impressions) return el('div', { class: 'card', id: 'gsc-ai' }, head, el('p', { class: 'muted', text: `No page of this site was shown in an AI answer in these ${r.days} days.` }));
+  const box = (k, v, d, sub) => el('div', { class: 'kpi' }, el('div', { class: 'k', text: k }), el('div', { class: 'big-num' }, String(v), ' ', d), sub ? el('div', { class: 'ci', text: sub }) : null);
+  return el('div', { class: 'card', id: 'gsc-ai' }, head,
+    el('div', { class: 'kpis' },
+      box('Clicks', hNum(a.cur.clicks), a.prev ? delta(a.cur.clicks, a.prev.clicks) : null, a.prev ? `previous: ${hNum(a.prev.clicks)}` : `since ${a.since}`),
+      box('Impressions', hNum(a.cur.impressions), a.prev ? delta(a.cur.impressions, a.prev.impressions) : null, a.share != null ? `${pctTxt1(a.share)} of all impressions` : ''),
+      box('Click rate', pctTxt1(a.cur.ctr), null, `all results: ${pctTxt1(r.totals.cur.ctr)}`)),
+    el('h3', { class: 'top-gap-s', text: 'Impressions, every day' }), homeSpark(a.daily.map((d) => ({ date: d.date, value: d.impressions })), { w: 900, h: 50, label: 'Daily impressions in AI answers', wide: true }),
+    table(['Page', 'Impressions', 'Clicks', ''], a.pages.slice(0, 15).map((x) => [el('span', { class: 'small break', dir: 'ltr', text: x.page.replace(/^https?:\/\/[^/]+/, '') || '/' }), String(x.impressions), String(x.clicks),
+      el('button', { type: 'button', class: 'btn small', text: 'GEO Lab', title: 'Test this page in the GEO Lab', onclick: () => window.openInGeoLab({ query: '', url: x.page }) })]), [1, 2]));
+}
 function renderGsc(r) {
   const c = r.totals.cur; const p = r.totals.prev;
   const kpi = (k, v, d, sub) => el('div', { class: 'kpi' }, el('div', { class: 'k', text: k }), el('div', { class: 'big-num' }, String(v), ' ', d), sub ? el('div', { class: 'ci', text: sub }) : null);
@@ -59,6 +74,7 @@ function renderGsc(r) {
       kpi('Average position', c.position ?? '—', delta(c.position, p.position, true), `previous: ${p.position ?? '—'} (lower is better)`)),
     el('div', { class: 'card top-gap' }, el('div', { class: 'card-head' }, el('h2', { text: 'Every day' }), el('span', { class: 'hint', text: `${r.range.start} to ${r.range.end}${r.country ? ' · ' + r.country : ''}. Google's data runs about 3 days behind.` })),
       el('h3', { text: 'Impressions' }), chart, el('h3', { class: 'top-gap-s', text: 'Clicks' }), clicksChart),
+    gscAiCard(r),
     el('div', { class: 'card', id: 'gsc-wins' }, el('div', { class: 'card-head' }, el('h2', { text: `Quick wins (${r.opportunities.length})` }), el('span', { class: 'hint', text: 'Positions 4 to 20 with impressions, and page-1 results with a low click rate. Improve the page, its title and its answer first.' })),
       r.opportunities.length ? table(['Query', 'Page', 'Position', 'Impressions', 'Clicks', 'Why', ''], r.opportunities.slice(0, 25).map((o) => [el('span', { dir: 'auto', text: o.query }), el('span', { class: 'small break', dir: 'ltr', text: o.page.replace(/^https?:\/\/[^/]+/, '') || '/' }), String(o.position), String(o.impressions), String(o.clicks), o.why, gscActions(o.query, o.page)]), [2, 3, 4])
         : el('p', { class: 'muted', text: 'No query is close to page 1 yet. Keep publishing the page plan.' })),

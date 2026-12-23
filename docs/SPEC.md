@@ -58,8 +58,9 @@ Purpose: produce the first WhatsApp message and the follow-ups exactly as in `do
 - Output 1, Opener: from `leadOpener()`; read-only Arabic text box (RTL), character count, Copy, "Open in WhatsApp" (`wa.me/<number>?text=` via `shell.openExternal`). A red warning if the text contains a link, a price, «اتصال» / «نتصل», or a phone number.
 - Output 2, Three steps (after the owner says yes): built from the same inputs using the templates in `docs/LEAD-MESSAGES.md` (address, reviews, category, low rating, photos and services), ending with the 39 JOD offer line. Editable before copying.
 - Output 3, Price answer: the standard answer when an owner asks the price.
+- Output 0 (since 0.6.0), Notes page: `notesLine()` builds `/notes name | trade | phone | notes` for the Telegram bot of seo-mena.com 4.9.0 or newer, from the address or category issue, the review counts and the ticked chips (services, photos, hours, replies, website, service areas, phone, name, two pages, description). The words are the ones `worker/lib/shop/noteslib.js` of the website understands. The app sends nothing itself.
 - Save to lead log (`leads.csv`) with status "drafted"; a small table below shows the last 20 leads and lets the user change status.
-- Daily counter: openers marked "sent" today; show a soft warning above 25 a day (protects the WhatsApp number).
+- Daily counter: openers marked "sent" today; show a soft warning above 30 a day (protects the WhatsApp number).
 
 ### 4.3 GEO check
 - Input: a URL, or "Open .html file". Output: GEO-16 score G and pillars hit (bar: G ≥ 0.70 and ≥ 12 pillars), a table of the 16 pillars with band 0 to 3, AutoGEO rules (✓ / ✗ / ·), GEO method metrics (quotes, statistics, sources, average sentence length, keyword stuffing, words), risks with samples, top fixes. Export JSON.

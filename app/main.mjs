@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { createSettings, testKey, KEY_NAMES } from './backend/settings.mjs';
 import { runAuditJob, ENGINE_VERSION } from './backend/audit.mjs';
 import { listReports, checkReportPath, orphanJson } from './backend/reports.mjs';
-import { parseMapsText, generateAll, waLink, ISSUE_TYPES } from './backend/lead.mjs';
+import { parseMapsText, generateAll, waLink, ISSUE_TYPES, SAW } from './backend/lead.mjs';
 import { createLeadLog, STATUSES } from './backend/leadlog.mjs';
 import { PRICES } from './config/prices.mjs';
 import { geoCheckUrl, geoCheckHtml, readHtmlFile } from './backend/geo.mjs';
@@ -199,6 +199,7 @@ function registerIpc() {
       leaderVerb: V.oneOf(f.leaderVerb || 'عنده', ['عنده', 'عندها'], 'Leader gender'), audience: V.oneOf(f.audience || 'customers', ['customers', 'parents'], 'Audience'),
       issueType, issueCode: V.str(f.issueCode, 20, 'Plus code'), issueCategory: V.str(f.issueCategory, 80, 'Category'), issueSeek: V.str(f.issueSeek, 80, 'What customers search for'),
       phone: V.phone(f.phone),
+      saw: (Array.isArray(f.saw) ? f.saw : []).slice(0, 12).map((k) => V.oneOf(k, Object.keys(SAW), 'What is missing')),
     };
     if (issueType === 'pluscode' && !out.issueCode) throw new V.InputError('Enter the plus code shown on Maps.');
     if (issueType === 'category' && (!out.issueCategory || !out.issueSeek)) throw new V.InputError('Enter the main category and what customers search for.');

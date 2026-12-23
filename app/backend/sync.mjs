@@ -166,6 +166,8 @@ export function gscMd(snap, { client = '' } = {}) {
   return { kind: 'search-console', title: snap.siteUrl, client, headline: `${c.clicks} clicks, ${c.impressions} impressions in ${snap.days} days`, md: head(`Search Console: ${snap.siteUrl}`, [
     `- ${snap.range.start} to ${snap.range.end}${snap.country ? ` · country ${snap.country}` : ''}`,
     `- Clicks **${c.clicks}** (${ch(c.clicks, p.clicks)}), impressions **${c.impressions}** (${ch(c.impressions, p.impressions)}), CTR ${pct(c.ctr)}, average position ${c.position ?? '—'}`,
+    snap.ai && snap.ai.cur ? `- In Google's AI answers (AI Overviews and AI Mode): clicks **${snap.ai.cur.clicks}**, impressions **${snap.ai.cur.impressions}**${snap.ai.prev ? ` (before: ${snap.ai.prev.clicks} and ${snap.ai.prev.impressions})` : ''}. Google gives no queries or position for these.` : `- In Google's AI answers: no data${snap.ai && snap.ai.error ? ` (${esc(snap.ai.error)})` : ''}`,
+    ...(snap.ai && snap.ai.pages && snap.ai.pages.length ? ['', '## Pages shown in AI answers', ...snap.ai.pages.slice(0, 10).map((x) => `- ${x.page}: ${x.impressions} impressions, ${x.clicks} clicks`)] : []),
     '', '## Top queries', '| Query | Clicks | Impressions | Position |', '|---|---|---|---|', ...(snap.queries || []).slice(0, 15).map((q) => `| ${esc(q.query)} | ${q.clicks} | ${q.impressions} | ${q.position} |`),
     '', '## Opportunities (page 1 to 2, few clicks)', ...(snap.opportunities || []).slice(0, 10).map((o) => `- ${o.query}: position ${o.position}, ${o.impressions} impressions, ${o.clicks} clicks → ${o.page}`)]) };
 }
@@ -184,6 +186,7 @@ export function clientMd(o) {
     `- Last audit: ${o.audit ? `${o.audit.score ?? '—'}/100 on ${o.audit.date}` : 'none in the app'}${o.auditSeries.length ? ` · history: ${o.auditSeries.slice(-5).map((a) => `${a.date} ${a.score}`).join(', ')}` : ''}`,
     `- AI visibility: ${o.visibility ? `${o.visibility.score ?? '—'} on ${o.visibility.date}` : 'not run'} · Strategy: ${o.strategy ? `${o.strategy.score ?? ''} on ${o.strategy.date}` : (o.keywords.length ? `${o.keywords.filter((k) => k.verdict === 'GO').length} GO keyword families (imported plan)` : 'not run')}`,
     m.gscImpressions ? `- Search Console (28 days, ${m.gscImpressions.date}): ${m.gscImpressions.value} impressions, ${m.gscClicks ? m.gscClicks.value : '—'} clicks, average position ${m.gscPosition ? m.gscPosition.value : '—'}` : '- Search Console: no data yet',
+    m.aiImpressions ? `- In Google's AI answers (28 days, ${m.aiImpressions.date}): ${m.aiImpressions.value} impressions, ${m.aiClicks ? m.aiClicks.value : 0} clicks` : '',
     o.content.length ? `- Content projects: ${o.content.map((p) => `${p.keyword}${p.score != null ? ` (${p.score})` : ''}`).join('; ')}` : '',
     '', '## Next steps', ...o.steps.map((s) => `- ${s.text}`),
     o.pagePlan.length ? '\n## Page plan' : '', ...o.pagePlan.map((p) => `- [${p.status === 'Done' ? 'x' : ' '}] ${p.page}: «${p.keyword}» (${p.week || '—'}, ${p.status})`),

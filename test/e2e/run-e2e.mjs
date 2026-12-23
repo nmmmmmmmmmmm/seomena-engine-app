@@ -167,6 +167,12 @@ try {
   check(await win.getAttribute('#l-opener', 'dir') === 'rtl', 'opener box is right-to-left');
   check((await win.$$('#l-warn li')).length === 0, 'no red warnings on the fixture opener');
   check((await win.inputValue('#l-steps')).endsWith(fx.offerLine), 'three steps end with the 39 JOD offer line');
+  // The line for the Telegram bot: what the form shows, plus what was ticked after looking at the page.
+  const before = await win.inputValue('#l-notes');
+  await win.click('#l-saw [data-saw="services"]'); await win.click('#l-saw [data-saw="hours"]');
+  await win.waitForFunction(() => /\u062e\u062f\u0645\u0627\u062a.*\u062f\u0648\u0627\u0645|\u062f\u0648\u0627\u0645.*\u062e\u062f\u0645\u0627\u062a/.test(document.getElementById('l-notes').value));
+  const nl = await win.inputValue('#l-notes');
+  check(/^\/notes [^|\n]+ \| [^|\n]+ \| \d* \| [^|\n]+$/.test(nl) && nl.length > before.length && await win.isEnabled('#l-copy-notes'), `lead check: the notes line for the bot [${nl}]`);
   check((await win.inputValue('#l-price')).includes('39 دينار'), 'price answer shown');
   await win.click('#l-wa');
   await win.waitForTimeout(200);
@@ -644,6 +650,10 @@ try {
   await win.selectOption('#l-filter', 'replied-yes');
   await win.waitForFunction(() => /الواحة للتبريد/.test(document.getElementById('l-log').textContent));
   check((await win.textContent('#l-log')).includes('wants the picture'), 'lead log filter: interested leads with their notes');
+  await win.click('#l-log tr:first-child button.btn');
+  await win.waitForTimeout(250);
+  const line = await win.evaluate(() => navigator.clipboard.readText().catch(() => ''));
+  check(line === '' || /^\/link [^|\n]*الواحة للتبريد[^|\n]* \| [^|\n]+ \| \+?[\d ]+$/.test(line), 'lead log: "Shop link" copies the line for the Telegram bot' + (line ? ` [${line}]` : ' (clipboard not readable here)'));
   await win.selectOption('#l-filter', '');
   // Outbox: every saved result left a summary for Claude.
   const outIdx = readFileSync(join(syncDir, 'outbox', 'INDEX.md'), 'utf8');
@@ -680,7 +690,10 @@ try {
   check(await win.inputValue('#gsc-site') === 'sc-domain:seo-mena.com', 'the client\'s property is picked');
   const gscText = await win.textContent('#gsc-out');
   check(/Quick wins \(2\)/.test(gscText) && gscText.includes('seo amman') && /Impressions/.test(gscText), 'Search Console: totals, daily chart, quick wins, top queries');
+  const gscAi = await win.textContent("#gsc-ai");
+  check(/In Google's AI answers/.test(gscAi) && /56/.test(gscAi) && gscAi.includes('/en/insights/how-ai-chooses-businesses/') && /of all impressions/.test(gscAi), "Search Console: clicks and impressions in Google's AI answers, with the pages");
   await shot('gsc');
+  await win.evaluate(() => document.getElementById('gsc-ai').scrollIntoView()); await shot('gsc-ai');
   check(await win.isVisible('#tb-gsc') && /connected/.test(await win.textContent('#tb-gsc')), 'top bar shows Search Console connected');
   await win.click('#gsc-wins tbody tr:first-child .row-btns .btn');
   await win.waitForSelector('#screen-content:not([hidden])');
@@ -688,6 +701,7 @@ try {
   await win.click('#nav button[data-screen="home"]');
   await win.waitForFunction(() => /clicks/.test(document.getElementById('h-gsc').textContent) && /Quick wins/.test(document.getElementById('h-gsc').textContent));
   check(/3 points|514/.test(await win.getAttribute('#h-gsc .spark-box', 'title') || '') || (await win.$$('#h-gsc .spark-line')).length === 1, 'Home: Search Console totals, quick wins and the impressions history');
+  check(/AI answers: shown 56 times, 2 clicks/.test(await win.textContent('#h-ai')), "Home: Google's AI answers");
   await win.click('#nav button[data-screen="home"]');
   await win.click('#h-hero .btn.primary');
   await win.waitForTimeout(400);

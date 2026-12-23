@@ -162,6 +162,22 @@ export function leadSteps(p) {
   return { ids: pick, text };
 }
 
+// ---------- Notes page ----------
+// The line for our Telegram bot ("/notes name | trade | phone | notes"). The bot answers with the shop's own page,
+// seo-mena.com/g/CODE: each note with its steps, and "do it for me" for 39 JOD. Every note is a statement about his page,
+// so only what the form shows, or what was ticked after looking at the page, goes in.
+export const SAW = { hours: 'دوام', services: 'خدمات', photos: 'صور', reply: 'ردود', web: 'موقع', desc: 'وصف', phone: 'رقم', area: 'مناطق', dup: 'مكرر', name: 'اسم' };
+export function notesLine(p, phone = '', saw = []) {
+  const c = (s) => String(s || '').replace(/[|،,;؛:\n]/g, ' ').replace(/\s+/g, ' ').trim(), t = p.issue && p.issue.type, notes = [];
+  if (t === 'pluscode') notes.push(p.issue.code ? `عنوان: ${c(p.issue.code)}` : 'عنوان');
+  else if (t === 'noaddr' || t === 'coords' || t === 'unnamed') notes.push('عنوان');
+  if (t === 'category') notes.push(p.issue.category ? `فئة: ${c(p.issue.category)}` : 'فئة');
+  const own = Number(p.reviews), top = Number(p.leaderReviews);
+  if (top > own) notes.push(`تقييمات ${own}/${top}`); else if (own < 10) notes.push(`تقييمات ${own}`);
+  for (const k of saw) if (SAW[k]) notes.push(SAW[k]);
+  return notes.length ? `/notes ${c(p.name)} | ${c(p.query)} | ${phoneToIntl(phone)} | ${notes.join('، ')}` : '';
+}
+
 // ---------- Price answer ----------
 export function priceAnswer(P = PRICES) {
   const local = P.plans.find((x) => x.id === 'local');
@@ -187,5 +203,5 @@ export function checkOpener(text) {
 export function generateAll(form) {
   const p = toLeadInput(form);
   const opener = leadOpener(p);
-  return { input: p, opener, chars: [...opener].length, warnings: checkOpener(opener), steps: leadSteps(p).text, price: priceAnswer() };
+  return { input: p, opener, chars: [...opener].length, warnings: checkOpener(opener), notes: notesLine(p, form.phone, form.saw), steps: leadSteps(p).text, price: priceAnswer() };
 }
