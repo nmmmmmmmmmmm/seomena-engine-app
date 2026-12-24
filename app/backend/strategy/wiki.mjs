@@ -19,6 +19,8 @@ export function fileCache(cacheDir, name) {
   return {
     get(k, maxAge) { if (!dir || !existsSync(file(k))) return null; try { const j = JSON.parse(readFileSync(file(k), 'utf8')); return Date.now() - j.t < maxAge ? j.v : null; } catch { return null; } },
     set(k, v) { if (dir) writeFileSync(file(k), JSON.stringify({ t: Date.now(), v })); },
+    /** The day a kept answer came in, so a number from the cache still shows its real date. */
+    day(k) { if (!dir || !existsSync(file(k))) return null; try { return new Date(JSON.parse(readFileSync(file(k), 'utf8')).t).toISOString().slice(0, 10); } catch { return null; } },
   };
 }
 const cache = (cacheDir) => fileCache(cacheDir, 'wiki');

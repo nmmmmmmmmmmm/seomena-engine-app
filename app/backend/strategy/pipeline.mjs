@@ -48,10 +48,10 @@ const SYSTEM = `You are the senior SEO and GEO strategist at SEO MENA, an agency
 Rules: base everything on the client facts and the data given; never invent facts, prices, numbers, awards or reviews about the client. Arabic must be natural for Jordan (Modern Standard Arabic for page titles, the customers' own words for keywords). One page per search intent: no two pages for the same intent. Core (money) pages come first: services, locations, prices. Supporting pages answer every question around each service and link up to it. Never suggest fake reviews, review gating, hidden text, keyword stuffing, bought links or promises of rankings.`;
 
 // Latest AI visibility JSON for this brand in the reports folder, if any.
-function latestVisibility(outDir, intake) {
+export function latestVisibility(outDir, { nameEn = '', nameAr = '', names: more = [] }) {
   if (!existsSync(outDir)) return null;
-  const names = [intake.nameEn, intake.nameAr].filter(Boolean).map((n) => slug(n));
-  const files = readdirSync(outDir).filter((f) => /-ai-visibility-\d{4}-\d{2}-\d{2}\.json$/.test(f) && names.some((n) => f.startsWith(n + '-ai-visibility-'))).sort();
+  const names = [nameEn, nameAr, ...more].filter(Boolean).map((n) => slug(n));
+  const files = readdirSync(outDir).filter((f) => /-ai-visibility-\d{4}-\d{2}-\d{2}\.json$/.test(f) && names.some((n) => f.startsWith(n + '-ai-visibility-'))).sort((a, b) => a.slice(-15).localeCompare(b.slice(-15)));
   if (!files.length) return null;
   try { return JSON.parse(readFileSync(join(outDir, files.at(-1)), 'utf8')); } catch { return null; }
 }
@@ -164,7 +164,7 @@ export async function runStrategyJob({ intake: intakeIn, key, model, outDir, cac
     try {
       const R = await serpCheck({ keywords: [...pick.values()], gl: intake.countries[0].toLowerCase(), you: intake.website, serperKey, oprKey, cacheDir: serpCache, assume: true, signal, fetch: f });
       ({ rows, clusters, cannibal } = tables(new Map(R.rows.filter((r) => r.top.length).map((r) => [normKey(r.keyword), r]))));
-      serp = { at: now().toISOString(), country: intake.countries[0], read: R.rows.length, searches: R.usage.serperCalls, cached: R.usage.cached, strength: R.hasOpr && !R.oprNote };
+      serp = { at: now().toISOString(), from: R.rows.map((r) => r.date).filter(Boolean).sort()[0] || null, country: intake.countries[0], read: R.rows.length, searches: R.usage.serperCalls, cached: R.usage.cached, strength: R.hasOpr && !R.oprNote };
       if (R.oprNote) notes.push('Open PageRank: ' + R.oprNote);
     } catch (e) { if (signal && signal.aborted) throw abortError(); notes.push(`The Google top 10 could not be read (${String(e.message || e).split(serperKey).join('[key]').slice(0, 160)}): winnability is an estimate for every keyword.`); }
   }

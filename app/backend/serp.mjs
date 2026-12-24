@@ -16,17 +16,22 @@ async function pool(items, n, fn) {
   return out;
 }
 
+/** One Google results page from Serper, kept 7 days. date: the day Google was asked, also when the answer comes from the cache. */
+export async function readSerp(q, { key, gl = 'jo', store, fetch: f = fetch, signal = null }) {
+  const ck = `serper|${gl}|${langOf(q)}|${q}`; const had = store.get(ck, 7 * DAY);
+  if (had) return { raw: had, cached: true, date: store.day(ck) };
+  const raw = await serperRaw({ q, key, gl, fetch: f, signal });
+  store.set(ck, { organic: raw.organic, answerBox: raw.answerBox ? 1 : 0, knowledgeGraph: raw.knowledgeGraph ? 1 : 0, peopleAlsoAsk: raw.peopleAlsoAsk, relatedSearches: raw.relatedSearches, places: raw.places, topStories: raw.topStories, videos: raw.videos, images: raw.images, shopping: raw.shopping });
+  return { raw, cached: false, date: new Date().toISOString().slice(0, 10) };
+}
+
 export async function serpCheck({ keywords, gl = 'jo', you = '', serperKey, oprKey = null, cacheDir = null, fetch: f = fetch, minShared = 3, concurrency = 3, assume = false, signal = null, onProgress = () => {} }) {
   const kws = [...new Set((keywords || []).map((k) => String(k).trim()).filter(Boolean))].slice(0, SERP_MAX_KEYWORDS);
   if (!kws.length) throw new Error('Write one keyword per line.');
   if (!serperKey) throw new Error('Add the Serper key in Settings (2,500 free searches) to check the Google top 10.');
-  const C = fileCache(cacheDir, 'serp');
-  let calls = 0; let cached = 0; let done = 0;
-  const serps = await pool(kws, concurrency, async (kw) => {
-    const ck = `serper|${gl}|${langOf(kw)}|${kw}`;
-    let raw = C.get(ck, 7 * DAY);
-    if (raw) cached++;
-    else { raw = await serperRaw({ q: kw, key: serperKey, gl, fetch: f, signal }); calls++; C.set(ck, { organic: raw.organic, answerBox: raw.answerBox ? 1 : 0, knowledgeGraph: raw.knowledgeGraph ? 1 : 0, peopleAlsoAsk: raw.peopleAlsoAsk, relatedSearches: raw.relatedSearches, places: raw.places, topStories: raw.topStories, videos: raw.videos, images: raw.images, shopping: raw.shopping }); }
+  let calls = 0; let cached = 0; let done = 0; const store = fileCache(cacheDir, 'serp'); const dates = [];
+  const serps = await pool(kws, concurrency, async (kw, i) => {
+    const a = await readSerp(kw, { key: serperKey, gl, store, fetch: f, signal }); if (a.cached) cached++; else calls++; dates[i] = a.date; const raw = a.raw;
     onProgress({ done: ++done, of: kws.length, keyword: kw });
     return fromSerper(raw);
   });
@@ -46,7 +51,7 @@ export async function serpCheck({ keywords, gl = 'jo', you = '', serperKey, oprK
     } catch (e) { oprNote = String(e.message || e).split(oprKey).join('[key]'); }
   }
 
-  const rows = serps.map((s, i) => analyzeSerp(s, { keyword: kws[i], opr, you, assume }));
+  const rows = serps.map((s, i) => ({ ...analyzeSerp(s, { keyword: kws[i], opr, you, assume }), date: dates[i] }));
   const clusters = clusterSerps(serps.map((s, i) => ({ keyword: kws[i], urls: s.organic.map((o) => o.url) })), { minShared });
   return { gl, rows, clusters, minShared, usage: { serperCalls: calls, cached, oprLookups }, oprNote, hasOpr: !!oprKey };
 }
