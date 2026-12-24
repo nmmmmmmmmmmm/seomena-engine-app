@@ -3,6 +3,8 @@
 // (Windows: %LOCALAPPDATA%\seomena-research), the two packages it needs are installed there once, and only the finished data
 // is written back to research/data in the working copy. No key is written there. Delete the private folder when the project is done.
 //   --free   ask nothing and run the free part only (collect-free.cmd). Without a Serper key it waits until one is saved in the app
+//   --list   audit the clinic websites of research/checks/clinics.json (collect-list.cmd). It needs no key and keeps its data apart,
+//            in research/data-list, so it can run beside the other one
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -15,8 +17,8 @@ import { createLog } from './lib/log.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const base = process.env.SEOMENA_RESEARCH_DIR || join(process.platform === 'win32' ? process.env.LOCALAPPDATA || join(homedir(), 'AppData', 'Local') : join(homedir(), '.cache'), 'seomena-research');
-const code = join(base, 'code'); const work = join(base, 'work'); let unlock = () => {};
-const out = process.env.SEOMENA_RESEARCH_OUT || join(root, 'research', 'data'); const note = createLog(join(out, 'log.txt')); const say = (s) => { console.log(s); note(s); };
+const list = process.argv.includes('--list'); const code = join(base, 'code'); const work = join(base, list ? 'work-list' : 'work'); let unlock = () => {};
+const out = process.env.SEOMENA_RESEARCH_OUT || join(root, 'research', list ? 'data-list' : 'data'); const note = createLog(join(out, 'log.txt')); const say = (s) => { console.log(s); note(s); };
 const stop = (status) => { unlock(); process.exit(status); }; const fail = (m) => { console.error('\n' + m); note(m); stop(1); };
 
 const [major, minor] = process.versions.node.split('.').map(Number);
@@ -26,7 +28,7 @@ const locks = { install: join(base, 'start.lock'), collect: join(work, 'collect.
 if (lockedBy(locks.collect)) busy(locks.collect); const mine = takeLock(locks.install, { freshMs: 30 * 60000 }); if (!mine) busy(locks.install); unlock = mine;
 
 // 1. Copy the code (never the data, never installed packages).
-const skip = new Set(['node_modules', 'data', 'dist', 'out']); const plainName = (p) => p.replace(/^\\\\\?\\/, ''); // Node can hand out Windows paths that start with \\?\
+const skip = new Set(['node_modules', 'data', 'data-list', 'dist', 'out']); const plainName = (p) => p.replace(/^\\\\\?\\/, ''); // Node can hand out Windows paths that start with \\?\
 mkdirSync(code, { recursive: true });
 for (const dir of ['app', 'engine', 'research']) cpSync(join(root, dir), join(code, dir), { recursive: true, force: true, filter: (from) => !relative(join(root, dir), plainName(from)).split(sep).some((p) => skip.has(p)) });
 for (const f of ['package.json', 'package-lock.json']) cpSync(join(root, 'research', f), join(code, f), { force: true });
@@ -53,7 +55,8 @@ const env = { ...process.env, SEOMENA_RESEARCH_OUT: out, SEOMENA_RESEARCH_WORK: 
 delete env.ELECTRON_RUN_AS_NODE; unlock(); unlock = () => {};
 const run = (...a) => { const r = spawnSync(process.execPath, [join(electronDir, 'cli.js'), ...extra, join(code, 'research', 'collect.mjs'), ...a], { cwd: code, stdio: ['ignore', 'inherit', 'inherit'], env }); if (r.status !== 0) note(`The program ended with ${r.error ? r.error.message : `code ${r.status ?? r.signal}`}.`); return r.status ?? 1; };
 const waitMs = Number(process.env.SEOMENA_RESEARCH_WAIT) || 20000; const free = process.argv.includes('--free'); let args = process.argv.slice(2).filter((a) => a !== '--free');
-if (free || !args.length) {
+if (list) say('This takes about an hour. Leave this window open, the lid open and the charger plugged in.\nDo not click inside this window: Windows then pauses the program (press Esc to go on).\n');
+else if (free || !args.length) {
   // Everything the user has to decide comes before the long run, so nobody has to wait at the screen for a question.
   const status = run('--plan'); if (status) stop(status);
   const readPlan = () => JSON.parse(readFileSync(join(work, 'plan.json'), 'utf8')); let plan = readPlan(); const rl = createInterface({ input: process.stdin }); const typed = rl[Symbol.asyncIterator]();

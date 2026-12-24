@@ -11,13 +11,13 @@ or the installer.
 | `searches.json` | The 40 approved searches, with the 12 held out for the test |
 | `ai-questions.json` | The 10 questions for the paid AI visibility test |
 | `autocomplete-jo-2026-12-23.json` | The Google autocomplete lists for Jordan behind the search list |
-| `collect.cmd`, `collect-free.cmd`, `start.mjs`, `collect.mjs`, `lib/` | The data collector. `collect-free.cmd` runs the free part without asking anything |
+| `collect.cmd`, `collect-free.cmd`, `collect-list.cmd`, `start.mjs`, `collect.mjs`, `lib/` | The data collector. `collect-free.cmd` runs the free part without asking anything. `collect-list.cmd` only audits the clinic websites named in `checks/clinics.json`; it needs no key |
 | `measure.mjs`, `measure/` | The measurements. They only read the saved data |
 | `measure/known-problems.mjs` | Five engine problems found while preparing, each one shown by running the engine |
-| `data/` | What the collector saved |
+| `data/`, `data-list/` | What the collector saved; `data-list/` holds the audits of our own list, for which no Google position is known |
 | `checks/`, `results/` | Verdicts and corrections made by hand, and the measured results |
 
-`data/`, `checks/` and `results/` are not in git: they name real clinics and hold other people's pages and clients' Search
+`data/`, `data-list/`, `checks/` and `results/` are not in git: they name real clinics and hold other people's pages and clients' Search
 Console data.
 
 ## Collect the data (Windows)

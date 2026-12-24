@@ -7,6 +7,7 @@
 //   --plan              what start.mjs asks the user about before a run: missing keys and the price of the paid part
 //   --plan --quiet      the same without a word: start.mjs looks again whether a key was saved in the meantime
 //   --pay-up-to=<USD>   also run the paid AI visibility test, and stop before it costs more than this
+//   --list              audit the clinic websites of research/checks/clinics.json (found without Google, so without positions); no key is needed
 import { app, safeStorage, powerSaveBlocker } from 'electron';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,7 +22,7 @@ import { createPolite, isOnline, NO_INTERNET } from './lib/polite.mjs';
 import { collectSerps, missingSearches, readSerps, serpFile, topOf } from './lib/serps.mjs';
 import { collectPages, readPages, countOf } from './lib/pages.mjs';
 import { hostOf } from './lib/host.mjs';
-import { siteTable, pickSites } from './lib/sites.mjs';
+import { siteTable, pickSites, drawList } from './lib/sites.mjs';
 import { collectAudits, collectSpeed, withoutTwins } from './lib/audits.mjs';
 import { collectRendered } from './lib/rendered.mjs';
 import { createBrowser } from './lib/browser.mjs';
@@ -42,7 +43,7 @@ app.setPath('userData', profile); app.disableHardwareAcceleration(); // nothing 
 
 const args = process.argv.slice(1); const flag = (n) => args.find((a) => a === '--' + n || a.startsWith('--' + n + '=')); const valueOf = (n) => (flag(n) || '').split('=')[1] || '';
 const STEPS = ['serps', 'strength', 'searchconsole', 'pages', 'audits', 'later', 'rendered'];
-const only = flag('only') ? valueOf('only').split(',').map((s) => s.trim()) : STEPS; const budget = Number(valueOf('pay-up-to')) || 0; const NEEDED = 25;
+const LIST = !!flag('list'); const only = flag('only') ? valueOf('only').split(',').map((s) => s.trim()) : LIST ? ['audits', 'later', 'rendered'] : STEPS; const budget = Number(valueOf('pay-up-to')) || 0; const NEEDED = 25;
 const fast = process.env.SEOMENA_RESEARCH_FAST === '1'; const pauses = fast ? { sleep: async () => {} } : {}; // tests only: no pauses
 const note = createLog(join(OUT, 'log.txt')); const say = flag('quiet') ? () => {} : (s) => { console.log(s); note(s); }; const line = (s) => say('  ' + s); const yes = (b) => (b ? 'yes' : 'no');
 /** The reason that is named most often. counts: { reason: how often } */
@@ -74,7 +75,7 @@ async function main() {
   restore('serper-usage.json', () => { if (!work.has('serps/usage.json')) work.json('serps/usage.json', out.readJson('serper-usage.json')); });
   restore('ai.jsonl.gz', () => { for (const a of out.readJsonl('ai.jsonl.gz')) if (!work.has(aiFile(a.engine, a.n, a.run))) work.json(aiFile(a.engine, a.n, a.run), a); });
 
-  say(`SEO MENA Engine ${ENGINE}: collecting real data (${plan.searches.length} searches, approved ${plan.approvedOn || 'not yet'})`);
+  say(LIST ? `SEO MENA Engine ${ENGINE}: auditing the clinic websites of our own list (no Google positions, no key needed)` : `SEO MENA Engine ${ENGINE}: collecting real data (${plan.searches.length} searches, approved ${plan.approvedOn || 'not yet'})`);
   say(`Saved in the app: Serper ${yes(have.serper)}, PageSpeed ${yes(have.psi)}, Open PageRank ${yes(have.opr)}, Search Console ${yes(have.searchConsole)}, OpenAI ${yes(have.openai)}, Gemini ${yes(have.gemini)}, Perplexity ${yes(have.perplexity)}, Anthropic ${yes(have.anthropic)}, Places ${yes(have.places)}`);
   if (existsSync(join(appDir, 'keys.bin')) && !Object.values(have).some(Boolean)) say('Note: the app has a key file, but no key could be read from it. If you did save keys, tell Claude this line.');
   const missing = [!have.serper && ['Serper', 'the Google results. Nothing else can start without it'], !have.psi && ['PageSpeed', 'the speed of the clinic websites'], !have.opr && ['Open PageRank', 'how strong the ranking websites are'], !have.searchConsole && ['Search Console', 'your real Google clicks and searches']].filter(Boolean);
@@ -157,6 +158,7 @@ async function main() {
     w.on('message', (m) => { if (m.offline) { onOffline(); return; } log.push(...m.log); ok(m.row); w.terminate(); }); w.once('error', no); w.once('exit', () => { clearTimeout(limit); no(new Error('the audit ended without a result')); });
   });
   const crawl = async (area) => {
+    if (LIST && !work.has('sites.json')) { const L = JSON.parse(readFileSync(process.env.SEOMENA_RESEARCH_LIST || join(here, 'checks', 'clinics.json'), 'utf8')); work.json('sites.json', { chosenAt: new Date().toISOString(), rule: L.rule, foundOn: L.foundOn, seed: L.seed, ...drawList(L.clinics, L) }); }
     if (!work.has('sites.json')) {
       const serps = readSerps(work); const left = missingSearches(plan, work); // chosen once, from the whole list, so a half-finished first step never decides it
       if (left.length || !serps.length) throw new Error(`only ${serps.length} of ${plan.searches.length} searches are saved, and the clinics are chosen from all of them`);

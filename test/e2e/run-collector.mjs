@@ -67,7 +67,14 @@ try {
   const one = idx.find((r) => r.ok); rmSync(join(bad.SEOMENA_RESEARCH_WORK, 'audits', one.host), { recursive: true }); const redo = collect(bad, '--only=audits'); const now = json(join(d2, 'audits', 'index.json')).find((r) => r.host === one.host);
   check(redo.status === 0 && now.startedAt > one.startedAt && json(join(d2, 'audits', `${one.host}.result.json.gz`)).startedAt >= now.startedAt, 'an audit that is done again replaces the old files in the data');
 
-  const secret = [KEYS.serper, KEYS.psi, KEYS.opr, KEYS.openai, KEYS.gscRefresh]; const leaks = [d, w, d2, bad.SEOMENA_RESEARCH_WORK].flatMap(walk).filter((f) => secret.some((k) => text(f).includes(k)));
+  // Our own list of clinics: no Google search, and its data stands apart.
+  const own = { SEOMENA_RESEARCH_OUT: join(tmp, 'data-list'), SEOMENA_RESEARCH_WORK: join(tmp, 'work-list'), SEOMENA_RESEARCH_LIST: join(tmp, 'clinics.json') }; const d3 = own.SEOMENA_RESEARCH_OUT;
+  writeFileSync(own.SEOMENA_RESEARCH_LIST, JSON.stringify({ rule: 'made up for this test', foundOn: '2026-12-24', seed: 5, audit: 28, holdout: 4, clinics: Array.from({ length: 48 }, (_, i) => ({ origin: `https://clinic${String(i + 1).padStart(2, '0')}.example`, group: ['dental', 'physio', 'derm', 'other'][Math.floor(i / 12)] })) }));
+  const mine = collect(own, '--list'); const rows = json(join(d3, 'audits', 'index.json')); const kept3 = json(join(d3, 'sites.json'));
+  check(/of our own list/.test(mine.stdout) && /Step 1 of 3/.test(mine.stdout) && rows.length === 28 && rows.filter((r) => r.ok).length >= 22 && new Set(rows.map((r) => r.groups[0])).size === 4 && rows.every((r) => r.level === 'place not known' && r.best === null), `clinics of our own list audited without a Google search (${rows.filter((r) => r.ok).length} of ${rows.length})`);
+  check(!asked().some((r) => /serper|openai/.test(r.url)) && kept3.rule === 'made up for this test' && json(join(d3, 'later', 'index.json')).length === 4 && !existsSync(join(d3, 'serps.json')) && !rows.some((r) => kept3.holdout.some((h) => h.host === r.host)), 'the clinics for the last phase are set aside there too');
+
+  const secret = [KEYS.serper, KEYS.psi, KEYS.opr, KEYS.openai, KEYS.gscRefresh]; const leaks = [d, w, d2, bad.SEOMENA_RESEARCH_WORK, d3, own.SEOMENA_RESEARCH_WORK].flatMap(walk).filter((f) => secret.some((k) => text(f).includes(k)));
   check(leaks.length === 0 && ![out, st.stdout, again.stdout, plan.stdout, paid.stdout + paid.stderr, half.stdout, dead.stdout + dead.stderr, well.stdout].some((t) => secret.some((k) => t.includes(k))), 'no key in any file or on the screen');
   check(print(userData) === before, 'the app\'s own folder is not changed');
 } finally { rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }); }
