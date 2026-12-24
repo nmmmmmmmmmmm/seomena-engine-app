@@ -123,6 +123,7 @@ try {
   await win.waitForSelector('#a-result:not([hidden])', { timeout: 120000 });
   check(/^\d+$/.test((await win.textContent('#r-score .n')).trim()), 'result card shows the score');
   check((await win.$$('#r-cats .cat')).length === 7, 'seven category scores');
+  check((await win.textContent('#r-nospeed')).includes('do not compare it with a score that has speed'), 'the result says that speed is not in the score');
   check((await win.$$('#r-fixes li')).length > 0, 'top fixes listed');
   check((await win.textContent('#a-log')).includes('Done'), 'live log ends with Done');
   check(!(await win.isDisabled('#a-run')), 'Run is enabled again');
@@ -144,6 +145,7 @@ try {
   await win.waitForSelector('#rep-rows tr td .btn');
   const rows = await win.$$eval('#rep-rows tr', (trs) => trs.map((t) => t.textContent));
   check(rows.length === 2 && rows.some((r) => r.includes('Full')) && rows.some((r) => r.includes('Mini')), 'full and mini reports listed');
+  check(rows.every((r) => r.includes('no speed')), 'a score without speed is marked in the list');
   await shot('reports');
 
   console.log('Lead check');
@@ -703,6 +705,8 @@ try {
   await win.waitForFunction(() => /clicks/.test(document.getElementById('h-gsc').textContent) && /Quick wins/.test(document.getElementById('h-gsc').textContent));
   check(/3 points|514/.test(await win.getAttribute('#h-gsc .spark-box', 'title') || '') || (await win.$$('#h-gsc .spark-line')).length === 1, 'Home: Search Console totals, quick wins and the impressions history');
   check(/AI answers: shown 56 times, 2 clicks/.test(await win.textContent('#h-ai')), "Home: Google's AI answers");
+  check(/Imported numbers do not say which rules and parts they used/.test(await win.textContent('#h-history')), 'Home: imported audit scores are listed, not joined into a line');
+  await win.evaluate(() => document.getElementById('h-history').scrollIntoView()); await shot('home-history');
   await win.click('#nav button[data-screen="home"]');
   await win.click('#h-hero .btn.primary');
   await win.waitForTimeout(400);

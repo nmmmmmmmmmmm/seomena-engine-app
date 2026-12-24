@@ -5,6 +5,7 @@ import { mkdtempSync, rmSync, readFileSync, writeFileSync, existsSync, readdirSy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as WS from '../../app/backend/workspace.mjs';
+import { SCORING } from '../../engine/src/scoring.js';
 import * as Sync from '../../app/backend/sync.mjs';
 import * as Gsc from '../../app/backend/gsc.mjs';
 import * as Intake from '../../app/backend/strategy/intake.mjs';
@@ -96,6 +97,12 @@ test('Home overview: history, next steps and the client summary for Claude', () 
     assert.ok(!/Run the first audit/.test(texts)); assert.ok(!/done outside the app/.test(texts), "an app audit exists");
     const md = Sync.clientMd(o).md;
     assert.match(md, /# Client: SEO MENA \(seo-mena\.com\)/); assert.match(md, /Last audit: 98\/100/); assert.match(md, /\[ \] \/pricing\//);
+    // Audit history: imported numbers and results of other rules or other parts are never joined with the newest score.
+    assert.deepEqual(o.auditTrend, { points: [], without: [], left: 3 });
+    const sc = (speed) => ({ tech: 80, onpage: 80, content: 80, local: 80, ai: 80, geo: 80, speed, overall: speed == null ? 80 : 74 }); const full = (date, speed, scoring = SCORING) => ({ type: 'full', site: 'seo-mena.com', date, score: sc(speed).overall, scores: sc(speed), scoring, noSpeed: speed == null, path: '/r/' + date });
+    const o2 = WS.clientOverview({ id: 'SEO_MENA', intake, ws, reports: [full('2026-12-24', null), full('2026-12-19', 20), full('2026-11-01', 20, '1.9')], projects: [], gsc: {}, now: new Date('2026-12-24T10:00:00Z') });
+    assert.deepEqual(o2.auditTrend, { points: [{ date: '2026-12-19', value: 80 }, { date: '2026-12-24', value: 80 }], without: ['speed'], left: 3 }); assert.equal(o2.audit.noSpeed, true);
+    const md2 = Sync.clientMd(o2).md; assert.match(md2, /Last audit: 80\/100 on 2026-12-24 \(speed not measured\) · comparable history \(without speed\): 2026-12-19 80, 2026-12-24 80 · 3 other results are not comparable/);
     // Search Console snapshots go into the history once a day.
     const snap = { siteUrl: 'sc-domain:seo-mena.com', days: 28, range: { start: '2026-11-20', end: '2026-12-17' }, totals: { cur: { clicks: 2, impressions: 610, ctr: 0.003, position: 47 }, prev: { clicks: 1, impressions: 400, ctr: 0.002, position: 50 } }, queryCount: 90, queries: [], opportunities: [{ query: 'seo amman', page: 'https://seo-mena.com/en/', position: 9, impressions: 30, clicks: 0 }] };
     const ws2 = WS.addGscSnapshot(ws, snap); assert.equal(ws2.metrics.filter((m) => m.metric === 'gsc.impressions28').length, 3); assert.equal(ws2.gsc.opportunities.length, 1); assert.equal(ws2.gsc.ai, null);

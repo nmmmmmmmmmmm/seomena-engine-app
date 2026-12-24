@@ -19,7 +19,7 @@ export function renderReport(R, opts = {}) {
     overall: ['صحة الموقع', 'Website health'], scope: ['يقيس هذا الفحص موقعك فقط. الظهور في جوجل والذكاء الاصطناعي يعتمد أيضاً على ملف جوجل والتقييمات والأدلة والمحتوى — وهذه نقيسها في التقرير الشهري.', 'This check measures your website only. Ranking on Google and in AI answers also depends on your Google profile, reviews, directories and content — we track those in the monthly report.'], pages: ['الصفحات المفحوصة', 'Pages checked'], sitemap: ['روابط خريطة الموقع', 'Sitemap URLs'], date: ['تاريخ الفحص', 'Checked on'],
     fixFirst: ['ابدأ بهذه الإصلاحات', 'Fix these first'], all: ['كل الملاحظات', 'All findings'], speed: ['السرعة على الجوال (Google PageSpeed)', 'Mobile speed (Google PageSpeed)'],
     facts: ['حقائق عن الموقع', 'Site facts'], pagesT: ['الصفحات التي فُحصت', 'Pages checked'], fix: ['الإصلاح', 'Fix'], ex: ['أمثلة', 'Examples'],
-    affected: ['الصفحات المتأثرة', 'Pages affected'], noIssues: ['لا توجد ملاحظات في هذا القسم', 'Nothing to fix here'], noSpeed: ['لم يعمل اختبار السرعة هذه المرة', 'The speed test did not run this time'],
+    affected: ['الصفحات المتأثرة', 'Pages affected'], noIssues: ['لا توجد ملاحظات في هذا القسم', 'Nothing to fix here'], noSpeed: ['لم يعمل اختبار السرعة هذه المرة', 'The speed test did not run this time'], partial: ['لم تُقَس السرعة، والنتيجة محسوبة بدونها. لا تقارنها بنتيجة تشمل السرعة.', 'Speed was not measured and is not in the score. Do not compare it with a score that includes speed.'],
     field: ['بيانات زوار حقيقيين (آخر 28 يوماً)', 'Real-user data (last 28 days)'], lab: ['اختبار مخبري', 'Lab test'],
     note: ['فحص آلي: الأرقام تقديرية، والمراجعة البشرية هي الخطوة التالية.', 'Automated check: numbers are estimates; a human review comes next.'],
     by: ['أُعدّ بواسطة محرك SEO MENA', 'Prepared with the SEO MENA Engine'],
@@ -160,7 +160,7 @@ footer{margin-top:22px;font-size:12px;color:var(--muted);text-align:center}
   <div class="ring" style="--v:${v};--c:${v >= 70 ? '#5fd39b' : v >= 50 ? '#f3c35b' : '#ff8a70'}"><div><b>${v}</b><small dir="ltr">/ 100</small></div></div>
   <div><h1>${T('overall')}</h1><div class="site" dir="ltr">${esc(R.site.final)}</div>
   <div class="verdict"><span class="grade">${esc(R.grade || '')}</span>${L(...vd)}</div>
-  <p class="scope">${T('scope')}</p><div class="meta"><span class="nw">${T('pages')}: <b>${R.crawl ? R.crawl.fetched : 0}</b></span> · <span class="nw">${T('sitemap')}: <b>${R.sitemap ? R.sitemap.urls : 0}</b></span> · <span class="nw">${T('date')}: <bdi dir="ltr">${fmtDate(R.startedAt)}</bdi></span></div></div>
+  <p class="scope">${T('scope')}${sc.speed == null ? ` ${T('partial')}` : ''}</p><div class="meta"><span class="nw">${T('pages')}: <b>${R.crawl ? R.crawl.fetched : 0}</b></span> · <span class="nw">${T('sitemap')}: <b>${R.sitemap ? R.sitemap.urls : 0}</b></span> · <span class="nw">${T('date')}: <bdi dir="ltr">${fmtDate(R.startedAt)}</bdi></span></div></div>
 </header>
 <section><div class="cats">${catCards}</div></section>
 <section><h2>${T('fixFirst')}</h2>${winList}</section>

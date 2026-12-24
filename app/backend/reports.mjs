@@ -1,26 +1,28 @@
 // Reports folder: list audit and visibility reports, newest first. Deleting is done by main (shell.trashItem).
 import { readdirSync, readFileSync, statSync, existsSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
+import { scoringOf } from '../../engine/src/scoring.js';
 
 const AUDIT = /^(.+)-(\d{4}-\d{2}-\d{2})-(report|mini)\.html$/;
 const VIS = /^(.+)-ai-visibility-(\d{4}-\d{2}-\d{2})\.html$/;
 const STRAT = /^(.+)-strategy-(\d{4}-\d{2}-\d{2})\.html$/;
 const LAB = /^(.+)-geolab-(\d{4}-\d{2}-\d{2})\.html$/;
 
-function scoreOf(jsonFile, kind) {
+// The score of one result. Audits also give their parts and the rule set, because only some scores may be compared (engine/src/scoring.js).
+function factsOf(jsonFile, kind) {
   try {
     const j = JSON.parse(readFileSync(jsonFile, 'utf8'));
-    if (kind === 'visibility') return j.overall && j.overall.mentionRate != null ? Math.round(j.overall.mentionRate * 100) + '%' : null;
-    if (kind === 'strategy') return Array.isArray(j.keywords) ? j.keywords.filter((k) => k.verdict === 'GO').length + ' GO' : null;
-    if (kind === 'geolab') { const v = j.variants && j.variants[j.variants.length - 1]; return v && v.pawc ? Math.round(v.pawc.mean * 100) + '% share' : null; }
-    return j.scores && j.scores.overall != null ? j.scores.overall : null;
-  } catch { return null; }
+    if (kind === 'visibility') return { score: j.overall && j.overall.mentionRate != null ? Math.round(j.overall.mentionRate * 100) + '%' : null };
+    if (kind === 'strategy') return { score: Array.isArray(j.keywords) ? j.keywords.filter((k) => k.verdict === 'GO').length + ' GO' : null };
+    if (kind === 'geolab') { const v = j.variants && j.variants[j.variants.length - 1]; return { score: v && v.pawc ? Math.round(v.pawc.mean * 100) + '% share' : null }; }
+    return j.scores && j.scores.overall != null ? { score: j.scores.overall, scores: j.scores, scoring: scoringOf(j), noSpeed: j.scores.speed == null } : { score: null };
+  } catch { return { score: null }; }
 }
 
 export function listReports(dir) {
   if (!dir || !existsSync(dir)) return [];
   const rows = [];
-  const scores = new Map();
+  const facts = new Map();
   for (const name of readdirSync(dir)) {
     let m; let row = null;
     if ((m = LAB.exec(name))) row = { file: name, site: m[1].replace(/-/g, ' '), date: m[2], type: 'geolab', json: name.replace(/\.html$/, '.json') };
@@ -32,8 +34,8 @@ export function listReports(dir) {
     let st; try { st = statSync(full); } catch { continue; }
     if (!st.isFile()) continue;
     const jf = join(dir, row.json);
-    if (!scores.has(jf)) scores.set(jf, existsSync(jf) ? scoreOf(jf, row.type) : null);
-    rows.push({ path: full, file: name, site: row.site, date: row.date, type: row.type, score: scores.get(jf), mtime: st.mtimeMs });
+    if (!facts.has(jf)) facts.set(jf, existsSync(jf) ? factsOf(jf, row.type) : { score: null });
+    rows.push({ path: full, file: name, site: row.site, date: row.date, type: row.type, ...facts.get(jf), mtime: st.mtimeMs });
   }
   return rows.sort((a, b) => b.date.localeCompare(a.date) || b.mtime - a.mtime);
 }

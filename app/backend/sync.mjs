@@ -127,8 +127,9 @@ const head = (title, lines) => [`# ${title}`, '', ...lines].join('\n');
 export function auditMd(result, { client = '' } = {}) {
   const s = result.summary; const sc = s.scores || {};
   const cats = ['tech', 'onpage', 'content', 'local', 'ai', 'geo', 'speed'].map((k) => `${k} ${sc[k] ?? 'n/a'}`).join(' · ');
-  return { kind: 'audit', title: s.host, client, headline: `${sc.overall}/100 (grade ${s.grade})`, md: head(`Audit: ${s.host}`, [
-    `- Date: ${new Date().toISOString().slice(0, 10)}${client ? ` · client: ${client}` : ''}`, `- Overall: **${sc.overall}/100**, grade ${s.grade}, ${s.pages} pages`, `- Categories: ${cats}`,
+  const noSpeed = sc.speed == null;
+  return { kind: 'audit', title: s.host, client, headline: `${sc.overall}/100 (grade ${s.grade}${noSpeed ? ', speed not measured' : ''})`, md: head(`Audit: ${s.host}`, [
+    `- Date: ${new Date().toISOString().slice(0, 10)}${client ? ` · client: ${client}` : ''}`, `- Overall: **${sc.overall}/100**, grade ${s.grade}, ${s.pages} pages, rule set ${s.scoring || 'not saved'}${noSpeed ? '. Speed was not measured and is not in the score: do not compare it with a score that has speed' : ''}`, `- Categories: ${cats}`,
     s.geo ? `- GEO-16 average ${s.geo.avg}, ${s.geo.pass} of ${s.geo.pages} pages above the bar` : '', s.psi && !s.psi.error ? `- PageSpeed mobile ${s.psi.performance ?? 'n/a'}` : '- PageSpeed not run',
     '', '## Top fixes', ...(s.top || []).slice(0, 8).map((i) => `- (${i.sev}) ${i.en}${i.pages ? ` (${i.pages} pages)` : ''}`)].filter((x) => x !== '')) };
 }
@@ -183,7 +184,7 @@ export function clientMd(o) {
   const m = o.metrics || {};
   const lines = [
     `- Website: ${o.website || '—'}${o.gscProperty ? ` · Search Console: ${o.gscProperty}` : ''}`,
-    `- Last audit: ${o.audit ? `${o.audit.score ?? '—'}/100 on ${o.audit.date}` : 'none in the app'}${o.auditSeries.length ? ` · history: ${o.auditSeries.slice(-5).map((a) => `${a.date} ${a.score}`).join(', ')}` : ''}`,
+    `- Last audit: ${o.audit ? `${o.audit.score ?? '—'}/100 on ${o.audit.date}${o.audit.noSpeed ? ' (speed not measured)' : ''}` : 'none in the app'}${o.auditTrend.points.length > 1 ? ` · comparable history${o.auditTrend.without.length ? ` (without ${o.auditTrend.without.join(', ')})` : ''}: ${o.auditTrend.points.slice(-5).map((a) => `${a.date} ${a.value}`).join(', ')}` : ''}${o.auditTrend.left ? ` · ${o.auditTrend.left} other results are not comparable (other rules, or imported)` : ''}`,
     `- AI visibility: ${o.visibility ? `${o.visibility.score ?? '—'} on ${o.visibility.date}` : 'not run'} · Strategy: ${o.strategy ? `${o.strategy.score ?? ''} on ${o.strategy.date}` : (o.keywords.length ? `${o.keywords.filter((k) => k.verdict === 'GO').length} GO keyword families (imported plan)` : 'not run')}`,
     m.gscImpressions ? `- Search Console (28 days, ${m.gscImpressions.date}): ${m.gscImpressions.value} impressions, ${m.gscClicks ? m.gscClicks.value : '—'} clicks, average position ${m.gscPosition ? m.gscPosition.value : '—'}` : '- Search Console: no data yet',
     m.aiImpressions ? `- In Google's AI answers (28 days, ${m.aiImpressions.date}): ${m.aiImpressions.value} impressions, ${m.aiClicks ? m.aiClicks.value : 0} clicks` : '',

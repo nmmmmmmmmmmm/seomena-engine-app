@@ -5,6 +5,7 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync, renameSync } from '
 import { join } from 'node:path';
 import { InputError } from './validate.mjs';
 import { displayName, slug } from './strategy/intake.mjs';
+import { comparable } from '../../engine/src/scoring.js';
 
 export const PAGE_STATUSES = ['To do', 'In progress', 'Done'];
 const STAGE = { 'To do': 0, 'In progress': 1, Done: 2 };
@@ -132,8 +133,10 @@ export function clientOverview({ id, intake, ws, reports = [], projects = [], la
   const myLabs = labs.filter((l) => l.client === id);
 
   const auditSeries = [...(ws.audits || []).map((a) => ({ date: a.date, score: a.score, source: a.source || 'import', note: a.note })),
-    ...audits.filter((a) => a.score != null).map((a) => ({ date: a.date, score: Number(a.score), source: 'app' }))]
+    ...audits.filter((a) => a.score != null).map((a) => ({ date: a.date, score: Number(a.score), source: 'app', noSpeed: a.noSpeed, scores: a.scores, scoring: a.scoring }))]
     .sort((a, b) => a.date.localeCompare(b.date));
+  // One line joins only scores that may be compared: the same rule set, counted on the parts all of them have.
+  const same = comparable(auditSeries); const auditTrend = { points: same.rows.map((x) => ({ date: x.date, value: x.value })), without: same.without, left: same.left };
   const series = {};
   for (const m of ws.metrics || []) (series[m.metric] ||= []).push({ date: m.date, value: m.value });
   const latest = (metric) => { const s = series[metric]; return s && s.length ? s[s.length - 1] : null; };
@@ -161,7 +164,7 @@ export function clientOverview({ id, intake, ws, reports = [], projects = [], la
   return {
     id, name: displayName(intake), nameAr: intake.nameAr, website: intake.website, host, gscProperty: intake.gscProperty || '', aliases: intake.aliases || [],
     locations: intake.locations, countries: intake.countries, competitors: [...(intake.competitors || []).map((c) => ({ domain: hostOf(c.website) || c.name, note: c.name })), ...(ws.competitors || [])].filter((c, i, a) => c.domain && a.findIndex((x) => x.domain === c.domain) === i),
-    audit: lastAudit ? { date: lastAudit.date, score: lastAudit.score, path: lastAudit.path } : null, auditSeries,
+    audit: lastAudit ? { date: lastAudit.date, score: lastAudit.score, path: lastAudit.path, noSpeed: lastAudit.noSpeed } : null, auditSeries: auditSeries.map(({ scores, scoring, ...a }) => a), auditTrend,
     visibility: lastVis ? { date: lastVis.date, score: lastVis.score, path: lastVis.path } : null,
     strategy: lastStrat ? { date: lastStrat.date, score: lastStrat.score, path: lastStrat.path } : null,
     content: mine.slice(0, 8), labs: myLabs.slice(0, 5),

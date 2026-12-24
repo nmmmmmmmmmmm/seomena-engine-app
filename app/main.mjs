@@ -168,7 +168,7 @@ function registerIpc() {
       .then((result) => { outbox(() => Sync.auditMd(result, { client: clientLabel() })); send('job:done', { jobId, kind: 'audit', result }); })
       .catch((err) => send('job:done', { jobId, kind: 'audit', cancelled: err && err.name === 'AbortError', error: err && err.name === 'AbortError' ? 'Audit cancelled.' : String(err && err.message || err).slice(0, 300) }))
       .finally(() => jobs.delete(jobId));
-    return { jobId, psi: usePsi, psiNote: p.psi && !psiKey ? 'No PageSpeed key in Settings, so this audit runs without PageSpeed.' : '' };
+    return { jobId, psi: usePsi, psiNote: p.psi && !psiKey ? 'No PageSpeed key in Settings, so this audit does not measure speed and the score leaves it out.' : '' };
   });
   handle('audit:cancel', (jobId) => { const j = jobs.get(String(jobId)); if (j) j.ctrl.abort(); return !!j; });
 

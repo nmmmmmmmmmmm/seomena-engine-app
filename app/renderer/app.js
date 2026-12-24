@@ -59,7 +59,7 @@ function fillAuditDefaults() {
 }
 function updatePsiNote() {
   const has = state.keys && state.keys.psi.set;
-  $('a-psi-note').textContent = $('a-psi').checked && !has ? 'No PageSpeed key in Settings. The audit will run without PageSpeed.' : '';
+  $('a-psi-note').textContent = $('a-psi').checked && !has ? 'No PageSpeed key in Settings. The audit will run without PageSpeed: speed is not measured, and the score leaves it out.' : '';
 }
 $('a-psi').addEventListener('change', updatePsiNote);
 
@@ -109,8 +109,7 @@ function renderResult(r) {
   const facts = [];
   if (s.geo) facts.push(el('span', {}, 'GEO-16 average ', el('b', { text: s.geo.avg }), `, ${s.geo.pass} of ${s.geo.pages} pages above the bar`));
   if (s.psi && !s.psi.error) facts.push(el('span', {}, 'PageSpeed mobile ', el('b', { text: s.psi.performance ?? 'n/a' }), `, LCP ${s.psi.lcp != null ? (s.psi.lcp / 1000).toFixed(1) + ' s' : 'n/a'}, CLS ${s.psi.cls != null ? s.psi.cls.toFixed(2) : 'n/a'}, TBT ${s.psi.tbt != null ? Math.round(s.psi.tbt) + ' ms' : 'n/a'}`));
-  else if (s.psi && s.psi.error) facts.push(el('span', { class: 'muted', text: 'PageSpeed failed: ' + s.psi.error }));
-  else facts.push(el('span', { class: 'muted', text: 'PageSpeed not run.' }));
+  else facts.push(el('span', { class: 'muted', id: 'r-nospeed', text: `Speed not measured${s.psi && s.psi.error ? ' (' + s.psi.error + ')' : ''}. The score leaves it out: do not compare it with a score that has speed.` }));
   $('r-facts').replaceChildren(...facts);
   $('r-fixes').replaceChildren(...s.top.map((i) => el('li', {}, el('span', { class: 'sev ' + i.sev, text: i.sev }), el('span', { text: i.en }), i.pages ? el('span', { class: 'pages', text: i.pages + (i.pages === 1 ? ' page' : ' pages') }) : null)));
   $('a-result').hidden = false;
@@ -131,7 +130,7 @@ async function loadReports() {
     if (!r.rows.length) { $('rep-rows').replaceChildren(el('tr', {}, el('td', { colspan: 5, class: 'empty', text: 'No reports yet. Run an audit and the reports appear here.' }))); return; }
     $('rep-rows').replaceChildren(...r.rows.map((x) => el('tr', {},
       el('td', { text: x.date }), el('td', { text: x.site, dir: 'auto' }), el('td', {}, el('span', { class: 'pill', text: TYPE_LABEL[x.type] })),
-      el('td', { class: 'num' }, el('span', { class: 'score ' + (typeof x.score === 'number' ? scoreClass(x.score) : ''), text: x.score ?? '' })),
+      el('td', { class: 'num' }, el('span', { class: 'score ' + (typeof x.score === 'number' ? scoreClass(x.score) : ''), text: x.score ?? '' }), x.noSpeed ? el('div', { class: 'hint', title: 'Speed was not measured. Do not compare this score with one that has speed.', text: 'no speed' }) : null),
       el('td', { class: 'num' }, el('div', { class: 'btns' },
         el('button', { class: 'btn small', text: 'Open', onclick: () => call(api.reports.view, x.path).catch((e) => toast(e.message)) }),
         el('button', { class: 'btn small', text: 'Show in folder', onclick: () => call(api.reports.showInFolder, x.path).catch((e) => toast(e.message)) }),

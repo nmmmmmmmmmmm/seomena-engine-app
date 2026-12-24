@@ -67,7 +67,7 @@ function renderHome(d) {
   const go_ = o.keywords.filter((k) => k.verdict === 'GO').length; const todo = o.pagePlan.filter((p) => p.status !== 'Done').length;
   const best = o.content.filter((p) => p.score != null).sort((a, b) => b.score - a.score)[0];
   put($('h-kpis'),
-    kpi('Site health', lastAudit && lastAudit.score != null ? lastAudit.score : '—', lastAudit ? `audit ${hDate(lastAudit.date)}${lastAudit !== o.audit && lastAudit.source && lastAudit.source !== 'app' ? ' (imported)' : ''}` : 'no audit yet', lastAudit ? scoreClass(Number(lastAudit.score)) : ''),
+    kpi('Site health', lastAudit && lastAudit.score != null ? lastAudit.score : '—', lastAudit ? `audit ${hDate(lastAudit.date)}${lastAudit !== o.audit && lastAudit.source && lastAudit.source !== 'app' ? ' (imported)' : ''}${lastAudit.noSpeed ? ' · speed not measured' : ''}` : 'no audit yet', lastAudit ? scoreClass(Number(lastAudit.score)) : ''),
     kpi('Search impressions', m.gscImpressions ? hNum(m.gscImpressions.value) : '—', m.gscImpressions ? `28 days to ${hDate(m.gscImpressions.date)}${m.gscClicks ? ' · ' + hNum(m.gscClicks.value) + (m.gscClicks.value === 1 ? ' click' : ' clicks') : ''}${change(S['gsc.impressions28']) ? ' · ' + change(S['gsc.impressions28']) : ''}` : 'connect Search Console'),
     kpi('Average position', m.gscPosition ? m.gscPosition.value : '—', m.gscQueries ? `${m.gscQueries.value} queries` : ''),
     kpi('Keyword plan', o.keywords.length ? `${go_} GO` : '—', o.keywords.length ? `of ${o.keywords.length} families · ${todo} pages to do` : 'no plan yet'),
@@ -121,10 +121,19 @@ function renderGscCard(o, g) {
   if (S.length) box.push(el('h3', { class: 'top-gap-s', text: 'Impressions (28 days), over time' }), homeSpark(S, { label: 'Search impressions over time' }));
   put($('h-gsc'), ...box);
 }
+// The audit line joins only scores that may be compared; what is left out is said under it.
+function auditHistory(o, item) {
+  const T = o.auditTrend; const rest = `${T.left} ${T.left === 1 ? 'result is' : 'results are'} not in this line: scored by other rules, or imported without the parts that were measured.`;
+  if (!T.points.length) return el('div', { class: 'history-item' }, el('h3', { text: 'Audit score' }), el('p', { class: 'small', text: o.auditSeries.slice(-6).map((a) => `${hDate(a.date)}: ${a.score}`).join(' · ') }), el('p', { class: 'hint', text: 'Imported numbers do not say which rules and parts they used, so no line is drawn.' }));
+  const box = item(T.without.includes('speed') ? 'Audit score without speed' : 'Audit score', T.points);
+  if (T.without.includes('speed')) box.append(el('p', { class: 'hint', text: 'Speed was not measured every time, so it is left out of every point.' }));
+  if (T.left) box.append(el('p', { class: 'hint', text: rest }));
+  return box;
+}
 function renderHistory(o) {
   const S = o.metrics.series || {}; const parts = [];
   const item = (label, points) => el('div', { class: 'history-item' }, el('h3', { text: label }), homeSpark(points, { w: 300, h: 48, label, wide: true }));
-  if (o.auditSeries.length) parts.push(item('Audit score', o.auditSeries.map((a) => ({ date: a.date, value: a.score }))));
+  if (o.auditSeries.length) parts.push(auditHistory(o, item));
   const named = { 'gsc.aiImpressions28': "Shown in Google's AI answers (28 days)", 'gsc.aiClicks28': "Clicks from Google's AI answers (28 days)", 'google.siteResults': 'Pages Google shows (site: search)', 'gsc.indexed': 'Pages indexed (Search Console)', 'linkedin.followers': 'LinkedIn followers', 'gbp.views': 'Google profile views', 'gbp.calls': 'Calls from the Google profile (a month)', 'gbp.directions': 'Direction requests (a month)', 'gbp.reviews': 'Google reviews', 'clients.paying': 'Paying clients' };
   for (const [k, label] of Object.entries(named)) if (S[k] && S[k].length) parts.push(item(label, S[k]));
   // Any other figure Claude or the app saved, under its own name.

@@ -5,6 +5,11 @@ import { DOMParser } from 'linkedom';
 import { decodeBytes, declaredCharset, bodyText } from '../src/decode.js';
 import { runAudit, parseRobots, rulesFor, robotsAllowed, pageSpeed } from '../src/engine.js';
 import { robotsTest } from '../src/tools.js';
+import { comparable, scoreOn, finalize, SCORING, WEIGHTS } from '../src/scoring.js';
+import { renderReport } from '../src/report.js';
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 const letters = new Map(Array.from({ length: 256 }, (_, i) => [new TextDecoder('windows-1256').decode(Uint8Array.of(i)), i]));
 const to1256 = (s) => Uint8Array.from([...s].map((c) => letters.get(c))); const utf8 = (s) => new TextEncoder().encode(s); const AR = 'عيادة العلاج الطبيعي في عمان';
@@ -56,4 +61,42 @@ test('PageSpeed: a key that Google repeats never stays in the error text', async
       globalThis.fetch = async () => { throw new Error(text); }; assert.ok(!(await pageSpeed('https://clinic.example/', key)).error.includes(key));
     }
   } finally { globalThis.fetch = real; }
+});
+
+// ---- scores that may be compared ----
+const parts = (speed, tech = 80) => { const s = { tech, onpage: 90, content: 70, local: 60, ai: 100, geo: 50, speed }; return { ...s, overall: scoreOn(s) }; };
+test('scores: a part that was not measured is left out of every score before they are compared', () => {
+  const list = [{ date: 'a', scores: parts(20), scoring: SCORING }, { date: 'b', scores: parts(null), scoring: SCORING }, { date: 'c', scores: parts(90, 40), scoring: SCORING }];
+  assert.notEqual(list[0].scores.overall, list[1].scores.overall, 'the same website looks different only because speed is missing');
+  const C = comparable(list); assert.deepEqual(C.without, ['speed']); assert.equal(C.left, 0); assert.equal(C.rows[0].value, C.rows[1].value); assert.equal(C.rows[1].value, list[1].scores.overall); assert.ok(C.rows[2].value < C.rows[1].value, 'the real change stays');
+  assert.deepEqual(comparable(list.slice(0, 1)), { rows: [{ ...list[0], value: list[0].scores.overall }], without: [], left: 0 });
+});
+test('scores: results of another rule set, or without their parts, are never in the same line', () => {
+  const old = (speed) => ({ scores: parts(speed), scoring: '1.9' }); const now = { scores: parts(50), scoring: SCORING }; const imported = { score: 99 };
+  assert.deepEqual([comparable([old(50), imported, now])].map((c) => [c.rows.length, c.left]), [[1, 2]]);
+  assert.deepEqual([comparable([old(null), old(50), imported])].map((c) => [c.rows.length, c.left, c.without.length]), [[1, 2, 0]], 'the weights of an old rule set are gone, so nothing is counted again');
+  assert.equal(comparable([imported]).left, 1); assert.deepEqual(comparable([]), { rows: [], without: [], left: 0 });
+});
+test('scores: finalize names the rule set, and the weights add up to 100', () => {
+  const R = finalize({ issues: [{ id: 'x', cat: 'tech', sev: 'high', scope: 'site', share: 1, count: 1, effort: 1 }], psi: { performance: 40 }, geo: { avg: 0.9 } });
+  assert.equal(R.scoring, SCORING); assert.equal(R.scores.tech, 82); assert.equal(R.scores.speed, 40); assert.equal(Object.values(WEIGHTS).reduce((a, b) => a + b), 100);
+});
+test('report: says when speed is not in the score', async () => {
+  const real = globalThis.fetch; const parse = (h) => new DOMParser().parseFromString(h, 'text/html');
+  globalThis.fetch = async (u) => (/runPagespeed/.test(u) ? new Response(JSON.stringify({ lighthouseResult: { categories: { performance: { score: 0.5 } }, audits: {} } })) : new URL(u).pathname === '/' ? new Response('<html lang="en"><body><h1>Clinic</h1></body></html>', { headers: { 'content-type': 'text/html' } }) : new Response('no', { status: 404, headers: { 'content-type': 'text/html' } }));
+  try {
+    const run = (psi) => runAudit({ url: 'https://clinic.example/', psi, psiKey: 'k', delay: 0, maxPages: 3 }, { runtime: 'node', parse }); const note = 'Speed was not measured and is not in the score';
+    const without = await run(false); const with_ = await run(true); assert.equal(without.scores.speed, null); assert.equal(with_.scores.speed, 50);
+    for (const mini of [true, false]) { assert.ok(renderReport(without, { mini }).includes(note)); assert.ok(!renderReport(with_, { mini }).includes(note)); }
+  } finally { globalThis.fetch = real; }
+});
+test('browser build: the one-file engine starts and audits a page', async () => {
+  const dir = fileURLToPath(new URL('..', import.meta.url)); execFileSync(process.execPath, ['build.mjs'], { cwd: dir, stdio: 'ignore' });
+  for (const file of ['seomena-browser.js', 'seomena-core.min.js']) {
+    const window = {}; const site = async (u) => (new URL(u).pathname === '/' ? new Response(to1256(`<!doctype html><html lang="ar"><head><meta charset="windows-1256"><title>${AR}</title></head><body><h1>${AR}</h1><p>${(AR + ' ').repeat(80)}</p></body></html>`), { headers: { 'content-type': 'text/html' } }) : new Response('no', { status: 404, headers: { 'content-type': 'text/html' } }));
+    class Parser { parseFromString(h, t) { return new DOMParser().parseFromString(h, t); } }
+    new Function('window', 'location', 'DOMParser', 'fetch', 'document', 'console', readFileSync(`${dir}/dist/${file}`, 'utf8'))(window, { origin: 'https://clinic.example' }, Parser, site, {}, { log() {} });
+    window.SeoMenaStart({ psi: false, delay: 0, overlay: false }); for (let i = 0; i < 200 && !/done|error/.test(window.__bs || window.__bayyenStatus); i++) await new Promise((r) => setTimeout(r, 20));
+    const R = window.__bayyen; assert.ok(R, `${file}: ${window.__bs || window.__bayyenStatus}`); assert.ok(R.pages[0].words > 300, file); assert.ok(R.scores.overall > 0);
+  }
 });

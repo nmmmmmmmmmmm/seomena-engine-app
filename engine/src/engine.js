@@ -3,6 +3,8 @@
 // Same-site crawl → technical, on-page, content, local & trust, AI-readiness and GEO (research-based AI-citation) checks → PageSpeed → scores 0–100.
 import { SeoGeo } from './geo.js';
 import { bodyText } from './decode.js';
+import { finalize } from './scoring.js';
+export { finalize, SEV_POINTS, WEIGHTS, SCORING, comparable, scoreOn } from './scoring.js';
 export const VERSION = '2.1.0';
 
 const now = () => (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now());
@@ -504,8 +506,6 @@ export const RULES = {
   geo_hidden_text: ['geo', 'medium', 'page', 1, 'Long hidden text that visitors cannot see', 'نص طويل مخفي لا يراه الزوار', 'Show it or delete it. Hidden text breaks Google spam policies and AI tools can read it as manipulation.', 'أظهره أو احذفه. النص المخفي مخالف لسياسات جوجل وقد تعتبره أدوات الذكاء الاصطناعي تلاعباً.'],
   psi_failed: ['speed', 'info', 'site', 1, 'Speed test could not run ({x})', 'تعذّر تشغيل اختبار السرعة ({x})', 'Run again later or add a free PageSpeed API key.', 'أعد المحاولة لاحقاً أو أضف مفتاح PageSpeed API مجانياً.'],
 };
-export const SEV_POINTS = { critical: 35, high: 18, medium: 9, low: 4, info: 0 };
-export const WEIGHTS = { tech: 22, onpage: 15, content: 13, local: 13, ai: 12, geo: 15, speed: 10 };
 const fill = (s, v) => s.replace(/\{(\w)\}/g, (_, k) => (v[k] != null ? v[k] : ''));
 
 function analyze(R, rawPages) {
@@ -643,24 +643,6 @@ function speedIssues(ps) {
   if (ps.tbt > 600) out.push(mkIssue('tbt_high', { x: Math.round(ps.tbt) })); else if (ps.tbt > 300) out.push(mkIssue('tbt_high', { x: Math.round(ps.tbt) }, 'low'));
   return out;
 }
-const penalty = (i) => SEV_POINTS[i.sev] * (i.scope === 'page' ? 0.35 + 0.65 * Math.min(1, i.share * 1.5) : 1);
-// Scores, ordering, grade and quick wins from R.issues + R.psi.
-export function finalize(R) {
-  const ps = R.psi; const scores = {};
-  for (const c of Object.keys(WEIGHTS)) scores[c] = Math.max(0, Math.round(100 - R.issues.filter((i) => i.cat === c).reduce((t, i) => t + penalty(i), 0)));
-  scores.speed = !ps || ps.error || ps.performance == null ? null : ps.performance;
-  // GEO: the lower of the average GEO-16 score and the issue-based score (so manipulation risks always pull it down)
-  if (R.geo && R.geo.avg != null) scores.geo = Math.min(scores.geo, Math.round(R.geo.avg * 100)); else if (!R.issues.some((i) => i.cat === 'geo')) scores.geo = null;
-  let wsum = 0, tot = 0;
-  for (const [c, w] of Object.entries(WEIGHTS)) if (scores[c] != null) { wsum += w; tot += scores[c] * w; }
-  scores.overall = Math.round(tot / wsum);
-  const order = { critical: 0, high: 1, medium: 2, low: 3, info: 4 };
-  R.issues.sort((a, b) => order[a.sev] - order[b.sev] || b.share - a.share || b.count - a.count);
-  R.scores = scores;
-  R.grade = scores.overall >= 85 ? 'A' : scores.overall >= 70 ? 'B' : scores.overall >= 55 ? 'C' : scores.overall >= 40 ? 'D' : 'F';
-  R.quickWins = R.issues.filter((i) => i.sev !== 'info').map((i) => ({ id: i.id, v: penalty(i) / i.effort + (i.sev === 'critical' ? 100 : 0) })).sort((a, b) => b.v - a.v).slice(0, 5).map((x) => x.id);
-  return R;
-}
 // Add PageSpeed results measured separately (e.g., when a site's security policy blocks the in-page test).
 export function applyPsi(R, psi) {
   R.psi = psi;
@@ -670,7 +652,7 @@ export function applyPsi(R, psi) {
 
 export function summarize(R) {
   return {
-    site: R.site.final, grade: R.grade, scores: R.scores, pages: R.crawl.fetched, sitemapUrls: R.sitemap.urls, durationSec: R.durationSec,
+    site: R.site.final, grade: R.grade, scores: R.scores, scoring: R.scoring, pages: R.crawl.fetched, sitemapUrls: R.sitemap.urls, durationSec: R.durationSec,
     psi: R.psi && !R.psi.error ? { performance: R.psi.performance, lcp: R.psi.lcp, cls: R.psi.cls, tbt: R.psi.tbt, seo: R.psi.seo } : R.psi,
     entity: R.entity, robots: R.robots, quickWins: R.quickWins, geo: R.geo,
     issues: R.issues.map((i) => ({ id: i.id, sev: i.sev, count: i.count, en: i.en })), stats: R.stats,

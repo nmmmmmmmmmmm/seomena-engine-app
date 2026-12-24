@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { startStaticServer } from '../helpers/static-server.mjs';
 import { runAuditJob, progressFromLog, whatsappSummary } from '../../app/backend/audit.mjs';
 import { listReports } from '../../app/backend/reports.mjs';
+import { auditMd } from '../../app/backend/sync.mjs';
 
 const siteRoot = fileURLToPath(new URL('../fixtures/site/', import.meta.url));
 let srv; let out;
@@ -40,7 +41,8 @@ test('writes the three report files and returns the result card', async () => {
   // The Reports screen sees them.
   const rows = listReports(out);
   assert.deepEqual(rows.map((x) => x.type).sort(), ['full', 'mini']);
-  assert.equal(rows[0].score, s.scores.overall);
+  assert.equal(rows[0].score, s.scores.overall); assert.equal(rows[0].noSpeed, true); assert.equal(rows[0].scoring, s.scoring); assert.equal(rows[0].scores.tech, s.scores.tech);
+  const shared = auditMd(r).md; assert.match(shared, /Speed was not measured and is not in the score/); assert.ok(!shared.includes('undefined'));
 });
 
 test('cancel stops the audit with AbortError and writes nothing', async () => {
