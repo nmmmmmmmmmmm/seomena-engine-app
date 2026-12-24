@@ -80,6 +80,7 @@ test('robots.txt that closes pages the website shows: by how many, and not for s
   const list = xml(['/', '/a/', '/b/', '/c/']);
   const listed = await auditOf({ '/robots.txt': robots('User-agent: *\nDisallow: /a/\nSitemap: https://clinic.example/sitemap.xml'), '/sitemap.xml': list }); assert.deepEqual([level(listed, 'robots_blocks_pages'), of(listed, 'robots_blocks_pages').count], ['high', 1]);
   const most = await auditOf({ '/robots.txt': robots('User-agent: *\nDisallow: /a/\nDisallow: /b/\nDisallow: /c/\nSitemap: https://clinic.example/sitemap.xml'), '/sitemap.xml': list }); assert.equal(level(most, 'robots_blocks_pages'), 'critical');
+  const one = { '/': page({ body: '<a href="/book/">x</a>' }).replace(/<nav>.*?<\/nav>/, '') }; assert.equal(level(await auditOf({ ...one, '/robots.txt': robots('User-agent: *\nAllow: /$\nDisallow: /') }), 'robots_blocks_pages'), 'critical', 'everything but the home page is closed'); assert.equal(of(await auditOf({ ...one, '/robots.txt': robots('User-agent: *\nDisallow: /book/') }), 'robots_blocks_pages'), undefined, 'one closed page can be on purpose');
   const shop = await auditOf({ '/': page({ body: '<a href="/cart/">x</a> <a href="/my-account/">y</a> <a href="/privacy-policy/">z</a> <a href="/a/?add-to-cart=3">w</a>' }), '/robots.txt': robots('User-agent: *\nDisallow: /cart/\nDisallow: /my-account/\nDisallow: /privacy-policy/\nDisallow: /*add-to-cart') }); assert.equal(of(shop, 'robots_blocks_pages'), undefined);
 });
 
@@ -101,6 +102,7 @@ test('links are read from the <base> address, and http links of an https website
 test('insecure files: not when the browser is told to ask over https, and not for the copy without JavaScript', async () => {
   const bad = '<script src="http://cdn.example/x.js"></script>'; assert.equal(level(await auditOf({ '/a/': page({ title: 'زراعة', body: bad }) }), 'mixed_content'), 'medium');
   const csp = 'upgrade-insecure-requests'; assert.equal(of(await auditOf({ '/a/': page({ title: 'زراعة', body: bad, head: `<meta http-equiv="Content-Security-Policy" content="${csp}">` }) }), 'mixed_content'), undefined); assert.equal(of(await auditOf({ '/a/': html(page({ title: 'زراعة', body: bad }), 200, { 'content-security-policy': csp }) }), 'mixed_content'), undefined);
+  assert.equal(level(await auditOf({ '/a/': page({ title: 'زراعة', head: '<style>@import url("http://fonts.example/a.css");</style>' }) }), 'mixed_content'), 'medium');
   assert.equal(of(await auditOf({ '/a/': page({ title: 'زراعة', body: '<noscript><img src="http://pixel.example/1.gif"></noscript>' }) }), 'mixed_content'), undefined);
 });
 

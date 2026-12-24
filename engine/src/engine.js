@@ -288,6 +288,7 @@ function extractPage(doc, pageUrl, res, site) {
       if ((tag === 'link' && !relHas(el, 'stylesheet')) || (el.closest && el.closest('noscript'))) continue;
       if (/^http:\/\//i.test((el.getAttribute(tag === 'link' ? 'href' : 'src') || '').trim())) { p.mixed++; if (/^(script|link|iframe)$/.test(tag)) p.mixedActive++; }
     }
+    for (const s of Array.from(doc.querySelectorAll('style'))) if (/@import\s+(url\(\s*)?["']?http:\/\//i.test(s.textContent || '')) { p.mixed++; p.mixedActive++; }
   }
   // phones in text (before stripping)
   const fullText = textOf(doc.body || html);
@@ -414,6 +415,7 @@ export async function runAudit(opts, env) {
   const robots = {
     found: !!robotsTxt, error: rb.status >= 500 && isDead(rb.status) ? rb.status : null, unknown: REFUSED.has(rb.status), // 4xx means "no rules" to Google, a server error stops its crawling
     blocksAll: !!robotsTxt && !robotsAllowed(googleRules, '/'),
+    blocksRest: !!robotsTxt && robotsAllowed(googleRules, '/') && !robotsAllowed(googleRules, '/seomena-any-page/'), // "Allow: /$" and "Disallow: /": open is only what the file names
     aiBlocked: robotsTxt ? AI_SEARCH_BOTS.filter((b) => !robotsAllowed(rulesFor(robotsTxt, b), '/')) : [],
     trainingBlocked: robotsTxt ? AI_TRAINING_BOTS.filter((b) => !robotsAllowed(rulesFor(robotsTxt, b), '/')) : [],
     sitemapListed: false,
@@ -727,7 +729,7 @@ function analyze(R, rawPages) {
   if (broken.length && !many) addCount('broken_links', broken.length, { x: broken.length }, broken.map((b) => b.to + '  ←  ' + b.from), broken.length < 3 ? 'low' : undefined);
   add('pages_unchecked', rawPages.filter((p) => !p.offsite && REFUSED.has(p.status)).map((p) => p.url));
   const hops = R.linkCheck.redirectLinks + (hc && hc.httpRedirects ? new Set(pages.flatMap((p) => p._plain || [])).size : 0); if (hops >= 2) addCount('redirect_links', hops, { x: hops });
-  if (R.closedPages.length && !R.robots.blocksAll) { const all = R.closedShare > 0.6; if (R.closedListed || R.closedPages.length >= 3) add('robots_blocks_pages', R.closedPages, { x: R.closedPages.length }, all ? 'critical' : R.closedListed ? 'high' : 'medium'); }
+  if (R.closedPages.length && !R.robots.blocksAll) { const all = R.closedShare > 0.6 && (R.closedPages.length >= 3 || R.robots.blocksRest); if (all || R.closedListed || R.closedPages.length >= 3) add('robots_blocks_pages', R.closedPages, { x: R.closedPages.length }, all ? 'critical' : R.closedListed ? 'high' : 'medium'); }
   // noindex: closing legal pages and tag lists is normal. It is the main finding when the home page or most of the other pages are closed.
   const hidden = opened.filter((p) => p.noindex); const useful = (p) => p === home || (!isUtility(p) && !ARCHIVE.test(safeDecode(p.url))); const matter = opened.filter(useful); const shut = matter.filter((p) => p.noindex); const listed = shut.filter((p) => p.inSitemap);
   if (home.noindex || (shut.length >= 3 && shut.length * 2 > matter.length)) add('noindex', shut.map((p) => p.url), {}, 'critical', 'main');
