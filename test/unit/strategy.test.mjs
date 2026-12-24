@@ -130,6 +130,10 @@ test('intent rules and score formula', () => {
   assert.equal(intentOf('وظيفة طبيب اسنان في عمان'), 'jobs');
   assert.equal(intentOf('طبيب اسنان في عمان', { locations: ['عمان'] }), 'local');
   assert.equal(intentOf('dentist near me'), 'local');
+  // A treatment with a place is a patient looking for a clinic (found in the accuracy project, 23 Dec 2026).
+  for (const q of ['علاج طبيعي عمان', 'دكتور علاج طبيعي عمان', 'علاج الديسك بدون جراحة عمان', 'علاج طبيعي طريق المطار عمان', 'وين دكتور جلدية عمان']) assert.equal(intentOf(q, { locations: ['عمان'] }), 'local', q);
+  assert.equal(intentOf('كيف اختار دكتور اسنان عمان', { locations: ['عمان'] }), 'informational');
+  assert.equal(intentOf('اسباب الم الظهر'), 'informational'); assert.equal(intentOf('علاج الصداع'), 'informational'); assert.equal(intentOf('علاج طبيعي للظهر'), 'commercial'); assert.equal(intentOf('فوائد العلاج الطبيعي'), 'informational');
   assert.equal(intentOf('مركز أ للاسنان', { competitorNames: ['مركز أ'] }), 'navigational');
   assert.equal(scoreOf({ value: 5, demand: 5, win: 5, click: 5, relevance: 5 }), 100);
   assert.equal(scoreOf({ value: 4, demand: 3, win: 3, click: 4, relevance: 5 }), 72);

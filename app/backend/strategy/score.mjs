@@ -10,7 +10,12 @@ const RX = {
   transactional: /سعر|اسعار|تكلف|حجز|احجز|موعد|عرض|عروض|رقم|هاتف|تلفون|واتس|خصم|اشتراك|\b(price|prices|cost|costs|book|booking|appointment|buy|order|hire|quote|discount|phone|number|whatsapp)\b/,
   local: /قريب|بالقرب|جنبي|\b(near me|nearby|open now)\b/,
   commercial: /افضل|احسن|اشطر|مقارنه|مقارنة|تقييم|تجربه|تجربة|مراجع|شركه|شركة|شركات|عياده|عيادة|مركز|مكتب|خدم|\b(best|top|review|reviews|compare|vs|versus|company|companies|clinic|agency|service|services|provider)\b/,
-  informational: /^(كيف|ما|ماذا|لماذا|ليش|هل|متى|وين|اين|شو)(?=\s|$)|طريق|نصائح|اسباب|علاج|فوائد|اضرار|\b(how|what|why|when|where|is|can|does|guide|tips|ideas|causes)\b/,
+  informational: /^(كيف|ما|ماذا|لماذا|ليش|هل|متى|وين|اين|شو)(?=\s|$)|(^|\s)(طريقه|طرق|كيفيه)(?=\s|$)|نصائح|اسباب|علاج|فوائد|اضرار|اعراض|\b(how|what|why|when|where|is|can|does|guide|tips|ideas|causes)\b/,
+  // With a place in the search ("علاج طبيعي عمان", "علاج الديسك بدون جراحة عمان") a treatment is something people look for, not a
+  // question. Only these words still make it a question there. "وين" and "where" ask for a place, so they are not in the list.
+  asksWithPlace: /^(كيف|ما|ماذا|لماذا|ليش|هل|متى|شو)(?=\s|$)|(^|\s)(طريقه|طرق|كيفيه)(?=\s|$)|نصائح|اسباب|فوائد|اضرار|اعراض|\b(how|what|why|when|guide|tips|ideas|causes|symptoms)\b/,
+  // Services that start with the word "treatment": physiotherapy, occupational therapy, psychotherapy, speech therapy.
+  service: /(^|\s)علاج (طبيعي|وظيفي|نفسي|النطق|نطق)(?=\s|$)/,
 };
 
 // Rule-based intent; the AI step may override it. locations: normalised place names that make a query local.
@@ -19,8 +24,8 @@ export function intentOf(keyword, { locations = [], competitorNames = [] } = {})
   if (RX.jobs.test(k)) return 'jobs';
   if (competitorNames.some((c) => c && k.includes(normKey(c)))) return 'navigational';
   if (RX.transactional.test(k)) return 'transactional';
-  if (RX.local.test(k) || locations.some((l) => l && new RegExp(`(^|\\s)${normKey(l)}(\\s|$)`).test(k))) return RX.informational.test(k) && !RX.commercial.test(k) ? 'informational' : 'local';
-  if (RX.commercial.test(k)) return 'commercial';
+  if (RX.local.test(k) || locations.some((l) => l && new RegExp(`(^|\\s)${normKey(l)}(\\s|$)`).test(k))) return RX.asksWithPlace.test(k) && !RX.commercial.test(k) ? 'informational' : 'local';
+  if (RX.commercial.test(k) || (RX.service.test(k) && !RX.asksWithPlace.test(k))) return 'commercial';
   if (RX.informational.test(k)) return 'informational';
   return 'commercial';
 }
