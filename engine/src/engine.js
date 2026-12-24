@@ -4,14 +4,20 @@
 import { SeoGeo } from './geo.js';
 import { bodyText, wholePage } from './decode.js';
 import { finalize } from './scoring.js';
-export { finalize, SEV_POINTS, WEIGHTS, SCORING, comparable, scoreOn } from './scoring.js';
+export { finalize, SEV_POINTS, SCORING, comparable, overallOf } from './scoring.js';
 export const VERSION = '2.2.0';
 
 const now = () => (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now());
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const SKIP_EXT = /\.(jpe?g|png|gif|webp|avif|svg|ico|bmp|tiff?|pdf|zip|rar|7z|gz|mp4|mov|avi|webm|mp3|wav|ogg|css|js|mjs|json|xml|txt|rss|atom|woff2?|ttf|otf|eot|docx?|xlsx?|pptx?|csv|apk|exe|dmg)$/i;
 const SKIP_PATH = /\/(wp-admin|wp-login\.php|wp-json|xmlrpc\.php|feed|cart|checkout|my-account|cdn-cgi|wp-content|wp-includes)(\/|$)/i;
-const UTILITY = /(contact|privacy|policy|terms|cookie|cart|checkout|account|login|register|thank|sitemap|اتصل|تواصل|سياسة|الشروط|شكرا)/i;
+// Pages nobody needs to find on Google: contact, legal, shop and login pages. Whole words only: "cart" is not in "cartilage".
+const UTILITY = /(?<!\p{L})(contact([ -]?us)?|privacy|policy|policies|terms|cookies?|cart|checkout|(my-)?account|log-?in|register|sign-?up|thank-?s?(-?you)?|sitemap|disclaimer|اتصل|تواصل|سياسة|الشروط|شروط|شكرا)(?!\p{L})/iu;
+// Lists that WordPress and others make by themselves. Keeping them out of Google is a normal choice.
+const ARCHIVE = /\/(tag|tags|category|categories|author|archives?|attachment|date|page|product-tag|product-category|وسم|تصنيف)\/|\/\d{4}\/\d{2}\/?$|[?&](s|tag|cat|author|paged?|replytocom|attachment_id)=/i;
+// Parameters that only show the same page in another way: sorting, filters, search, calendars, sharing, sessions. Every other address with a "?" is a page of its own (page.php?id=3, ?lang=ar).
+const REPEATS = /^(s|q|search|sort\w*|order\w*|filter\w*|view|layout|limit|per_?page|share|replytocom|add[-_]to[-_]\w+|remove_item|print|format|month|year|day|date|cal\w*|tribe\w*|ical|session\w*|sid|phpsessid|jsessionid|token|\w*nonce|preview\w*|redirect\w*|return\w*|ref|referrer|amp|noamp|action|doing_wp_cron|variant|colou?r|size|min_price|max_price|rating|unapproved|moderation-hash|v|ver)$/i;
+const ownPage = (x) => { const k = [...x.searchParams.keys()]; return k.length <= 2 && x.search.length < 200 && !k.some((n) => REPEATS.test(n)); };
 const TRACKING = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'fbclid', 'gclid', 'msclkid'];
 // AI search / answer crawlers: blocking these keeps a site out of AI answers.
 const AI_SEARCH_BOTS = ['oai-searchbot', 'chatgpt-user', 'perplexitybot', 'perplexity-user', 'claude-searchbot', 'claude-user', 'bingbot'];
@@ -20,15 +26,23 @@ const AI_TRAINING_BOTS = ['gptbot', 'claudebot', 'google-extended', 'ccbot', 'ap
 const LOCAL_TYPES = new Set(['LocalBusiness', 'MedicalBusiness', 'MedicalClinic', 'Dentist', 'Physician', 'IndividualPhysician', 'PhysiciansOffice', 'Hospital', 'EmergencyService', 'Pharmacy', 'Physiotherapy', 'Optician', 'DiagnosticLab', 'MedicalOrganization', 'CommunityHealth', 'Dermatology', 'DietNutrition', 'Emergency', 'Geriatric', 'Gynecologic', 'Midwifery', 'Nursing', 'Obstetric', 'Oncologic', 'Optometric', 'Otolaryngologic', 'Pediatric', 'PlasticSurgery', 'Podiatric', 'PrimaryCare', 'Psychiatric', 'PublicHealth', 'HealthAndBeautyBusiness', 'BeautySalon', 'HairSalon', 'NailSalon', 'DaySpa', 'HealthClub', 'ExerciseGym', 'SportsActivityLocation', 'Restaurant', 'CafeOrCoffeeShop', 'FoodEstablishment', 'Bakery', 'BarOrPub', 'FastFoodRestaurant', 'IceCreamShop', 'Store', 'ClothingStore', 'ElectronicsStore', 'FurnitureStore', 'HomeGoodsStore', 'JewelryStore', 'GroceryStore', 'AutoRepair', 'AutomotiveBusiness', 'AutoDealer', 'RealEstateAgent', 'LegalService', 'Attorney', 'Notary', 'AccountingService', 'FinancialService', 'InsuranceAgency', 'ProfessionalService', 'HomeAndConstructionBusiness', 'GeneralContractor', 'Electrician', 'Plumber', 'HVACBusiness', 'RoofingContractor', 'HousePainter', 'Locksmith', 'MovingCompany', 'LodgingBusiness', 'Hotel', 'Hostel', 'Resort', 'BedAndBreakfast', 'TravelAgency', 'School', 'Preschool', 'ChildCare', 'EmploymentAgency', 'EntertainmentBusiness', 'VeterinaryCare', 'DryCleaningOrLaundry', 'ShoppingCenter']);
 const ORG_TYPES = new Set(['Organization', 'Corporation', 'NGO', 'EducationalOrganization', 'CollegeOrUniversity', 'GovernmentOrganization', 'OnlineBusiness']);
 const isLocalType = (t) => LOCAL_TYPES.has(t) || /(Business|Clinic|Store|Shop|Restaurant|Hotel|Agency)$/.test(t);
-const JO_PHONE = /(?:\+|00)?962[\s-]?(?:7[789]|[2356])(?:[\s-]?\d){7}(?!\d)|(?<!\d)07[789](?:[\s-]?\d){7}(?!\d)|(?<!\d)0[2356](?:[\s-]?\d){7}(?!\d)/g; // mobiles, and lines of the four regions
+// Jordanian mobiles, and lines of the four regions, as people write them: 06 551 0555, (06) 5510555, 06/5510555, +962 (0)6 551 0555, ٠٦٥٥١٠٥٥٥.
+const JO_PHONE = /(?<![\d+])(?:(?:\+|00)?962[\s\-./()]{0,3}(?:0[\s\-./()]{0,3})?|\(?0)(?:7[789]|[2356])(?:[\s\-./()]{0,3}\d){7}(?!\d)/g;
+const IS_DATE = /\d{1,2}[/.-]\d{1,2}[/.-]\d{4}|\d{4}[/.-]\d{1,2}[/.-]\d{1,2}/;
+const westernDigits = (x) => x.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 1632)).replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 1776));
 const Q_EN = /^(what|how|why|when|where|which|who|can|do|does|is|are|should|will)\b/i;
 const Q_AR = /^(ما|ماذا|كيف|لماذا|لما|هل|متى|أين|اين|كم|بكم|أي|أيهما|ايش|شو|مين|من هو|من هي|ليش|وين|قديش)\s/;
-const FAQ_WORD = /(الأسئلة|أسئلة|اسئلة|الاسئلة)\s+(الشائعة|شائعة|المتكررة|متكررة|الأكثر)|\bfaqs?\b|frequently asked/i;
+const FAQ_WORD = /(الأسئلة|أسئلة|اسئلة|الاسئلة|أسئلتكم|اسئلتكم)\s+(الشائعة|شائعة|المتكررة|متكررة|المتداولة|متداولة|الأكثر|يطرحها|تهمك|وأجوبة|واجوبة|و أجوبة|وإجابات|والإجابات)|سؤال وجواب|س و ?ج|\bfaqs?\b|frequently asked|(common|popular) questions|questions? (&|and) answers?|\bq ?& ?a\b/i;
 const GENERIC_TITLE = /^(home( ?page)?|index|untitled|new page|page|welcome|الرئيسية|الصفحة الرئيسية|رئيسية|صفحة|بدون عنوان|أهلا وسهلا)$/i;
-const BLOG_PATH = /\/(blog|articles?|news|insights|tips|health-tips|مقالات|مقالة|مقال|مدونة|المدونة|نصائح|أخبار|اخبار)(\/|$)/i;
+const BLOG_PATH = /\/(blogs?|articles?|news|insights|tips|health-tips|advice|(?:ال)?مقالات|(?:ال)?مقالة|(?:ال)?مقال|(?:ال)?مدونة|مدونتنا|(?:ال)?نصائح|(?:ال)?[أا]خبار)(?:\.(?:html?|php|aspx?))?(\/|$|\?)/i;
+const BLOG_NAME = /^\W*(our |the |health )?(blogs?|articles|(?:ال)?مدونة|مدونتنا|(?:ال)?مقالات)\W*$/i;
 const ARTICLE_TYPES = ['Article', 'BlogPosting', 'NewsArticle', 'MedicalScholarlyArticle'];
+const POST_TYPES = ['BlogPosting', 'NewsArticle', 'MedicalScholarlyArticle'];
 const PAGED = /\/page\/\d+\/?$|[?&](page|paged)=\d+/i;
-const ABOUT_LINK = /about|our-team|\/team|doctors?|staff|من-نحن|من_نحن|عن-|فريق|طبيب|أطباء|اطباء|الدكتور/i;
+// Who is behind the website: a link to a page about the people or the clinic, or a doctor named in a title or heading.
+const ABOUT_LINK = /about|who-we-are|our-story|our-team|\/team|medical-team|doctors?|physicians?|surgeon|dentists?|staff|\/dr[.-]|من-نحن|من_نحن|عن-|نبذة|تعرف-على|فريق|طاقم|كادر|طبيب|أطباء|اطباء|أطباؤنا|الدكتور/i;
+const ABOUT_NAME = /^\W*(about( us| me| the clinic| the center| dr.*)?|who we are|our (team|doctors?|story|clinic)|meet .{2,40}|the team|من نحن|نبذة.{0,30}|عن (ال)?(مركز|عيادة|طبيب|طبيبة|دكتور|دكتورة).{0,40}|تعرف(وا)? علي?(نا|ى).{0,40}|(ال)?(فريق|طاقم|كادر)( الطبي| العمل)?|[أا]طبا(ء|ؤنا).{0,20})\W*$/i;
+const DOCTOR = /(?<!\p{L})(dr\.?|doctor|prof\.?|د\.|(?:ال)?دكتور[ة]?|(?:ال)?بروفيسور[ة]?|أ\.د\.?)\s*\p{L}{2,}/iu;
 const isQuestion = (t) => /[?؟]\s*$/.test(t) || Q_EN.test(t) || Q_AR.test(t);
 
 export function cleanUrl(href, base) {
@@ -44,9 +58,11 @@ export function cleanUrl(href, base) {
 const keyOf = (s) => {
   try { const x = new URL(s); return x.host.replace(/^www\./, '').toLowerCase() + samePath((x.pathname.replace(/\/+$/, '') || '/') + x.search); } catch (e) { return s; }
 };
+/** One name for the usual spellings of an address: /about, /about/, /about.html and /about/index.php. */
+const stemOf = (k) => k.toLowerCase().replace(/\/(index|default|home)\.(html?|php\d?|aspx?)(?=$|\?)/, '/').replace(/\.(html?|php\d?|aspx?)(?=$|\?)/, '').replace(/\/(?=$|\?)/, '');
 const sameSite = (a, b) => a.replace(/^www\./, '').toLowerCase() === b.replace(/^www\./, '').toLowerCase();
 // One number, however it is written: +962 6 5xx xxxx, 06 5xx xxxx and 00962 6 5xx xxxx are the same line.
-const normPhone = (s) => { let d = String(s).replace(/\D/g, '').replace(/^00/, ''); if (/^962\d{8,9}$/.test(d)) d = d.slice(3); else if (/^0\d{8,9}$/.test(d)) d = d.slice(1); return d.length >= 7 ? d.slice(-9) : null; };
+const normPhone = (s) => { let d = String(s).replace(/\D/g, '').replace(/^00/, ''); if (/^962\d{8,10}$/.test(d)) d = d.slice(3).replace(/^0/, ''); else if (/^0\d{8,9}$/.test(d)) d = d.slice(1); return d.length >= 7 ? d.slice(-9) : null; };
 /** The name a site is registered under: two parts, or three for endings like com.jo and gov.sa. */
 const siteName = (h) => { const x = h.toLowerCase().replace(/\.$/, '').split('.'); return x.slice(x.length > 2 && /^(com|co|org|net|edu|gov|mil|ac|sch|info|biz|name|ltd|me)$/.test(x[x.length - 2]) && x[x.length - 1].length === 2 ? -3 : -2).join('.'); };
 // An answer that proves an error. Refusals and silence (401, 403, 429, 503, Cloudflare's 52x, 999, no answer) can be meant for our checker only.
@@ -71,7 +87,14 @@ const WHY = {
 };
 const codeOf = (e) => (e && e.cause && e.cause.code) || (e && WHY[e.message] ? e.message : '');
 const whyNot = (e) => { if (e && e.name === 'AbortError') return 'timeout'; const m = String((e && e.message) || e); const code = codeOf(e); return (WHY[code] ? `${WHY[code]} (${code})` : code ? `${m}: ${code}` : m).slice(0, 260); };
-async function fetchPage(url, env, { method = 'GET', timeout = 20000, manual = false } = {}) {
+/** Text of a packed file (sitemap.xml.gz), at most 60 MB. */
+async function unpacked(res) {
+  const raw = new Uint8Array(await res.arrayBuffer()); if (raw[0] !== 0x1f || raw[1] !== 0x8b || typeof DecompressionStream === 'undefined') return new TextDecoder().decode(raw);
+  const reader = new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip')).getReader(); const parts = []; let size = 0;
+  for (;;) { const { done, value } = await reader.read(); if (done) break; parts.push(value); size += value.length; if (size > 60e6) { await reader.cancel(); break; } }
+  return new Blob(parts).text();
+}
+async function fetchPage(url, env, { method = 'GET', timeout = 20000, manual = false, file = false } = {}) {
   const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
   const timer = ctrl ? setTimeout(() => ctrl.abort(), timeout) : null;
   const onCancel = ctrl && env.signal ? () => ctrl.abort() : null;
@@ -85,8 +108,10 @@ async function fetchPage(url, env, { method = 'GET', timeout = 20000, manual = f
     const ct = (res.headers.get('content-type') || '').toLowerCase();
     const isHtml = ct.includes('text/html') || ct.includes('application/xhtml');
     let body = '';
-    if (method === 'GET' && (isHtml || ct.includes('xml') || ct.includes('text/plain'))) body = await bodyText(res);
-    return { url, finalUrl: res.url || url, status: res.status, redirected: !!res.redirected, ct, isHtml, body, ms: Math.round(now() - t0), bytes: body.length, xrobots: res.headers.get('x-robots-tag') || '', location: res.headers.get('location') || '' };
+    if (method === 'GET' && file && res.status === 200 && !isHtml) body = await unpacked(res); // a sitemap counts whatever type the server gives it
+    else if (method === 'GET' && (isHtml || ct.includes('xml') || ct.includes('text/plain'))) body = await bodyText(res);
+    const head = (n) => res.headers.get(n) || '';
+    return { url, finalUrl: res.url || url, status: res.status, redirected: !!res.redirected, ct, isHtml, body, ms: Math.round(now() - t0), bytes: body.length, xrobots: head('x-robots-tag'), location: head('location'), link: head('link'), csp: head('content-security-policy') };
   } catch (e) {
     return { url, finalUrl: url, status: 0, redirected: false, ct: '', isHtml: false, body: '', ms: Math.round(now() - t0), error: whyNot(e), code: codeOf(e) };
   } finally { if (timer) clearTimeout(timer); if (onCancel) env.signal.removeEventListener('abort', onCancel); }
@@ -135,7 +160,7 @@ async function readSitemaps(cands, guessed, env, cap = 3000) {
   const urls = new Set(); const files = []; const queue = [...cands]; let tries = 0; let hreflang = false;
   while (queue.length && tries < 14) {
     const u = queue.shift(); tries++;
-    const r = await fetchPage(u, env);
+    const r = await fetchPage(u, env, { file: true });
     if (r.status !== 200 || !/<(urlset|sitemapindex)[\s>]/i.test(r.body)) continue;
     files.push(u); if (/hreflang\s*=/i.test(r.body)) hreflang = true;
     const locs = [...r.body.matchAll(/<loc>\s*(?:<!\[CDATA\[)?\s*([^<\]\s]+)\s*(?:\]\]>)?\s*<\/loc>/gi)].map((m) => m[1].replace(/&amp;/g, '&'));
@@ -175,26 +200,40 @@ const typesOf = (o) => (Array.isArray(o['@type']) ? o['@type'] : [o['@type']]).m
 function needsAlt(i) {
   if (/^(presentation|none)$/i.test(attr(i, 'role')) || attr(i, 'aria-hidden') === 'true') return false;
   if (+attr(i, 'width') === 1 || +attr(i, 'height') === 1 || /facebook\.com\/tr\?|\/pixel[.?/]/i.test(attr(i, 'src'))) return false; // counting pixels
+  if (i.closest && i.closest('noscript')) return false; // the copy for browsers without JavaScript
   if (!i.hasAttribute('alt')) return true;
   if (attr(i, 'alt').trim()) return false;
   const a = i.closest ? i.closest('a[href]') : null;
   return !!a && !textOf(a) && !attr(a, 'aria-label').trim() && !attr(a, 'title').trim() && !Array.from(a.querySelectorAll('img')).some((x) => attr(x, 'alt').trim());
 }
+/** The robots rules for Google in an X-Robots-Tag header, which can name the robot a rule is for ("otherbot: noindex"). */
+function headerRules(h) {
+  let bot = ''; const out = [];
+  for (const part of String(h || '').toLowerCase().split(',')) { const m = /^\s*([a-z][\w*-]*)\s*:\s*(.*)$/.exec(part); let v = part; if (m && !/^(max-snippet|max-image-preview|max-video-preview|unavailable_after)$/.test(m[1])) { bot = m[1]; v = m[2]; } if (!bot || bot === 'googlebot') out.push(v.trim()); }
+  return out;
+}
+/** Three-word groups of the first 600 words: enough to tell whether two addresses show the same page. */
+const gramsOf = (text) => { const w = text.toLowerCase().split(' ').slice(0, 600); const g = new Set(); for (let i = 2; i < w.length; i++) g.add(`${w[i - 2]} ${w[i - 1]} ${w[i]}`); return g; };
+/** Part of the shorter text that also stands in the longer one, 0 to 1; null when there is too little text to say. */
+const shared = (a, b) => { if (!a || !b || Math.min(a.size, b.size) < 12) return null; const [x, y] = a.size < b.size ? [a, b] : [b, a]; let n = 0; for (const g of x) if (y.has(g)) n++; return n / x.size; };
 function extractPage(doc, pageUrl, res, site) {
   const p = {};
   const u = new URL(pageUrl);
+  const baseTag = doc.querySelector('base[href]'); const base = (baseTag && cleanUrl(attr(baseTag, 'href'), pageUrl)) || pageUrl; // links are read from here
   const html = doc.documentElement;
   p.lang = attr(html, 'lang').trim();
   p.dir = attr(html, 'dir').trim().toLowerCase();
   p.title = textOf(Array.from(doc.querySelectorAll('title')).find((x) => !(x.closest && x.closest('svg')))); // an icon can have a <title> too
-  p.desc = metaContent(doc, 'description');
-  const robotsMeta = [metaContent(doc, 'robots'), metaContent(doc, 'googlebot'), res.xrobots].filter(Boolean).join(',').toLowerCase();
-  p.noindex = robotsMeta.includes('noindex');
-  p.viewport = /width\s*=/i.test(metaContent(doc, 'viewport') || ''); // Lighthouse: a tag without width= does not count
+  const metas = (...names) => Array.from(doc.querySelectorAll('meta')).filter((m) => names.includes(attr(m, 'name').toLowerCase())).map((m) => attr(m, 'content').trim());
+  p.desc = metas('description').find(Boolean) || null;
+  // Every robots tag counts, the strictest rule wins, and "none" means noindex, nofollow (Google, robots meta tag page, 24 Mar 2026).
+  p.noindex = [...metas('robots', 'googlebot').flatMap((c) => c.toLowerCase().split(/[\s,]+/)), ...headerRules(res.xrobots)].some((r) => r === 'noindex' || r === 'none');
+  const vp = metas('viewport').join(','); p.viewport = /(^|[,;\s])(width|initial-scale)\s*=/i.test(vp); p.fixedWidth = +(/(?:^|[,;\s])width\s*=\s*(\d+)/i.exec(vp) || [])[1] > 500;
   p.og = !!(metaContent(doc, 'og:title', 'property') || metaContent(doc, 'og:image', 'property'));
   const links = Array.from(doc.querySelectorAll('link'));
   const canon = links.find((l) => relHas(l, 'canonical'));
-  p.canonical = canon ? cleanUrl(attr(canon, 'href'), pageUrl) : null;
+  const inHeader = /<([^>]+)>\s*;[^,]*rel\s*=\s*"?canonical/i.exec(res.link || '');
+  p.canonical = canon && attr(canon, 'href').trim() ? cleanUrl(attr(canon, 'href'), base) : inHeader ? cleanUrl(inHeader[1], pageUrl) : null;
   p.hreflang = links.filter((l) => relHas(l, 'alternate') && l.getAttribute('hreflang')).map((l) => (l.getAttribute('hreflang') || '').toLowerCase());
   const headText = (h) => textOf(h) || Array.from(h.querySelectorAll('img[alt]')).map((i) => attr(i, 'alt').trim()).join(' ').trim(); // a logo with alt text is a heading with text
   const h1 = Array.from(doc.querySelectorAll('h1')).map(headText).filter(Boolean);
@@ -204,61 +243,66 @@ function extractPage(doc, pageUrl, res, site) {
   const sc = schemaFrom(doc);
   p.schema = sc.types; p.schemaErr = sc.errors.length; p._objs = sc.objs;
   // Questions are also written in accordions: buttons, tabs and toggles of page builders.
-  const asked = Array.from(doc.querySelectorAll('h4,h5,h6,summary,dt,button,[role=button],[role=tab],[class*=accordion],[class*=toggle-title],[class*=tab-title]')).map(textOf).filter((x) => x.length < 160 && isQuestion(x));
+  const asked = Array.from(doc.querySelectorAll('h4,h5,h6,summary,dt,button,strong,b,[role=button],[role=tab],[class*=accordion],[class*=toggle-title],[class*=tab-title],[class*=question]')).map(textOf).filter((x) => x.length > 8 && x.length < 160 && isQuestion(x));
   p.faq = sc.types.includes('FAQPage') || doc.querySelectorAll('details summary').length >= 2 || p.qHeads >= 3 || new Set(asked).size >= 2
     || Array.from(doc.querySelectorAll('h1,h2,h3,h4,h5,h6')).some((h) => FAQ_WORD.test(textOf(h)));
-  const imgs = Array.from(doc.querySelectorAll('img'));
+  const imgs = Array.from(doc.querySelectorAll('img')).filter((i) => !(i.closest && i.closest('noscript')));
   p.imgs = imgs.length;
-  p.noAlt = imgs.filter(needsAlt).length;
+  const mute = imgs.filter(needsAlt); p.noAlt = mute.length; p._noAlt = mute.map((i) => cleanUrl(attr(i, 'data-src') || attr(i, 'data-lazy-src') || attr(i, 'src') || '', base) || attr(i, 'src').slice(0, 200)); // a logo on every page is one image
   p.noDims = imgs.filter((i) => !(i.getAttribute('width') && i.getAttribute('height'))).length;
   // links
   const internal = new Set(); const phones = new Set();
-  let ext = 0, tel = 0, wa = 0, map = 0, hostMix = 0;
+  let ext = 0, tel = 0, wa = 0, map = 0, hostMix = 0; const plain = new Set();
   for (const a of Array.from(doc.querySelectorAll('a[href]'))) {
     const href = (a.getAttribute('href') || '').trim(); const low = href.toLowerCase();
     if (!href || low.startsWith('#') || low.startsWith('javascript:')) continue;
     if (low.startsWith('tel:')) { tel++; const n = normPhone(href.slice(4)); if (n) phones.add(n); continue; }
     if (low.startsWith('mailto:')) continue;
-    if (/wa\.me\/|api\.whatsapp\.com|web\.whatsapp\.com|^whatsapp:/.test(low)) { wa++; const m = low.match(/(?:wa\.me\/|phone=)\+?(\d{8,15})/); if (m) { const n = normPhone(m[1]); if (n) phones.add(n); } continue; }
+    if (/wa\.me\/|wa\.link\/|(api|web|chat)\.whatsapp\.com|^whatsapp:/.test(low)) { // a link without a number only shares the page
+      const m = low.match(/(?:wa\.me\/|phone=)(?:\+|%2b)?(\d{8,15})/); if (m || /wa\.link\/\w|wa\.me\/(message|qr)\/|chat\.whatsapp\.com\/\w/.test(low)) wa++; if (m) { const n = normPhone(m[1]); if (n) phones.add(n); } continue;
+    }
     if (/google\.[a-z.]+\/maps|maps\.google\.|goo\.gl\/maps|maps\.app\.goo\.gl|g\.page\//.test(low)) map++;
-    const abs = cleanUrl(href, pageUrl); if (!abs) continue;
+    const abs = cleanUrl(href, base); if (!abs) continue;
     const h = new URL(abs).host;
-    if (sameSite(h, site.host)) { if (h.toLowerCase() !== site.host.toLowerCase()) hostMix++; if (abs !== pageUrl) internal.add(abs); } else ext++;
+    if (sameSite(h, site.host)) { if (h.toLowerCase() !== site.host.toLowerCase()) hostMix++; if (site.https && /^http:/i.test(abs)) plain.add(abs); if (abs !== pageUrl) internal.add(abs); } else ext++;
   }
+  p._plain = [...plain].slice(0, 100);
   for (const f of Array.from(doc.querySelectorAll('iframe[src]'))) if (/google\.[a-z.]+\/maps|maps\.google\./i.test(f.getAttribute('src') || '')) map++;
   p._internal = [...internal].slice(0, 400);
   const resSet = new Set();
   for (const el of Array.from(doc.querySelectorAll('script[src],link[href],img[src]'))) {
     const tag = el.tagName.toLowerCase(); if (tag === 'img' || (tag === 'link' && !relHas(el, 'stylesheet'))) continue; // a page is understood without its images
-    const abs = cleanUrl(el.getAttribute(tag === 'link' ? 'href' : 'src') || '', pageUrl); if (abs && sameSite(new URL(abs).host, site.host)) resSet.add(new URL(abs).pathname);
+    const abs = cleanUrl(el.getAttribute(tag === 'link' ? 'href' : 'src') || '', base); if (abs && sameSite(new URL(abs).host, site.host)) resSet.add(new URL(abs).pathname + new URL(abs).search);
   }
   p._res = [...resSet].slice(0, 80);
   // Buttons, chat plug-ins and maps that load late are not plain links; their address or name still stands in the page.
   const raw = (res.body || '').replace(/<script[^>]*ld\+json[^>]*>[\s\S]*?<\/script>/gi, '');
   if (!tel && /["'=(\s]tel:\s*\+?[\d(]/i.test(raw)) tel = 1;
-  if (!wa && /(wa\.me\/|(api|web)\.whatsapp\.com\/send|whatsapp:\/\/send)|class=["'][^"']*(joinchat|ht-ctc|qlwapp|nta[-_]wa|wa-chat|whatsapp-(chat|button|widget))|getbutton\.io|wati\.io/i.test(raw)) wa = 1;
+  if (!wa && /wa\.me\\?\/\+?\d|whatsapp(?:\.com\\?\/send|:\/\/send)\\?\/?\?[^"'\s<>]{0,80}phone=|wa\.link\\?\/\w|class=["'][^"']*(joinchat|ht-ctc|qlwapp|nta[-_]wa|wa-chat|chaty|whatsapp-(chat|button|widget))|getbutton\.io|wati\.io|chaty_settings/i.test(raw)) wa = 1;
   if (!map && /google\.[a-z.]+\/maps|maps\.google\.|maps\.googleapis\.com\/maps|maps\.app\.goo\.gl|goo\.gl\/maps|g\.page\//i.test(raw)) map = 1;
-  p.about = Array.from(doc.querySelectorAll('a[href]')).some((a) => ABOUT_LINK.test(safeDecode(attr(a, 'href')))) || !!u.pathname.match(ABOUT_LINK);
+  p.about = ABOUT_LINK.test(safeDecode(u.pathname)) || Array.from(doc.querySelectorAll('a[href]')).some((a) => ABOUT_LINK.test(safeDecode(attr(a, 'href'))) || ABOUT_NAME.test(textOf(a)))
+    || DOCTOR.test(p.title) || Array.from(doc.querySelectorAll('h1,h2,h3')).some((h) => ABOUT_NAME.test(textOf(h)) || DOCTOR.test(textOf(h)));
+  p.blogLink = Array.from(doc.querySelectorAll('a[href]')).some((a) => BLOG_NAME.test(textOf(a)) || BLOG_PATH.test(safeDecode(attr(a, 'href')).replace(/^https?:\/\/[^/]*/i, '')));
   p.intLinks = internal.size; p.extLinks = ext; p.tel = tel; p.wa = wa; p.map = map; p.hostMix = hostMix;
   // mixed content
   p.mixed = 0; p.mixedActive = 0; // browsers block scripts, styles and frames; images they switch to https
-  if (u.protocol === 'https:') {
+  const upgrades = /upgrade-insecure-requests/i.test((res.csp || '') + Array.from(doc.querySelectorAll('meta')).filter((m) => /^content-security-policy$/i.test(attr(m, 'http-equiv'))).map((m) => attr(m, 'content')).join()); // the browser then asks for every file over https
+  if (u.protocol === 'https:' && !upgrades) {
     for (const el of Array.from(doc.querySelectorAll('img[src],script[src],iframe[src],source[src],video[src],audio[src],link[href]'))) {
       const tag = el.tagName.toLowerCase();
-      if (tag === 'link' && !relHas(el, 'stylesheet')) continue;
+      if ((tag === 'link' && !relHas(el, 'stylesheet')) || (el.closest && el.closest('noscript'))) continue;
       if (/^http:\/\//i.test((el.getAttribute(tag === 'link' ? 'href' : 'src') || '').trim())) { p.mixed++; if (/^(script|link|iframe)$/.test(tag)) p.mixedActive++; }
     }
   }
   // phones in text (before stripping)
   const fullText = textOf(doc.body || html);
-  for (const m of fullText.matchAll(JO_PHONE)) { const n = normPhone(m[0]); if (n) phones.add(n); }
+  for (const m of westernDigits(fullText).matchAll(JO_PHONE)) { const n = IS_DATE.test(m[0]) ? null : normPhone(m[0]); if (n) phones.add(n); }
   for (const o of sc.objs) if (o.telephone) { const n = normPhone(o.telephone); if (n) phones.add(n); }
   p.phones = [...phones];
   // GEO (AI-citation readiness) on the untouched document
   try { p.geo = SeoGeo.page(doc, pageUrl, { html: res.body || '', schema: sc.errors.length ? sc.objs.concat([{ '@type': '__error' }]) : sc.objs, utility: UTILITY.test(safeDecode(pageUrl) + ' ' + (p.title || '')) }); } catch (e) { p.geoError = String(e.message || e).slice(0, 100); }
   // main text
-  const articles = doc.querySelectorAll('article'); // a list of posts has many: then none of them is the page
-  const main = doc.querySelector('main') || doc.querySelector('[role=main]') || (articles.length === 1 ? articles[0] : null);
+  const main = SeoGeo.mainOf(doc);
   const root = main || doc.body || html;
   const noise = main ? 'script,style,noscript,template,svg' : 'script,style,noscript,template,svg,nav,footer,aside';
   for (const el of Array.from(root.querySelectorAll(noise))) el.remove();
@@ -270,6 +314,10 @@ function extractPage(doc, pageUrl, res, site) {
   const firstP = Array.from(root.querySelectorAll('p')).map(textOf).find((t) => t.length >= 60);
   p.intro = firstP ? firstP.split(' ').length : 0;
   p.lists = root.querySelectorAll('ul,ol').length; p.tables = root.querySelectorAll('table').length;
+  const heads = Array.from(root.querySelectorAll('h2,h3,h4')); p.cards = heads.filter((h) => h.querySelector('a[href]') || (h.closest && h.closest('a[href]'))).length; p.list = p.cards >= 4 && p.cards * 5 >= heads.length * 3; // a list of articles or services, not one of them
+  p._grams = gramsOf(text);
+  // Empty until JavaScript runs: this checker reads what the server sends, so it can say nothing about the content.
+  p.shell = !!(p.geo && p.geo.m.bodyWords < 25) && !p.imgs && doc.querySelectorAll('script').length > 0 && Array.from((doc.body || html).children).some((e) => /^(div|main|section)$|-/i.test(e.tagName) && !textOf(e) && !e.querySelector('h1,p,a'));
   return p;
 }
 
@@ -306,6 +354,29 @@ export async function pageSpeed(url, key, strategy = 'mobile') {
   } finally { if (timer) clearTimeout(timer); }
 }
 
+// ---------- can the website be read at all? ----------
+const CHECK_PAGE = /_cf_chl_opt|sgcaptcha|imunify360|_incapsula_resource|captcha-delivery\.com|px-captcha|sucuri_cloudproxy|<title>\s*(just a moment|attention required|checking your browser|one moment, please|access denied|security check|ddos-guard|robot challenge|bot verification|verifying)/i;
+const HOST_PAGE = /cgi-sys\/(suspendedpage|defaultwebpage)\.cgi|<title>\s*(account suspended|account has been suspended|this account has been suspended|website suspended|site suspended|bandwidth limit exceeded)/i;
+const visibleWords = (html) => (String(html).replace(/<!--[\s\S]*?-->/g, ' ').replace(/<(script|style|noscript|template|svg|title)\b[\s\S]*?<\/\1\s*>/gi, ' ').replace(/<[^<>]*>/g, ' ').match(/[\p{L}\p{N}]+/gu) || []).length;
+/** Why an answer is not the website: a refusal, an error, a check for robots, a page of the hosting company, nothing at all. null = it can be read. */
+export function notTheSite(r) {
+  if (r.status === 202 || (REFUSED.has(r.status) && r.status)) return `it refused our checker (answer ${r.status}). A firewall often does that to every robot it does not know, so this says nothing about visitors: open the website in a browser`;
+  if (isDead(r.status)) return `its home page answers with an error (${r.status}). Open it in a browser: if visitors see the error too, this is the first thing to repair`;
+  if (r.status !== 200) return `it answers with status ${r.status}`;
+  if (!r.isHtml) return `its home page is not a web page (${r.ct || 'no content type'})`;
+  if (visibleWords(r.body) >= 120) return null;
+  if (HOST_PAGE.test(r.body)) return 'the hosting company shows a page of its own in place of the website (account suspended)';
+  if (CHECK_PAGE.test(r.body)) return 'a check for robots stands in front of it ("Just a moment ..."), and our checker does not try to pass it. Open the website in a browser';
+  return visibleWords(r.body) || /<(script|img|iframe|frame|video|object|embed)\b/i.test(r.body) ? null : 'its home page is empty';
+}
+/** Where a page sends every visitor at once: a meta refresh of 0 or 1 seconds (Google reads it as a redirect), or a script on a page without text. */
+export function forwardOf(html, url) {
+  const x = String(html || '').replace(/<!--[\s\S]*?-->/g, '').replace(/<noscript\b[\s\S]*?<\/noscript>/gi, ''); let to = null;
+  for (const m of x.matchAll(/<meta\b[^>]{0,600}>/gi)) { if (!/http-equiv\s*=\s*["']?refresh/i.test(m[0])) continue; const c = /content\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(m[0]); const r = c && /^\s*[01](?:\.\d+)?\s*[;,]\s*url\s*=\s*["']?([^"'\s]+)/i.exec(c[1] || c[2]); if (r) { to = r[1]; break; } }
+  if (!to && visibleWords(x) < 15) { const j = /(?:^|[^\w.])(?:(?:window|document|self|top)\.)?location(?:\.href)?\s*=\s*["']([^"']{1,300})["']|location\.(?:replace|assign)\(\s*["']([^"']{1,300})["']/i.exec(x); to = j && (j[1] || j[2]); }
+  const abs = to && cleanUrl(to.replace(/&amp;/g, '&'), url); return abs && keyOf(abs) !== keyOf(url) ? abs : null;
+}
+
 // ---------- the audit ----------
 export async function runAudit(opts, env) {
   const o = { maxPages: 40, concurrency: 4, delay: 120, psi: true, psiKey: '', linkCheck: 40, ...opts };
@@ -329,6 +400,12 @@ export async function runAudit(opts, env) {
   if (!home.status && /^https:/i.test(startUrl) && WHY[home.code] !== UNKNOWN_CA && !['ENOTFOUND', 'EAI_AGAIN'].includes(home.code)) { stop(); const plain = await getPage(startUrl.replace(/^https:/i, 'http:')); if (plain.status) home = plain; }
   stop();
   if (!home.status) throw new Error('Could not open ' + startUrl + ': ' + (home.error || 'no response'));
+  for (let hop = 0; hop < 3; hop++) {
+    const to = home.status === 200 && home.isHtml ? forwardOf(home.body, home.finalUrl || startUrl) : null; if (!to || !sameSite(new URL(to).host, new URL(home.finalUrl || startUrl).host)) break;
+    const next = await getPage(to); if (next.status !== 200 || !next.isHtml || keyOf(next.finalUrl) === keyOf(home.finalUrl)) break; home = next;
+  }
+  // Nothing was read: a score or a "No ..." finding would be invented.
+  const wall = notTheSite(home); if (wall) throw new Error(`Could not read ${startUrl}: ${wall}. Nothing was checked, so there is no score.`);
   const finalStart = home.finalUrl || startUrl;
   const fu = new URL(finalStart);
   const site = { start: startUrl, final: finalStart, origin: fu.origin, host: fu.host, https: fu.protocol === 'https:' };
@@ -344,9 +421,12 @@ export async function runAudit(opts, env) {
     blocksAll: !!robotsTxt && !robotsAllowed(googleRules, '/'),
     aiBlocked: robotsTxt ? AI_SEARCH_BOTS.filter((b) => !robotsAllowed(rulesFor(robotsTxt, b), '/')) : [],
     trainingBlocked: robotsTxt ? AI_TRAINING_BOTS.filter((b) => !robotsAllowed(rulesFor(robotsTxt, b), '/')) : [],
-    sitemapListed: !!(robotsTxt && robotsTxt.sitemaps.length),
+    sitemapListed: false,
   };
-  const sm = await readSitemaps(robotsTxt && robotsTxt.sitemaps.length ? robotsTxt.sitemaps : [site.origin + '/sitemap.xml', site.origin + '/sitemap_index.xml', site.origin + '/wp-sitemap.xml'], !(robotsTxt && robotsTxt.sitemaps.length), env);
+  // The sitemaps robots.txt names, and the usual addresses when none of those answers. A short address (Sitemap: /sitemap.xml) is a slip that is easy to understand.
+  const named = robotsTxt ? robotsTxt.sitemaps.map((x) => cleanUrl(x, site.origin + '/')).filter(Boolean) : []; const usual = ['/sitemap.xml', '/sitemap_index.xml', '/wp-sitemap.xml'].map((x) => site.origin + x);
+  let sm = named.length ? await readSitemaps(named, false, env) : { found: false }; const namedWorks = sm.found; if (!sm.found) sm = await readSitemaps(usual.filter((x) => !named.includes(x)), true, env);
+  robots.sitemapListed = namedWorks;
   const r404 = await fetchPage(site.origin + '/seomena-check-' + Math.random().toString(36).slice(2, 9), env, { timeout: 12000 });
   const soft404 = r404.status === 200 && !/noindex/i.test(r404.xrobots || '') && !/<meta[^>]+name=["']?(robots|googlebot)[^>]+noindex/i.test(r404.body || '');
   const llms = await fetchPage(site.origin + '/llms.txt', env, { timeout: 12000 });
@@ -359,7 +439,7 @@ export async function runAudit(opts, env) {
     let x; try { x = new URL(s); } catch (e) { return false; }
     if (!sameSite(x.host, site.host)) return false;
     if (SKIP_EXT.test(x.pathname) || SKIP_PATH.test(x.pathname)) return false;
-    if (!fromSitemap && x.search) return false;
+    if (!fromSitemap && x.search && !ownPage(x)) return false;
     return robotsAllowed(crawlRules, x.pathname + x.search);
   };
   const pages = []; const seen = new Set([keyOf(finalStart)]); const queue = [finalStart]; const depth = new Map([[finalStart, 0]]);
@@ -376,6 +456,7 @@ export async function runAudit(opts, env) {
       if (!sameSite(new URL(r.finalUrl).host, site.host)) pg.offsite = true;
       const fk = keyOf(r.finalUrl);
       if (pg.redirected && finals.has(fk)) pg.dupOf = r.finalUrl; // redirect to a page we already have
+      else if (r.status === 200 && r.isHtml && CHECK_PAGE.test(r.body) && visibleWords(r.body) < 120) { pg.status = 403; pg.isHtml = false; } // a check for robots in place of the page
       else if (r.isHtml && r.body && r.status < 400 && !pg.offsite) {
         finals.add(fk); seen.add(fk);
         try { Object.assign(pg, extractPage(env.parse(wholePage(r.body)), r.finalUrl, r, site)); } catch (e) { pg.parseError = String(e.message || e).slice(0, 100); }
@@ -444,14 +525,20 @@ export async function runAudit(opts, env) {
   const linked = new Set(pages.flatMap((pg) => (pg._internal || []).map((l) => keyOf(toSite(l)))));
   // A home page with almost no links has a menu made by JavaScript, which this crawler does not run: then nothing can be said.
   const menuSeen = pages.length > 0 && (pages[0].intLinks || 0) >= 3;
-  R.orphans = queue.length === 0 && menuSeen ? sm.urls.map(toSite).filter((u) => sameSite(new URL(u).host, site.host) && keyOf(u) !== keyOf(finalStart) && !linked.has(keyOf(u))).slice(0, 50) : [];
+  // /about, /about/, /about.html and /about/index.html are one page: it is linked when one of its addresses is. A page that does not open is reported as an error.
+  const linkedStems = new Set([...linked].map(stemOf)); const opened = new Set(pages.filter((pg) => pg.isHtml && pg.status >= 200 && pg.status < 400).flatMap((pg) => [keyOf(pg.url), keyOf(pg.final || pg.url)])); const otherName = new Map(pages.map((pg) => [keyOf(pg.url), pg.canonical ? stemOf(keyOf(pg.canonical)) : null]));
+  R.orphans = queue.length === 0 && menuSeen ? sm.urls.map(toSite).filter((u) => { const k = keyOf(u); return sameSite(new URL(u).host, site.host) && k !== keyOf(finalStart) && opened.has(k) && !linkedStems.has(stemOf(k)) && !(otherName.get(k) && linkedStems.has(otherName.get(k))); }).slice(0, 50) : [];
+  // Pages the website links to or lists, and robots.txt closes to Google.
+  const wanted = new Set([...sm.urls.map(toSite), ...pages.flatMap((pg) => (pg._internal || []).map(toSite))]); R.closedPages = [];
+  if (robotsTxt) for (const u of wanted) { const x = new URL(u); if (!sameSite(x.host, site.host) || SKIP_EXT.test(x.pathname) || SKIP_PATH.test(x.pathname) || (x.search && !ownPage(x)) || ARCHIVE.test(x.pathname + x.search) || UTILITY.test(safeDecode(x.pathname))) continue; if (!robotsAllowed(googleRules, x.pathname + x.search)) R.closedPages.push(u); }
+  R.closedShare = wanted.size ? R.closedPages.length / wanted.size : 0; R.closedListed = R.closedPages.filter((u) => sm.urls.some((x) => keyOf(toSite(x)) === keyOf(u))).length; R.closedPages = R.closedPages.slice(0, 50);
   // scripts, styles and images that robots.txt hides from Google
   const blockedRes = new Set();
   for (const pg of pages) for (const r of pg._res || []) if (!robotsAllowed(googleRules, r)) blockedRes.add(r);
   R.blockedResources = [...blockedRes].slice(0, 30);
   const listed = new Set(sm.urls.map((x) => keyOf(toSite(x)))); for (const pg of pages) pg.inSitemap = listed.has(keyOf(pg.url)) || listed.has(keyOf(pg.final || pg.url));
   R.entity = entityFrom(pages);
-  R.pages = pages.map((pg) => { const c = { ...pg }; delete c._internal; delete c._objs; delete c._res; return c; });
+  R.pages = pages.map((pg) => Object.fromEntries(Object.entries(pg).filter(([k]) => k[0] !== '_')));
   analyze(R, pages);
   log('Done');
   return R;
@@ -465,7 +552,7 @@ async function checkHosts(fu, env, homeHtml = '') {
     out.httpOpens = (r.status >= 200 && r.status < 300) || (r.status >= 300 && r.status < 400 && /^http:/i.test(r.location || '')); // a refusal says nothing about the redirect
   } else {
     const s = await fetchPage('https://' + fu.host + '/', env, { manual: true, timeout: 12000 });
-    out.httpsWorks = s.status >= 200 && s.status < 400 && !/^http:/i.test(s.location || '');
+    out.httpsWorks = s.status > 0 && s.status < 500 && !(s.status >= 300 && s.status < 400 && /^http:/i.test(s.location || '')); // a refusal (403) also needs a certificate that works
   }
   const alt = fu.host.startsWith('www.') ? fu.host.slice(4) : 'www.' + fu.host;
   const r2 = await fetchPage(fu.protocol + '//' + alt + '/', env, { manual: true, timeout: 12000 });
@@ -479,10 +566,13 @@ async function checkHosts(fu, env, homeHtml = '') {
 }
 
 function entityFrom(pages) {
-  const all = pages.flatMap((p) => p._objs || []);
-  const local = all.find((o) => typesOf(o).some(isLocalType));
-  const org = all.find((o) => typesOf(o).some((t) => ORG_TYPES.has(t)));
-  const e = local || org;
+  const byId = new Map(); const all = [];
+  for (const o of pages.flatMap((p) => p._objs || [])) { const id = typeof o['@id'] === 'string' ? o['@id'] : ''; const had = id && byId.get(id); if (!had) { const c = { ...o }; all.push(c); if (id) byId.set(id, c); continue; } for (const k of Object.keys(o)) if (k === '@type') had[k] = [...new Set([].concat(had[k] || [], o[k]))]; else if (had[k] == null || had[k] === '') had[k] = o[k]; }
+  // A review or a service can name the business with nothing but its name: the most complete block counts.
+  const full = (o) => ['name', 'address', 'telephone', 'openingHours', 'openingHoursSpecification', 'geo', 'url', 'sameAs'].filter((k) => o[k] != null && o[k] !== '').length + (o.address ? 3 : 0);
+  const best = (f) => all.filter((o) => typesOf(o).some(f)).sort((a, b) => full(b) - full(a))[0];
+  const local = best(isLocalType); const org = best((t) => ORG_TYPES.has(t));
+  const e = local || org; const place = e && typeof e.location === 'object' && e.location ? { ...e.location, ...(byId.get(e.location['@id']) || {}) } : {}; for (const k of ['address', 'telephone', 'geo', 'openingHours', 'openingHoursSpecification']) if (e && (e[k] == null || e[k] === '') && place[k]) e[k] = place[k]; // the place can stand beside the business
   // Microdata in the page counts as business markup too; its fields are not read.
   const micro = pages.flatMap((p) => p.schema || []).filter((t) => isLocalType(t) || ORG_TYPES.has(t));
   if (!e) return micro.length ? { found: true, microdata: true, local: micro.some(isLocalType), types: [...new Set(micro)] } : { found: false };
@@ -507,9 +597,11 @@ export const RULES = {
   robots_missing: ['tech', 'info', 'site', 1, 'No robots.txt file (optional)', 'لا يوجد ملف robots.txt (اختياري)', 'Optional. Without it Google may read the whole site. The file is a good place to name the sitemap.', 'اختياري. بدونه يمكن لجوجل قراءة الموقع كله. يفيد الملف في ذكر رابط خريطة الموقع.'],
   robots_error: ['tech', 'high', 'site', 2, 'robots.txt answers with a server error ({x})', 'ملف robots.txt يعطي خطأ من الخادم ({x})', 'Make robots.txt answer with status 200, or 404 if you have none. After a server error Google stops crawling the site for the first 12 hours, then uses its last copy for up to 30 days.', 'اجعل ملف robots.txt يعطي الحالة 200، أو 404 إذا لم يكن لديك ملف. عند خطأ الخادم توقف جوجل الزحف إلى الموقع أول 12 ساعة، ثم تعتمد آخر نسخة لديها لمدة تصل إلى 30 يوماً.'],
   robots_blocks_all: ['tech', 'critical', 'site', 1, 'robots.txt stops Google from reading the whole site', 'ملف robots.txt يمنع جوجل من قراءة الموقع بالكامل', 'Remove "Disallow: /" for Googlebot and all user agents.', 'احذف السطر Disallow: / الخاص بجوجل وبقية الزواحف.'],
+  robots_blocks_pages: ['tech', 'high', 'site', 1, 'robots.txt stops Google from reading pages that the website links to or lists ({x})', 'ملف robots.txt يمنع جوجل من قراءة صفحات يربط بها الموقع أو يذكرها في خريطته ({x})', 'Take out the Disallow line that covers these pages. If they should stay closed, take them out of the menu and the sitemap.', 'احذف سطر Disallow الذي يشمل هذه الصفحات. وإذا كان يجب أن تبقى مغلقة فاحذفها من القائمة ومن خريطة الموقع.'],
   sitemap_missing: ['tech', 'low', 'site', 1, 'No XML sitemap at the usual addresses', 'لم نجد خريطة موقع XML في العناوين المعتادة', 'Create sitemap.xml (e.g. with your SEO plugin) and send it in Google Search Console. Google calls it optional for a well-linked site of up to about 500 pages; it helps most on a new site.', 'أنشئ ملف sitemap.xml (مثلاً عبر إضافة السيو) وأرسله في Google Search Console. تعتبره جوجل اختيارياً لموقع مترابط جيداً لا يزيد على 500 صفحة تقريباً، وهو أكثر فائدة للمواقع الجديدة.'],
   sitemap_not_in_robots: ['tech', 'low', 'site', 1, 'The sitemap is not listed in robots.txt', 'خريطة الموقع غير مذكورة في ملف robots.txt', 'Recommended: add a "Sitemap: https://…/sitemap.xml" line to robots.txt. Google does not need it if you sent the sitemap in Search Console.', 'يُنصح بإضافة سطر Sitemap مع رابط الخريطة إلى ملف robots.txt. لا تحتاجه جوجل إذا أرسلت الخريطة في Search Console.'],
   soft_404: ['tech', 'low', 'site', 2, 'Missing pages return status 200 instead of 404 (soft 404)', 'الصفحات غير الموجودة تعطي حالة 200 بدل 404', 'Make the server return a real 404 status for unknown addresses. Until then, broken links on this site cannot be found reliably.', 'اجعل الخادم يعيد حالة 404 حقيقية للروابط غير الموجودة. وحتى ذلك الحين لا يمكن كشف الروابط المعطلة في هذا الموقع بدقة.'],
+  js_only: ['tech', 'medium', 'page', 3, 'Pages that are empty until JavaScript runs', 'صفحات فارغة إلى أن يعمل جافاسكربت', 'Google runs JavaScript; in published tests the robots of ChatGPT, Claude and Perplexity did not, and saw an empty page. Ask the developer for server-side rendering or pre-rendering. Our checker reads what the server sends, so the content of these pages was not checked.', 'تشغّل جوجل جافاسكربت، أما زواحف ChatGPT وClaude وPerplexity فلم تشغّله في الاختبارات المنشورة ورأت صفحة فارغة. اطلب من المطور تجهيز الصفحة على الخادم (SSR أو pre-rendering). تقرأ أداتنا ما يرسله الخادم، لذلك لم يُفحص محتوى هذه الصفحات.'],
   pages_error: ['tech', 'high', 'page', 1, 'Pages that return errors (4xx/5xx)', 'صفحات تعطي أخطاء (4xx/5xx)', 'Fix or redirect these addresses and update links that point to them.', 'أصلح هذه الروابط أو حوّلها، وحدّث الروابط التي تشير إليها.'],
   pages_unchecked: ['tech', 'info', 'page', 1, 'Pages we could not check: the site refused our checker or did not answer', 'صفحات لم نتمكن من فحصها: رفض الموقع أداة الفحص أو لم يستجب', 'This is not counted as a problem. Open them in a browser: if they work, there is nothing to fix.', 'لا تُحسب مشكلة. افتحها في المتصفح، فإذا كانت تعمل فلا شيء يحتاج إلى إصلاح.'],
   broken_links: ['tech', 'medium', 'site', 1, 'Internal links to broken pages ({x})', 'روابط داخلية تشير إلى صفحات معطلة ({x})', 'Update or remove the broken links.', 'حدّث الروابط المعطلة أو احذفها.'],
@@ -517,6 +609,9 @@ export const RULES = {
   noindex: ['tech', 'info', 'page', 1, 'Pages hidden from Google with noindex: is that on purpose?', 'صفحات مخفية عن جوجل بوسم noindex: هل هذا مقصود؟', 'Nothing to do if they should stay hidden (thank-you, cart, login pages). Remove noindex from every page that customers should find.', 'لا حاجة لأي إجراء إذا كان إخفاؤها مقصوداً (صفحات الشكر والسلة وتسجيل الدخول). احذف noindex من كل صفحة يجب أن يجدها العملاء.'],
   canonical_missing: ['tech', 'low', 'page', 1, 'Pages without a canonical tag', 'صفحات بدون وسم canonical', 'Recommended: add a canonical tag that points to the page itself.', 'يُنصح بإضافة وسم canonical يشير إلى الصفحة نفسها.'],
   canonical_cross: ['tech', 'high', 'page', 1, 'Canonical tag points to another website', 'وسم canonical يشير إلى موقع آخر', "Point canonical tags to this site's own addresses. A wrong one can make Google show the other address instead.", 'اجعل وسم canonical يشير إلى روابط موقعك نفسه. الوسم الخاطئ قد يجعل جوجل تعرض العنوان الآخر بدلاً منه.'],
+  canonical_other: ['tech', 'high', 'page', 1, 'Pages that tell Google to show another page in their place ({x})', 'صفحات تطلب من جوجل عرض صفحة أخرى بدلاً منها ({x})', 'The canonical tag of these pages names another page as the original, although the content is different. Google may leave them out of its results. Let every page name its own address.', 'وسم canonical في هذه الصفحات يسمّي صفحة أخرى كأصل لها مع أن المحتوى مختلف، وقد لا تعرضها جوجل في نتائجها. اجعل كل صفحة تذكر عنوانها هي.'],
+  canonical_redirect: ['tech', 'low', 'page', 1, 'Canonical tags name {x}, which redirects to {y}', 'وسم canonical يذكر العنوان {x} الذي يتحول إلى {y}', 'Write the address that opens without a redirect ({y}) in the canonical tags. Google asks for the same address in tags, links, redirects and sitemap.', 'اكتب في وسم canonical العنوان الذي يفتح دون تحويل ({y}). تطلب جوجل استخدام العنوان نفسه في الوسوم والروابط والتحويلات وخريطة الموقع.'],
+  address_twice: ['tech', 'low', 'page', 1, 'The same page is in use at two addresses', 'الصفحة نفسها مستخدمة بعنوانين مختلفين', 'Choose one address for each page and use it in all links, in the sitemap and in the canonical tag, as Google asks.', 'اختر عنواناً واحداً لكل صفحة واستخدمه في كل الروابط وفي خريطة الموقع وفي وسم canonical كما تطلب جوجل.'],
   slow_server: ['tech', 'low', 'site', 2, 'Pages answer slowly ({x} seconds for the middle one of {n}, measured from our computer)', 'الصفحات تستجيب ببطء ({x} ثانية للصفحة الوسطى من {n}، مقاسة من جهازنا)', 'Turn on caching and remove heavy plugins, then measure again.', 'فعّل التخزين المؤقت (Cache) واحذف الإضافات الثقيلة، ثم أعد القياس.'],
   mixed_content: ['tech', 'medium', 'page', 1, 'Insecure http:// files inside https pages', 'ملفات بروابط http غير آمنة داخل صفحات https', 'Load every image, script and style over https. Browsers block insecure scripts, styles and frames.', 'حمّل كل الصور والملفات عبر https. تمنع المتصفحات السكربتات وملفات التنسيق والإطارات غير الآمنة.'],
   no_viewport: ['tech', 'high', 'page', 1, 'Pages missing the mobile viewport tag', 'صفحات بدون وسم viewport الخاص بالجوال', 'Add <meta name="viewport" content="width=device-width, initial-scale=1">.', 'أضف <meta name="viewport" content="width=device-width, initial-scale=1">.'],
@@ -548,7 +643,7 @@ export const RULES = {
   org_not_local: ['local', 'low', 'site', 1, 'Schema uses Organization but no local business type', 'الترميز من نوع Organization فقط دون نوع نشاط محلي', 'Use a LocalBusiness subtype (e.g. Dentist, MedicalClinic, Restaurant).', 'استخدم نوعاً فرعياً من LocalBusiness (مثل Dentist أو MedicalClinic أو Restaurant).'],
   schema_incomplete: ['local', 'low', 'site', 1, 'Business schema is missing: {x}', 'ترميز النشاط ينقصه: {x}', 'Fill in the missing fields. Google requires the name and the address and recommends the rest.', 'أكمل الحقول الناقصة. تشترط جوجل الاسم والعنوان وتنصح بالباقي.'],
   schema_errors: ['local', 'low', 'page', 1, 'Schema code with errors (invalid JSON-LD)', 'أكواد Schema فيها أخطاء (JSON-LD غير صالح)', "Fix the code and test it in Google's Rich Results Test. Search engines cannot read a block with an error.", 'صحّح الكود واختبره في أداة Rich Results Test من جوجل. لا تستطيع محركات البحث قراءة كود فيه خطأ.'],
-  no_sameas: ['local', 'low', 'site', 1, 'Business schema does not link your profiles (sameAs)', 'ترميز النشاط لا يربط حساباتك (sameAs)', 'List your Google profile, Facebook, Instagram, LinkedIn and directory pages in sameAs.', 'أضف روابط ملف جوجل وفيسبوك وإنستغرام ولينكدإن والأدلة في sameAs.'],
+  no_sameas: ['local', 'info', 'site', 1, 'Business schema does not link your profiles (sameAs)', 'ترميز النشاط لا يربط حساباتك (sameAs)', 'List your Google profile, Facebook, Instagram, LinkedIn and directory pages in sameAs.', 'أضف روابط ملف جوجل وفيسبوك وإنستغرام ولينكدإن والأدلة في sameAs.'],
   no_tel: ['local', 'info', 'site', 1, 'No click-to-call phone link', 'لا يوجد رابط اتصال مباشر بالهاتف', 'Add tel: links, so a visitor on a phone can call with one tap.', 'أضف روابط tel: ليتصل الزائر من جواله بضغطة واحدة.'],
   no_whatsapp: ['local', 'info', 'site', 1, 'No WhatsApp link', 'لا يوجد رابط واتساب', 'Add a wa.me WhatsApp button. 87% of internet users in 15 Arab countries have a WhatsApp account (Arab Opinion Index 2025).', 'أضف زر واتساب wa.me. لدى 87% من مستخدمي الإنترنت في 15 دولة عربية حساب واتساب (المؤشر العربي 2025).'],
   no_map: ['local', 'info', 'site', 1, 'No Google Maps link or embedded map', 'لا يوجد رابط أو خريطة من خرائط جوجل', 'Link to your Google Business Profile, so visitors find the way.', 'اربط بملفك على خرائط جوجل ليسهل الوصول إليك.'],
@@ -559,7 +654,7 @@ export const RULES = {
   few_questions: ['ai', 'info', 'site', 2, 'Few headings written as questions', 'قليل من العناوين مكتوبة على شكل أسئلة', 'Optional: where it fits, use a real customer question as a heading and answer it right below.', 'اختياري: حيث يناسب، استخدم سؤالاً حقيقياً من العملاء كعنوان وأجب عنه مباشرة تحته.'],
   no_llms: ['ai', 'info', 'site', 1, 'No llms.txt file (optional)', 'لا يوجد ملف llms.txt (اختياري)', 'Optional. Google says it does not use this file, and 97% of such files got no request at all in May 2026 (Ahrefs, 137,210 domains). It is not worth paid time.', 'اختياري. تقول جوجل إنها لا تستخدم هذا الملف، و97% من هذه الملفات لم يطلبها أحد في أيار 2026 (دراسة Ahrefs على 137,210 نطاقات). لا يستحق وقتاً مدفوعاً.'],
   // speed: one lab run of the home page from a Google data centre, not the visits of real customers
-  lcp_slow: ['speed', 'medium', 'site', 2, 'Main content loads slowly in the mobile lab test (LCP {x} s)', 'المحتوى الرئيسي يتحمّل ببطء في اختبار الجوال (LCP {x} ثانية)', 'Compress the main image (WebP), preload it and cut render-blocking CSS/JS.', 'اضغط الصورة الرئيسية (WebP) وحمّلها مسبقاً وقلّل ملفات CSS/JS المعيقة.'],
+  lcp_slow: ['speed', 'medium', 'site', 2, 'Main content loads slowly in the mobile lab test (LCP {x} s)', 'المحتوى الرئيسي يُحمَّل ببطء في اختبار الجوال (LCP {x} ثانية)', 'Compress the main image (WebP), preload it and cut render-blocking CSS/JS.', 'اضغط الصورة الرئيسية (WebP) وحمّلها مسبقاً وقلّل ملفات CSS/JS المعيقة.'],
   cls_high: ['speed', 'low', 'site', 2, 'Page jumps while loading (CLS {x})', 'الصفحة تهتز أثناء التحميل (CLS {x})', 'Set image sizes and reserve space for banners and fonts.', 'حدد أبعاد الصور واحجز مساحة للبانرات والخطوط.'],
   tbt_high: ['speed', 'low', 'site', 2, 'Heavy JavaScript can slow taps and clicks (TBT {x} ms)', 'جافاسكربت ثقيل قد يبطئ الاستجابة للنقر (TBT {x} ms)', 'Remove unused plugins and scripts and defer the rest.', 'احذف الإضافات والسكربتات غير المستخدمة وأجّل تحميل الباقي.'],
   // GEO: trust and clarity of content pages, and text that manipulates search engines or AI tools
@@ -568,24 +663,27 @@ export const RULES = {
   geo_no_sources: ['geo', 'low', 'page', 2, 'Articles that name no source', 'مقالات لا تذكر أي مصدر', 'Link medical and factual claims to a trusted source. Google names clear sourcing as a way to earn trust; a gain in AI citations is not proven.', 'اربط المعلومات الطبية والحقائق بمصدر موثوق. تذكر جوجل وضوح المصادر كطريقة لكسب الثقة، ولم يثبت أنه يزيد الذكر في إجابات الذكاء الاصطناعي.'],
   geo_no_stats: ['geo', 'info', 'page', 2, 'Content pages without specific numbers', 'صفحات محتوى بدون أرقام محددة', 'Where you have real figures (price, session length, recovery time), state them plainly. Never add numbers you cannot back up.', 'إذا كانت لديك أرقام حقيقية (السعر، مدة الجلسة، مدة التعافي) فاذكرها بوضوح. لا تضف أرقاماً لا تستطيع إثباتها.'],
   geo_no_quotes: ['geo', 'info', 'page', 2, 'Long pages without an expert quote', 'صفحات طويلة بدون اقتباس من خبير', 'Optional: a short quote from your doctor, with the name, can help readers trust the page. No proven effect on AI answers.', 'اختياري: اقتباس قصير من طبيبك باسمه قد يزيد ثقة القارئ. لا يوجد أثر مثبت على إجابات الذكاء الاصطناعي.'],
-  geo_not_answer_first: ['geo', 'low', 'page', 1, 'Pages that do not start with the answer', 'صفحات لا تبدأ بالإجابة', 'Put the main answer in the first lines. Bing recommends it, and it helps visitors too.', 'ضع الإجابة الرئيسية في السطور الأولى. توصي بذلك Bing، وهو أسهل على الزائر أيضاً.'],
+  geo_not_answer_first: ['geo', 'info', 'page', 1, 'Articles whose first lines do not name their topic', 'مقالات لا تذكر موضوعها في السطور الأولى', 'Say what the article is about, and the main answer, in the first lines. Bing recommends it, and it helps visitors too.', 'اذكر موضوع المقال والإجابة الرئيسية في السطور الأولى. توصي بذلك Bing، وهو أسهل على الزائر أيضاً.'],
   geo_long_paragraphs: ['geo', 'info', 'page', 1, 'Paragraphs over 120 words', 'فقرات أطول من 120 كلمة', 'Shorter paragraphs are easier to read. This is a reading tip, not a ranking factor.', 'الفقرات الأقصر أسهل للقراءة. هذه نصيحة للقراءة وليست عامل ترتيب.'],
-  geo_stuffing: ['geo', 'high', 'page', 1, 'Keyword stuffing ("{x}" repeated too often)', 'حشو الكلمات المفتاحية (تكرار "{x}" بشكل مبالغ فيه)', "Write naturally and use synonyms. Keyword stuffing breaks Google's and Bing's spam rules and can lower or remove your pages.", 'اكتب بشكل طبيعي واستخدم مرادفات. حشو الكلمات مخالف لقواعد جوجل وBing وقد يخفض ترتيب صفحاتك أو يحذفها.'],
+  geo_stuffing: ['geo', 'high', 'page', 1, 'Keyword stuffing ("{x}" {n} times on one page)', 'حشو الكلمات المفتاحية (تكرار "{x}" {n} مرة في صفحة واحدة)', "Write naturally and use synonyms. Keyword stuffing breaks Google's and Bing's spam rules and can lower or remove your pages.", 'اكتب بشكل طبيعي واستخدم مرادفات. حشو الكلمات مخالف لقواعد جوجل وBing وقد يخفض ترتيب صفحاتك أو يحذفها.'],
   geo_promo: ['geo', 'info', 'page', 1, 'Promotional wording ("best", "#1", "guaranteed")', 'لغة ترويجية ("الأفضل"، "رقم 1"، "مضمون")', 'Words like "best" or "guaranteed" need proof. This is a trust tip, not a ranking factor.', 'كلمات مثل "الأفضل" و"مضمون" تحتاج إلى إثبات. هذه نصيحة للثقة وليست عامل ترتيب.'],
   no_author: ['geo', 'low', 'page', 1, 'Articles without an author', 'مقالات بدون اسم كاتب', 'Name the person who wrote or checked the article and link to their profile.', 'اذكر اسم من كتب المقال أو راجعه مع رابط لصفحته التعريفية.'],
-  geo_no_author: ['geo', 'low', 'page', 1, 'Content pages that do not say who is behind them', 'صفحات محتوى لا توضح من يقف خلفها', 'Name the doctor or expert, or link to an About or team page.', 'اذكر اسم الطبيب أو الخبير، أو اربط بصفحة "من نحن" أو صفحة الفريق.'],
+  geo_no_author: ['geo', 'low', 'site', 1, 'The website does not say who is behind it', 'الموقع لا يوضح من يقف خلفه', 'Name the doctor or expert, and add an About or team page. Google asks whether visitors can see who made the content, above all for health topics.', 'اذكر اسم الطبيب أو الخبير، وأضف صفحة "من نحن" أو صفحة للفريق. تسأل جوجل إن كان الزائر يعرف من أعدّ المحتوى، وخصوصاً في المواضيع الصحية.'],
   geo_injection: ['geo', 'critical', 'page', 1, 'Text that gives orders to AI tools (prompt injection)', 'نص يوجّه أوامر لأدوات الذكاء الاصطناعي (حقن تعليمات)', "Remove it. Google's spam rules cover attempts to steer its AI answers. If you did not add it, have the site checked for a hack.", 'احذفه. قواعد السبام في جوجل تشمل محاولات توجيه إجاباتها بالذكاء الاصطناعي. إذا لم تضفه أنت فاطلب فحص الموقع من الاختراق.'],
   geo_hidden_unicode: ['geo', 'critical', 'page', 1, 'Invisible characters that only machines can read', 'رموز غير مرئية لا تقرؤها إلا الآلات', 'Remove them and check where they came from.', 'احذفها وتحقق من مصدرها.'],
-  geo_garbage: ['geo', 'medium', 'page', 1, 'A block of meaningless characters', 'مجموعة رموز بلا معنى', 'It may be a broken encoding or injected code. Ask your developer to check it.', 'قد يكون السبب ترميزاً تالفاً أو كوداً مزروعاً. اطلب من المطور فحصه.'],
-  geo_hidden_text: ['geo', 'medium', 'page', 1, 'Long text that is hidden from visitors', 'نص طويل مخفي عن الزوار', "Unless it is a menu, tab or accordion, show it or remove it. Text only for search engines breaks Google's spam rules.", 'إذا لم يكن قائمة أو تبويباً أو نصاً قابلاً للفتح، فأظهره أو احذفه. النص الموجّه لمحركات البحث فقط مخالف لقواعد جوجل.'],
+  geo_garbage: ['geo', 'medium', 'page', 1, 'Unreadable characters in the text', 'رموز غير مقروءة داخل النص', 'The letters may have been saved in the wrong encoding, or code was left on the page. Ask your developer to check it.', 'قد تكون الحروف محفوظة بترميز خاطئ، أو بقي كود ظاهر في الصفحة. اطلب من المطور فحصها.'],
+  geo_hidden_text: ['geo', 'high', 'page', 1, 'A hidden list of search phrases', 'قائمة مخفية من عبارات البحث', "Remove it. Text that only search engines can see breaks Google's spam rules and can lower or remove your pages.", 'احذفها. النص الذي لا يراه إلا محركات البحث مخالف لقواعد السبام في جوجل، وقد يخفض ترتيب صفحاتك أو يحذفها.'],
+  geo_hidden_links: ['geo', 'high', 'page', 1, 'Hidden links to other websites', 'روابط مخفية إلى مواقع أخرى', "Remove them. They break Google's spam rules, and they are often the trace of a hacked website: if you did not add them, have the site checked.", 'احذفها. هي مخالفة لقواعد السبام في جوجل، وغالباً ما تكون أثراً لاختراق الموقع: إذا لم تضفها أنت فاطلب فحص الموقع.'],
   psi_failed: ['speed', 'info', 'site', 1, 'Speed test could not run ({x})', 'تعذّر تشغيل اختبار السرعة ({x})', 'Run it again later. Until then the score leaves speed out.', 'أعد المحاولة لاحقاً. وحتى ذلك الحين لا تشمل النتيجة السرعة.'],
 };
 // Another text for a special case of a rule: [title en, title ar, fix en, fix ar].
 const VARIANTS = {
-  'noindex:main': ['The home page or most pages tell Google not to show them (noindex)', 'الصفحة الرئيسية أو أغلب الصفحات تطلب من جوجل عدم إظهارها (noindex)', 'Remove noindex: these pages cannot appear in Google at all.', 'احذف noindex: لا يمكن لهذه الصفحات أن تظهر في جوجل إطلاقاً.'],
+  'noindex:main': ['The home page or most of the main pages tell Google not to show them (noindex)', 'الصفحة الرئيسية أو أغلب الصفحات المهمة تطلب من جوجل عدم إظهارها (noindex)', 'Remove noindex: these pages cannot appear in Google at all.', 'احذف noindex: لا يمكن لهذه الصفحات أن تظهر في جوجل إطلاقاً.'],
   'noindex:listed': ['Pages in the sitemap that are hidden from Google (noindex)', 'صفحات مذكورة في خريطة الموقع لكنها مخفية عن جوجل (noindex)', 'The sitemap asks Google to show them and noindex forbids it. Remove noindex, or take them out of the sitemap.', 'خريطة الموقع تطلب إظهارها ووسم noindex يمنع ذلك. احذف noindex، أو احذف الصفحات من الخريطة.'],
+  'pages_error:most': ['Most pages of the website do not open', 'أغلب صفحات الموقع لا تفتح', 'These addresses answer with an error, for visitors and for Google. Ask the hosting company or the developer today.', 'تعطي هذه الروابط خطأً للزائر ولجوجل. تواصل اليوم مع شركة الاستضافة أو المطور.'],
+  'no_viewport:fixed': ['Pages with a fixed desktop width on phones', 'صفحات بعرض ثابت لسطح المكتب على الجوال', 'Write width=device-width in the viewport tag. With a fixed width the phone shrinks the page.', 'اكتب width=device-width في وسم viewport. العرض الثابت يجعل الجوال يصغّر الصفحة.'],
   'title_length:generic': ['Titles that do not say what the page offers (like "Home")', 'عناوين لا توضح ما تقدمه الصفحة (مثل «الرئيسية»)', 'Name the business, the service and the city. Google may write its own title for a page like this.', 'اذكر اسم النشاط والخدمة والمدينة. قد تكتب جوجل عنواناً من عندها لصفحة كهذه.'],
-  'lcp_slow:field': ['Main content loads slowly for real visitors (LCP {x} s, last 28 days)', 'المحتوى الرئيسي يتحمّل ببطء عند الزوار الحقيقيين (LCP {x} ثانية، آخر 28 يوماً)', RULES.lcp_slow[6], RULES.lcp_slow[7]],
+  'lcp_slow:field': ['Main content loads slowly for real visitors (LCP {x} s, last 28 days)', 'المحتوى الرئيسي يُحمَّل ببطء عند الزوار الحقيقيين (LCP {x} ثانية، آخر 28 يوماً)', RULES.lcp_slow[6], RULES.lcp_slow[7]],
   'cls_high:field': ['Page jumps while loading for real visitors (CLS {x}, last 28 days)', 'الصفحة تهتز أثناء التحميل عند الزوار الحقيقيين (CLS {x}، آخر 28 يوماً)', RULES.cls_high[6], RULES.cls_high[7]],
   'mixed_content:media': ['Images or media loaded over http:// inside https pages', 'صور أو وسائط محمّلة عبر http داخل صفحات https', 'Load them over https. Browsers switch most images to https by themselves.', 'حمّلها عبر https. تحوّل المتصفحات معظم الصور إلى https تلقائياً.'],
 };
@@ -598,7 +696,10 @@ export function makeIssue(id, vars = {}, { sev, variant } = {}) {
 
 function analyze(R, rawPages) {
   const issues = [];
-  const pages = rawPages.filter((p) => p.isHtml && p.status >= 200 && p.status < 400 && !p.offsite && !p.parseError && !p.dupOf);
+  const opened = rawPages.filter((p) => p.isHtml && p.status >= 200 && p.status < 400 && !p.offsite && !p.parseError && !p.dupOf);
+  // Pages that are empty until JavaScript runs, and pages that refused our checker, were not read. With most pages unread nothing is said about what the website lacks.
+  const shells = opened.filter((p) => p.shell); const pages = opened.filter((p) => !p.shell); const refused = rawPages.filter((p) => !p.offsite && REFUSED.has(p.status)).length;
+  const known = pages.length > 0 && pages.length >= shells.length + refused; R.coverage = { read: pages.length, script: shells.length, refused, known };
   const N = Math.max(1, pages.length);
   // A finding about pages needs at least one page; it counts by the share of pages it touches.
   const add = (id, affected, vars = {}, sev, variant) => {
@@ -609,8 +710,10 @@ function analyze(R, rawPages) {
   // A finding about the whole site that has a number and examples of its own.
   const addCount = (id, count, vars, examples = [], sev) => issues.push(Object.assign(makeIssue(id, vars, { sev }), { count, examples: examples.slice(0, 5) }));
   const pick = (f) => pages.filter(f).map((p) => p.url);
-  const hc = R.hostChecks;
-  const home = rawPages[0] || {}; const nameOf = (p) => safeDecode(p.url) + ' ' + (p.title || '');
+  const hc = R.hostChecks; const siteWide = (id, ...rest) => { if (known) add(id, null, ...rest); };
+  const home = rawPages[0] || {}; const pathOf = (p) => { try { const x = new URL(p.final || p.url); return safeDecode(x.pathname + x.search); } catch (e) { return ''; } };
+  // Contact, legal and shop pages, by their address or by a title that says nothing else ("تواصل معنا" as a call at the end of a service title does not count).
+  const isUtility = (p) => UTILITY.test(pathOf(p)) || ((x) => UTILITY.test(x) && x.split(/\s+/).length <= 4)((p.title || '').split(/\s[|–—:-]\s/)[0].trim());
   // technical
   if (!R.site.https) add(hc && hc.httpsWorks ? 'http_no_redirect' : 'not_https');
   if (hc && R.site.https && hc.httpOpens) add('http_no_redirect');
@@ -620,27 +723,41 @@ function analyze(R, rawPages) {
   if (R.robots.blocksAll) add('robots_blocks_all');
   if (!R.sitemap.found) add('sitemap_missing'); else if (R.robots.found && !R.robots.sitemapListed) add('sitemap_not_in_robots');
   if (R.soft404) add('soft_404');
-  const brokenTo = new Set(R.linkCheck.broken.map((b) => b.to));
-  add('pages_error', rawPages.filter((p) => !p.offsite && isDead(p.status) && !brokenTo.has(p.url)).map((p) => p.url));
+  if (shells.length) add('js_only', shells.map((p) => p.url), {}, shells.length * 2 >= opened.length ? 'high' : 'medium');
+  // Dead pages: a few links to a page that is gone are a small repair; when a good part of the website is gone, that is the finding.
+  const broken = R.linkCheck.broken; const gone = [...new Set([...rawPages.filter((p) => !p.offsite && isDead(p.status)).map((p) => p.url), ...broken.map((b) => b.to)])]; const asked = Math.max(1, rawPages.length + R.linkCheck.checked);
+  const linkedDead = new Set(broken.map((b) => b.to)); const many = gone.length >= 3 && gone.length * 4 >= asked;
+  add('pages_error', many ? gone : gone.filter((u) => !linkedDead.has(u)), {}, many && gone.length * 2 > asked ? 'critical' : 'high', many && gone.length * 2 > asked ? 'most' : undefined);
+  if (broken.length && !many) addCount('broken_links', broken.length, { x: broken.length }, broken.map((b) => b.to + '  ←  ' + b.from), broken.length < 3 ? 'low' : undefined);
   add('pages_unchecked', rawPages.filter((p) => !p.offsite && REFUSED.has(p.status)).map((p) => p.url));
-  const dead = R.linkCheck.broken; if (dead.length) addCount('broken_links', dead.length, { x: dead.length }, dead.map((b) => b.to + '  ←  ' + b.from), dead.length < 3 ? 'low' : undefined);
-  if (R.linkCheck.redirectLinks >= 2) addCount('redirect_links', R.linkCheck.redirectLinks, { x: R.linkCheck.redirectLinks });
-  const hidden = pages.filter((p) => p.noindex); const listed = hidden.filter((p) => p.inSitemap && !UTILITY.test(nameOf(p)));
-  if (hidden.length && (home.noindex || (pages.length >= 4 && hidden.length > pages.length / 2))) add('noindex', hidden.map((p) => p.url), {}, 'critical', 'main');
+  const hops = R.linkCheck.redirectLinks + (hc && hc.httpRedirects ? new Set(pages.flatMap((p) => p._plain || [])).size : 0); if (hops >= 2) addCount('redirect_links', hops, { x: hops });
+  if (R.closedPages.length && !R.robots.blocksAll) { const all = R.closedShare > 0.6; if (R.closedListed || R.closedPages.length >= 3) add('robots_blocks_pages', R.closedPages, { x: R.closedPages.length }, all ? 'critical' : R.closedListed ? 'high' : 'medium'); }
+  // noindex: closing legal pages and tag lists is normal. It is the main finding when the home page or most of the other pages are closed.
+  const hidden = opened.filter((p) => p.noindex); const useful = (p) => p === home || (!isUtility(p) && !ARCHIVE.test(safeDecode(p.url))); const matter = opened.filter(useful); const shut = matter.filter((p) => p.noindex); const listed = shut.filter((p) => p.inSitemap);
+  if (home.noindex || (shut.length >= 3 && shut.length * 2 > matter.length)) add('noindex', shut.map((p) => p.url), {}, 'critical', 'main');
   else if (listed.length) add('noindex', listed.map((p) => p.url), {}, 'high', 'listed'); else add('noindex', hidden.map((p) => p.url));
+  // Canonical tags. The same page can have a second address; another page with other content must not be named as the original.
+  const at = new Map(); for (const p of pages) for (const k of [keyOf(p.url), keyOf(p.final || p.url)]) if (!at.has(k)) at.set(k, p); const me = (p) => keyOf(p.final || p.url);
+  const wrong = []; const names = new Map(); for (const p of pages) { if (!p.canonical || PAGED.test(p.url) || keyOf(p.canonical) === me(p) || stemOf(keyOf(p.canonical)) === stemOf(me(p))) continue; const t = at.get(keyOf(p.canonical)); const part = t ? shared(p._grams, t._grams) : null; if (t && t !== p && (part != null ? part < 0.5 || (part < 0.95 && t.title !== p.title) : t === home && t.title !== p.title && p.words > 0)) { wrong.push(p); names.set(t.final || t.url, (names.get(t.final || t.url) || 0) + 1); } }
+  const target = [...names].sort((a, b) => b[1] - a[1])[0]; if (wrong.length) add('canonical_other', wrong.map((p) => p.url), { x: safeDecode(target[0]) }, wrong.length >= 3 || wrong.length * 4 >= pages.length ? 'high' : 'medium');
+  // One page at two addresses, both in use: linked, or listed in the sitemap.
+  const twins = []; const second = new Set(); const used = new Set(rawPages.flatMap((p) => (p._internal || []).map(keyOf))); const live = (p) => p === home || p.inSitemap || used.has(keyOf(p.url));
+  for (let i = 0; i < pages.length; i++) for (let j = i + 1; j < pages.length; j++) { const a = pages[i]; const b = pages[j]; if (second.has(b) || second.has(a) || a.title !== b.title || a.lang !== b.lang || !live(a) || !live(b)) continue; const part = shared(a._grams, b._grams); if (part != null && part >= 0.95 && Math.abs(a._grams.size - b._grams.size) <= 0.05 * a._grams.size) { second.add(b); twins.push(b); a.twin = true; b.twinOf = a.final || a.url; } }
+  add('address_twice', twins.map((p) => `${p.final || p.url}  =  ${p.twinOf}`));
+  const moved = pages.filter((p) => p.canonical && new URL(p.canonical).host.toLowerCase() !== R.site.host.toLowerCase() && siteName(new URL(p.canonical).host) === siteName(R.site.host)); if (hc && hc.altRedirects && moved.length) add('canonical_redirect', moved.map((p) => p.url), { x: hc.altHost, y: R.site.host });
   add('canonical_missing', pick((p) => !p.canonical && !p.noindex));
   add('canonical_cross', pick((p) => p.canonical && siteName(new URL(p.canonical).host) !== siteName(R.site.host)));
   const times = pages.map((p) => p.ms).filter((x) => x != null).sort((x, y) => x - y); const middle = times[Math.floor(times.length / 2)];
   if (times.length >= 5 && middle > 1800) addCount('slow_server', times.length, { x: (middle / 1000).toFixed(1), n: times.length });
   const active = pick((p) => p.mixedActive > 0); if (active.length) add('mixed_content', active); else add('mixed_content', pick((p) => p.mixed > 0), {}, 'low', 'media');
-  add('no_viewport', pick((p) => !p.viewport));
+  add('no_viewport', pick((p) => !p.viewport)); if (!issues.some((i) => i.id === 'no_viewport')) add('no_viewport', pick((p) => p.fixedWidth), {}, 'high', 'fixed');
   add('lang_missing', pick((p) => !p.lang));
   add('lang_mismatch', pick((p) => p.lang && p.words > 80 && ((/^en/i.test(p.lang) && p.ar > 0.6) || (/^ar/i.test(p.lang) && p.ar < 0.2))));
   const inArabic = pages.filter((p) => p.words > 80 && p.ar > 0.6); const inEnglish = pages.filter((p) => p.words > 80 && p.ar < 0.2); const arPages = inArabic.length; const enPages = inEnglish.length;
   // The same page in two languages: equal addresses once the language part (/ar/, /en/, ?lang=) is taken out.
   const bare = (p) => { const x = new URL(p.final || p.url); return samePath(x.pathname).toLowerCase().split('/').filter((d) => d && !/^(ar|en|arabic|english)([-_][a-z]{2})?$/.test(d)).join('/') + x.search.replace(/[?&](lang|language|locale|hl)=[^&]*/gi, ''); };
-  const english = new Set(inEnglish.map(bare));
-  if (inArabic.some((p) => english.has(bare(p))) && !R.sitemap.hreflang && !pages.some((p) => p.hreflang && p.hreflang.length)) add('no_hreflang');
+  const english = new Map(inEnglish.map((p) => [bare(p), p])); const tagged = (p) => p && p.hreflang && p.hreflang.length > 0;
+  if (!R.sitemap.hreflang && inArabic.some((p) => { const o = english.get(bare(p)); return o && !tagged(p) && !tagged(o); })) add('no_hreflang');
   if (!issues.some((i) => i.id === 'host_duplicate')) add('host_mixed_links', pick((p) => p.hostMix > 0)); // the same cause is told once
   add('deep_pages', pick((p) => p.depth != null && p.depth > 3));
   if (R.orphans && R.orphans.length) addCount('orphan_pages', R.orphans.length, { x: R.orphans.length }, R.orphans);
@@ -648,7 +765,8 @@ function analyze(R, rawPages) {
   // on-page
   add('title_missing', pick((p) => !p.title));
   // Pages that Google is told to skip or to read as a copy, and page 2 of a list, may repeat a title.
-  const own = pages.filter((p) => !p.noindex && !PAGED.test(p.url) && (!p.canonical || keyOf(p.canonical) === keyOf(p.final || p.url)));
+  // A second address of the same page is told as such (address_twice).
+  const copies = new Set(wrong); const own = pages.filter((p) => !p.noindex && !PAGED.test(p.url) && !second.has(p) && (!p.canonical || copies.has(p) || stemOf(keyOf(p.canonical)) === stemOf(me(p))));
   const dup = (field) => { const said = (p) => (p[field] || '').trim().toLowerCase(); const m = new Map(); own.forEach((p) => { const v = said(p); if (v) m.set(v, (m.get(v) || 0) + 1); }); return own.filter((p) => said(p) && m.get(said(p)) > 1).map((p) => p.url); };
   add('title_duplicate', dup('title'));
   const dull = pick((p) => p.title && !p.noindex && GENERIC_TITLE.test(p.title.trim()));
@@ -658,37 +776,41 @@ function analyze(R, rawPages) {
   add('desc_length', pick((p) => p.desc && (p.desc.length < 70 || p.desc.length > 165)));
   add('h1_missing', pick((p) => !p.h1n));
   add('h1_multiple', pick((p) => p.h1n > 1));
-  const noAlt = pages.reduce((n, p) => n + (p.noAlt || 0), 0);
+  const noAlt = new Set(pages.flatMap((p) => p._noAlt || [])).size;
   add('img_alt', pick((p) => p.noAlt > 0), { x: noAlt });
   add('img_dims', pick((p) => p.imgs && p.noDims / p.imgs > 0.5));
   add('og_missing', pick((p) => !p.og));
   // content (shown, not scored)
-  add('thin_content', pages.filter((p) => !p.noindex && p.words < 300 && !UTILITY.test(nameOf(p))).map((p) => p.url));
+  add('thin_content', pages.filter((p) => !p.noindex && p.words < 300 && !isUtility(p)).map((p) => p.url));
   const indexable = Math.max(pages.filter((p) => !p.noindex).length, R.sitemap.urls);
-  if (indexable < 10) add('few_pages', null, { x: indexable });
+  if (indexable < 10 && R.crawl.complete) siteWide('few_pages', { x: indexable });
   const articleData = (p) => (p._objs || []).filter((o) => typesOf(o).some((t) => ARTICLE_TYPES.includes(t)));
-  if (!rawPages.some((p) => articleData(p).length || BLOG_PATH.test(safeDecode(p.url)))) add('no_blog');
+  // An article: a page inside a blog folder, or with the data of a post. Some plug-ins put "Article" on every page, the home page too: then it proves nothing.
+  const isRoot = (p) => /^\/((ar|en|arabic|english)([-_][a-z]{2})?\/?)?(index\.\w+)?(\?|$)/i.test(pathOf(p)); const everywhere = isRoot(home) && articleData(home).length > 0;
+  const isArticle = (p) => {
+    if (isRoot(p) || p.list || PAGED.test(p.url)) return false; const data = articleData(p); if (data.length > 1) return false;
+    if (data.length === 1 && (!everywhere || typesOf(data[0]).some((t) => POST_TYPES.includes(t)))) return true;
+    const path = pathOf(p); const m = BLOG_PATH.exec(path); return !!m && path.length > m.index + m[0].length && !/^(category|tag|author|page|تصنيف|وسم)(\/|$)/i.test(path.slice(m.index + m[0].length));
+  };
+  if (!pages.some((p) => isArticle(p) || p.blogLink || BLOG_PATH.test(pathOf(p)))) siteWide('no_blog');
   // business details on the site
   const E = R.entity;
-  if (!E.found) add('no_entity_schema');
-  else {
-    if (!E.local) add('org_not_local');
-    if (!E.microdata) {
-      const miss = []; if (!E.named) miss.push('name'); if (!E.address) miss.push('address'); const needed = miss.length > 0;
-      if (!E.telephone) miss.push('telephone'); if (E.local && !E.hours) miss.push('openingHours'); if (E.local && !E.geo) miss.push('geo');
-      if (miss.length) add('schema_incomplete', null, { x: miss.join(', ') }, needed ? 'medium' : miss.length === 1 && miss[0] === 'geo' ? 'info' : 'low');
-      if (!E.sameAs) add('no_sameas');
-    }
+  // Google asks a LocalBusiness for a name and an address, an Organization for nothing. Markup with gaps is never worse than no markup, so one finding takes points.
+  if (!E.found) siteWide('no_entity_schema');
+  else if (!E.local) siteWide('org_not_local');
+  else if (!E.microdata) {
+    const miss = []; if (!E.named) miss.push('name'); if (!E.address) miss.push('address'); if (!E.telephone) miss.push('telephone'); const small = !miss.length; if (!E.hours) miss.push('openingHours'); if (!E.geo) miss.push('geo');
+    if (miss.length) siteWide('schema_incomplete', { x: miss.join(', ') }, small ? 'info' : 'low'); if (!E.sameAs) siteWide('no_sameas');
   }
   add('schema_errors', pick((p) => p.schemaErr > 0));
-  if (!pages.some((p) => p.tel > 0)) add('no_tel');
-  if (!pages.some((p) => p.wa > 0)) add('no_whatsapp');
-  if (!pages.some((p) => p.map > 0)) add('no_map');
+  if (!pages.some((p) => p.tel > 0)) siteWide('no_tel');
+  if (!pages.some((p) => p.wa > 0)) siteWide('no_whatsapp');
+  if (!pages.some((p) => p.map > 0)) siteWide('no_map');
   const phones = new Set(pages.flatMap((p) => p.phones || []));
   if (phones.size > 3) add('phones_many', null, { x: phones.size });
   // AI readiness. The search crawlers decide whether a site can be found; the "-user" ones only open a page someone asked about.
   if (R.robots.aiBlocked.length) add('ai_bots_blocked', null, { x: R.robots.aiBlocked.join(', ') }, R.robots.aiBlocked.some((b) => !/-user$/.test(b)) ? 'high' : 'medium');
-  if (!pages.some((p) => p.faq)) add('no_faq');
+  if (!pages.some((p) => p.faq)) siteWide('no_faq');
   const subs = pages.reduce((n, p) => n + (p.subHeads || 0), 0); const qs = pages.reduce((n, p) => n + (p.qHeads || 0), 0);
   if (subs >= 10 && qs / subs < 0.1) add('few_questions');
   if (!R.llms) add('no_llms');
@@ -696,39 +818,38 @@ function analyze(R, rawPages) {
   const gp = pages.filter((p) => p.geo && p.geo.applicable && !p.noindex);
   const gpick = (f) => gp.filter(f).map((p) => p.url);
   add('geo_below_bar', gpick((p) => !p.geo.pass));
-  // An article: one Article in the code, or a page inside a blog folder. The list of articles is not one.
-  const isArticle = (p) => { if (articleData(p).length) return articleData(p).length === 1; const path = safeDecode(new URL(p.final || p.url).pathname); const m = BLOG_PATH.exec(path); return !!m && !/^(category|tag|author|page|تصنيف|وسم)?(\/|$)/i.test(path.slice(m.index + m[0].length)); };
   add('geo_no_date', gpick((p) => isArticle(p) && !p.geo.m.machineDate && !p.geo.m.visibleDate));
-  add('geo_no_sources', gpick((p) => isArticle(p) && p.geo.m.words >= 300 && p.geo.m.cites === 0 && p.geo.m.attrib === 0));
+  add('geo_no_sources', gpick((p) => isArticle(p) && p.geo.m.words >= 300 && !p.geo.m.sourced));
   add('geo_no_stats', gpick((p) => p.geo.m.stats === 0));
   add('geo_no_quotes', gpick((p) => p.geo.m.words >= 400 && p.geo.m.quotes === 0));
-  add('geo_not_answer_first', gpick((p) => !p.geo.m.answerFirst));
+  add('geo_not_answer_first', gpick((p) => isArticle(p) && !p.geo.m.topicEarly));
   add('geo_long_paragraphs', gpick((p) => p.geo.m.longParas > 0));
   const stuffed = gp.filter((p) => p.geo.m.stuffing);
-  add('geo_stuffing', stuffed.map((p) => p.url), { x: stuffed.length ? stuffed[0].geo.m.topTerm : '' });
+  add('geo_stuffing', stuffed.map((p) => p.url), stuffed.length ? { x: stuffed[0].geo.m.topTerm, n: stuffed[0].geo.m.topCount } : {});
   add('geo_promo', gpick((p) => p.geo.m.words && p.geo.m.promo / p.geo.m.words * 100 > 1.2));
   add('no_author', gpick((p) => isArticle(p) && !p.geo.m.author));
-  add('geo_no_author', gpick((p) => !isArticle(p) && !p.geo.m.author && !p.about));
+  if (gp.length && !pages.some((p) => p.about || p.geo.m.author)) siteWide('geo_no_author');
   // Hiding instructions, characters or text is manipulation; the same thing in plain sight can be an article about it or a mistake.
   const risky = (types, f = () => true) => pages.filter((p) => p.geo && p.geo.risks.some((r) => types.includes(r.type) && f(r)));
   add('geo_injection', risky(['injection']).map((p) => p.url));
   const uni = risky(['tags', 'bidi', 'zw']);
   add('geo_hidden_unicode', uni.map((p) => p.url), {}, risky(['tags']).length ? 'critical' : 'medium');
-  const junk = risky(['garbage']); add('geo_garbage', junk.map((p) => p.url), {}, risky(['garbage'], (r) => r.hidden).length ? 'high' : 'medium');
-  add('geo_hidden_text', risky(['hidden']).map((p) => p.url));
+  add('geo_garbage', risky(['garbage'], (r) => !r.hidden).map((p) => p.url));
+  add('geo_hidden_text', risky(['hidden']).map((p) => p.url)); add('geo_hidden_links', risky(['links']).map((p) => p.url));
   const pillarAvg = {};
   for (const pl of SeoGeo.PILLARS) pillarAvg[pl.id] = gp.length ? Math.round((gp.reduce((s, p) => s + p.geo.bands[pl.id], 0) / gp.length) * 10) / 10 : null;
   R.geo = { version: SeoGeo.VERSION, pages: gp.length, avg: gp.length ? Math.round((gp.reduce((s, p) => s + p.geo.G, 0) / gp.length) * 1000) / 1000 : null, pass: gp.filter((p) => p.geo.pass).length,
     hits: gp.length ? Math.round((gp.reduce((s, p) => s + p.geo.hits, 0) / gp.length) * 10) / 10 : null, pillars: pillarAvg, risks: pages.reduce((s, p) => s + (p.geo ? p.geo.risks.length : 0), 0),
     weakest: Object.entries(pillarAvg).filter(([, v]) => v != null).sort((a, b) => a[1] - b[1]).slice(0, 4).map(([k]) => k) };
+  for (const p of pages) { delete p.twin; delete p.twinOf; }
   R.issues = issues.concat(speedIssues(R.psi));
   finalize(R);
   const avg = (f) => Math.round(pages.reduce((s, p) => s + (f(p) || 0), 0) / N);
   R.stats = {
-    pagesOk: pages.length, avgWords: avg((p) => p.words), avgMs: avg((p) => p.ms), images: pages.reduce((s, p) => s + (p.imgs || 0), 0), imagesNoAlt: noAlt,
+    pagesOk: opened.length, pagesRead: pages.length, avgWords: avg((p) => p.words), avgMs: avg((p) => p.ms), images: pages.reduce((s, p) => s + (p.imgs || 0), 0), imagesNoAlt: noAlt,
     schemaTypes: [...new Set(pages.flatMap((p) => p.schema || []))].slice(0, 20), phones: [...phones].slice(0, 40),
     whatsapp: pages.some((p) => p.wa > 0), clickToCall: pages.some((p) => p.tel > 0), map: pages.some((p) => p.map > 0), faq: pages.some((p) => p.faq),
-    arabicPages: arPages, englishPages: enPages,
+    arabicPages: pages.filter((p) => p.words >= 15 && p.ar > 0.5).length, englishPages: pages.filter((p) => p.words >= 15 && p.ar <= 0.5).length,
   };
 }
 const safeDecode = (s) => { try { return decodeURIComponent(s); } catch (e) { return s; } };
@@ -753,7 +874,7 @@ export function applyPsi(R, psi) {
 
 export function summarize(R) {
   return {
-    site: R.site.final, grade: R.grade, scores: R.scores, scoring: R.scoring, critical: R.critical, pages: R.crawl.fetched, sitemapUrls: R.sitemap.urls, durationSec: R.durationSec,
+    site: R.site.final, grade: R.grade, scores: R.scores, points: R.points, scoring: R.scoring, critical: R.critical, coverage: R.coverage, pages: R.crawl.fetched, sitemapUrls: R.sitemap.urls, durationSec: R.durationSec,
     psi: R.psi && !R.psi.error ? { performance: R.psi.performance, lcp: R.psi.lcp, cls: R.psi.cls, tbt: R.psi.tbt, seo: R.psi.seo } : R.psi,
     entity: R.entity, robots: R.robots, quickWins: R.quickWins, geo: R.geo,
     issues: R.issues.map((i) => ({ id: i.id, sev: i.sev, count: i.count, en: i.en })), stats: R.stats,

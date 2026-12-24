@@ -117,8 +117,9 @@ export const SeoGeo = (() => {
   // from Windows come with an override around digits. None of these is a risk.
   const BIDI = /\u202E[^\u202C]*\p{L}|\u202D[^\u202C]*\p{L}/u;
   const ZWRUN = /[\u200B\u200C\u200D\u2060\uFEFF]{12,}/; // a hidden message needs a long run; page builders leave two or three
+  const FLAT = /(?:^|;)\s*(?:max-)?(?:height|width)\s*:\s*[01](?:px)?\s*(?:!important)?\s*(?:;|$)/i; // 0 or 1 px high; only with overflow:hidden
   const HIDE_STYLE = /display\s*:\s*none|visibility\s*:\s*hidden|font-size\s*:\s*0(?:px|em|rem|pt)?\s*(;|$)|opacity\s*:\s*0(?:\.0+)?\s*(;|$)|(?:left|top|text-indent|margin-left)\s*:\s*-\d{3,}px|clip\s*:\s*rect\(\s*0|transform\s*:\s*scale\(\s*0\s*\)/i;
-  const AWAY = /font-size\s*:\s*0(?:px|em|rem|pt)?\s*(;|$)|(?:left|top|right|text-indent|margin-left)\s*:\s*-\d{3,}px|clip\s*:\s*rect\(\s*0|height\s*:\s*0(?:px)?\s*(;|$)/i;
+  const AWAY = /font-size\s*:\s*0(?:px|em|rem|pt)?\s*(;|$)|(?:left|top|right|text-indent|margin-left)\s*:\s*-\d{3,}px|clip\s*:\s*rect\(\s*0/i;
   const HIDE_CLASS = /(^|\s)(hidden|d-none|hide|is-hidden|visually-hidden|sr-only|screen-reader-text|invisible)(\s|$)/i;
   const UI_WIDGET = /(accordion|collapse|tab|panel|faq|answer|modal|dialog|dropdown|menu|drawer|offcanvas|popup|tooltip|carousel|slide|mobile-nav|navbar|cookie)/i;
 
@@ -192,7 +193,7 @@ export const SeoGeo = (() => {
       const tag = (el.tagName || '').toLowerCase();
       if (['script', 'style', 'template', 'noscript', 'svg', 'path', 'dialog', 'option', 'iframe'].includes(tag)) continue;
       const cls = at(el, 'class');
-      const hiddenNow = HIDE_STYLE.test(at(el, 'style')) || el.hasAttribute('hidden') || (HIDE_CLASS.test(cls) && !/(^|\s)(sm|md|lg|xl|2xl):(block|flex|grid|inline|inline-block|table|contents)|d-(sm|md|lg|xl|xxl)-(block|flex|grid|inline)/.test(cls));
+      const css = at(el, 'style'); const flat = FLAT.test(css) && /overflow\s*:\s*hidden/i.test(css); const hiddenNow = flat || HIDE_STYLE.test(css) || el.hasAttribute('hidden') || (HIDE_CLASS.test(cls) && !/(^|\s)(sm|md|lg|xl|2xl):(block|flex|grid|inline|inline-block|table|contents)|d-(sm|md|lg|xl|xxl)-(block|flex|grid|inline)/.test(cls));
       if (!hiddenNow) continue;
       const pieces = piecesOf(el); const txt = pieces.map((p) => p.x).join(' '); if (!txt) continue;
       const order = orderIn(txt, true); if (order) { add('injection', txt.slice(Math.max(0, txt.indexOf(order) - 40)), true); continue; }
@@ -202,7 +203,7 @@ export const SeoGeo = (() => {
       const plain = words >= 30 ? piecesOf(el, PLAIN) : []; const lines = searchLines(plain); const rep = repeated(plain); // a closed menu is full of links, a list of search phrases is not
       if (lines.length) add('hidden', lines.slice(0, 3).map((x) => x.trim()).join(' | '), true); else if (stuffed(rep)) add('hidden', rep.phrase, true);
       const out = Array.from(el.querySelectorAll('a[href]')).map((a) => { try { const u = new URL(at(a, 'href'), pageUrl || 'https://x.invalid/'); return /^https?:$/.test(u.protocol) && !same(host(u.href), own) && !SOCIAL.test(host(u.href)) && !CHAT.test(u.href) ? { h: host(u.href), w: wordsOf(t(a)).length } : null; } catch (e) { return null; } }).filter(Boolean);
-      const sites = new Set(out.map((x) => x.h)).size; const linkW = out.reduce((n, x) => n + x.w, 0); const away = AWAY.test(at(el, 'style')); // moved off the screen or made 0 px high: no button shows it again
+      const sites = new Set(out.map((x) => x.h)).size; const linkW = out.reduce((n, x) => n + x.w, 0); const away = flat || AWAY.test(css); // moved off the screen or made 0 px high: no button shows it again
       if (sites >= (away ? 3 : 6) && out.length >= (away ? 3 : 10) && linkW * 2 >= words) add('links', [...new Set(out.map((x) => x.h))].slice(0, 5).join(', '), true);
     }
     const bc = body.cloneNode(true); for (const el of Array.from(bc.querySelectorAll(NOISE + ',code,pre,textarea'))) el.remove();

@@ -99,7 +99,7 @@ export async function auditSite(site, { fetch: realFetch, store, area = 'audits'
       for (const a of answers) if (a.method === 'GET' && a.redirect === 'follow' && ms.has(a.url)) { a.total = ms.get(a.url); ms.delete(a.url); }
     }
     store.jsonl(`${area}/${name}/answers.jsonl.gz`, answers); const asked = answers.length;
-    if (!result) return no(error, true);
+    if (!result) return no(error, !/refused our checker \(answer (401|403|405|451)\)/.test(error)); // a firewall does not change its mind in an hour
     if (polite.state.outages > outages) return no('our internet connection was down during this audit', true);
     const away = answers.find((a) => a.closed && a.refused != null && a.redirect === 'follow'); if (away) return no(`robots.txt of ${new URL(away.url).host} answered ${away.refused ? 'HTTP ' + away.refused : 'nothing'}: left alone`, true);
     const first = answers[0]; if (isWall(first.text)) return no('the home page is a bot check, not the website', true);

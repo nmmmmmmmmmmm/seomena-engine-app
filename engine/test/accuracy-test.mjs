@@ -5,7 +5,7 @@ import { DOMParser } from 'linkedom';
 import { decodeBytes, declaredCharset, bodyText, wholePage } from '../src/decode.js';
 import { runAudit, parseRobots, rulesFor, robotsAllowed, pageSpeed } from '../src/engine.js';
 import { robotsTest } from '../src/tools.js';
-import { comparable, scoreOn, finalize, SCORING, WEIGHTS } from '../src/scoring.js';
+import { comparable, overallOf, finalize, gradeOf, SCORING } from '../src/scoring.js';
 import { renderReport } from '../src/report.js';
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
@@ -101,27 +101,34 @@ test('PageSpeed: a key that Google repeats never stays in the error text', async
 });
 
 // ---- scores that may be compared ----
-const parts = (speed, tech = 80) => { const s = { tech, onpage: 90, content: 70, local: 60, ai: 100, geo: 50, speed }; return { ...s, overall: scoreOn(s) }; };
+const parts = (speed, tech = 80) => { const points = { tech: 100 - tech, onpage: 8, content: 0, local: 4, ai: 0, geo: 4, speed: speed == null ? null : (100 - speed) / 10 }; return { points, scores: { tech, onpage: 92, content: null, local: 96, ai: 100, geo: 96, speed, overall: overallOf(points) } }; };
 test('scores: a part that was not measured is left out of every score before they are compared', () => {
-  const list = [{ date: 'a', scores: parts(20), scoring: SCORING }, { date: 'b', scores: parts(null), scoring: SCORING }, { date: 'c', scores: parts(90, 40), scoring: SCORING }];
+  const list = [{ date: 'a', ...parts(20), scoring: SCORING }, { date: 'b', ...parts(null), scoring: SCORING }, { date: 'c', ...parts(90, 40), scoring: SCORING }];
   assert.notEqual(list[0].scores.overall, list[1].scores.overall, 'the same website looks different only because speed is missing');
   const C = comparable(list); assert.deepEqual(C.without, ['speed']); assert.equal(C.left, 0); assert.equal(C.rows[0].value, C.rows[1].value); assert.equal(C.rows[1].value, list[1].scores.overall); assert.ok(C.rows[2].value < C.rows[1].value, 'the real change stays');
   assert.deepEqual(comparable(list.slice(0, 1)), { rows: [{ ...list[0], value: list[0].scores.overall }], without: [], left: 0 });
 });
 test('scores: results of another rule set, or without their parts, are never in the same line', () => {
-  const old = (speed) => ({ scores: parts(speed), scoring: '1.9' }); const now = { scores: parts(50), scoring: SCORING }; const imported = { score: 99 };
+  const old = (speed) => ({ scores: parts(speed).scores, scoring: '1.9' }); const now = { ...parts(50), scoring: SCORING }; const imported = { score: 99 };
   assert.deepEqual([comparable([old(50), imported, now])].map((c) => [c.rows.length, c.left]), [[1, 2]]);
-  assert.deepEqual([comparable([old(null), old(50), imported])].map((c) => [c.rows.length, c.left, c.without.length]), [[1, 2, 0]], 'the weights of an old rule set are gone, so nothing is counted again');
+  assert.deepEqual([comparable([old(null), old(50), imported])].map((c) => [c.rows.length, c.left, c.without.length]), [[1, 2, 0]], 'an old result does not say how many points each part took, so nothing is counted again');
+  assert.equal(comparable([now, { scores: { ...now.scores, overall: null }, scoring: SCORING }]).rows.length, 1, 'a website that could not be read has no score');
   assert.equal(comparable([imported]).left, 1); assert.deepEqual(comparable([]), { rows: [], without: [], left: 0 });
 });
 test('scores: finalize names the rule set, and a part without a weight has no score', () => {
   const R = finalize({ issues: [{ id: 'x', cat: 'tech', sev: 'high', scope: 'site', share: 1, count: 1, effort: 1 }], psi: { performance: 40 }, geo: { avg: 0.9 } });
-  assert.equal(R.scoring, SCORING); assert.equal(R.scores.tech, 82); assert.equal(R.scores.speed, 40); assert.equal(WEIGHTS.content, 0); assert.equal(R.scores.content, null);
+  assert.equal(R.scoring, SCORING); assert.equal(R.scores.tech, 82); assert.equal(R.scores.speed, 40); assert.equal(R.scores.content, null); assert.deepEqual([R.points.tech, R.points.speed, R.scores.overall, R.grade], [18, 0, 82, 'B']);
+});
+test('scores: every finding takes its points from the whole, and an unread website has no score', () => {
+  const issue = (cat, sev, share = 1, scope = 'page') => ({ id: cat + sev, cat, sev, scope, share, count: 1, effort: 1 }); const run = (issues, more = {}) => finalize({ issues, psi: null, geo: { pages: 1 }, ...more });
+  assert.equal(run([]).scores.overall, 100); assert.equal(run([issue('geo', 'high')]).scores.overall, 82, 'hidden links to casinos on every page'); assert.equal(run([issue('geo', 'high', 0.01)]).scores.overall, 94, 'on one page of a hundred');
+  assert.equal(run([issue('tech', 'low', 1, 'site'), issue('onpage', 'low', 1, 'site'), issue('ai', 'info', 1, 'site')]).scores.overall, 92); assert.equal(run(Array.from({ length: 9 }, () => issue('tech', 'high'))).scores.overall, 0);
+  const dark = run([issue('tech', 'high')], { coverage: { known: false } }); assert.deepEqual([dark.scores.overall, dark.grade, dark.scores.onpage, dark.scores.tech], [null, null, null, 82]); assert.deepEqual([90, 75, 60, 40, 39, null].map(gradeOf), ['A', 'B', 'C', 'D', 'F', null]);
 });
 test('scores: a critical finding is not hidden behind the parts that are fine', () => {
   const issue = (sev) => ({ id: 'x', cat: 'tech', sev, scope: 'site', share: 1, count: 1, effort: 1 }); const run = (sev) => finalize({ issues: [issue(sev)], psi: { performance: 90 }, geo: { pages: 1 } });
-  assert.deepEqual([run('high').critical, run('critical').critical], [false, true]); assert.ok(run('high').scores.overall > 90); assert.equal(run('critical').scores.overall, 40); assert.equal(run('critical').grade, 'D');
-  const item = (R, speed) => ({ scores: { ...R.scores, speed }, scoring: R.scoring, critical: R.critical }); assert.deepEqual(comparable([item(run('critical'), null), item(run('high'), 90)]).rows.map((r) => r.value).map((v) => v > 40), [false, true]);
+  assert.deepEqual([run('high').critical, run('critical').critical], [false, true]); assert.equal(run('high').scores.overall, 82); assert.equal(run('critical').scores.overall, 40); assert.equal(run('critical').grade, 'D');
+  const item = (R, speed) => ({ scores: { ...R.scores, speed }, points: { ...R.points, speed: speed == null ? null : 0 }, scoring: R.scoring, critical: R.critical }); assert.deepEqual(comparable([item(run('critical'), null), item(run('high'), 90)]).rows.map((r) => r.value).map((v) => v > 40), [false, true]);
 });
 test('report: says when speed is not in the score', async () => {
   const real = globalThis.fetch; const parse = (h) => new DOMParser().parseFromString(h, 'text/html');

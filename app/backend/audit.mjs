@@ -70,7 +70,7 @@ export function resultCard(R) {
   const top = s.quickWins.map((id) => R.issues.find((x) => x.id === id)).filter(Boolean).slice(0, 5)
     .map((i) => ({ id: i.id, sev: i.sev, en: i.en, ar: i.ar, pages: i.scope === 'page' ? i.count : null }));
   return {
-    site: s.site, host: R.site.host, grade: s.grade, scores: s.scores, scoring: s.scoring, critical: s.critical, pages: s.pages, durationSec: s.durationSec,
+    site: s.site, host: R.site.host, grade: s.grade, scores: s.scores, points: s.points, scoring: s.scoring, critical: s.critical, coverage: s.coverage || null, pages: s.pages, durationSec: s.durationSec,
     geo: R.geo && R.geo.pages ? { avg: R.geo.avg, pass: R.geo.pass, pages: R.geo.pages } : null,
     psi: R.psi ? (R.psi.error ? { error: R.psi.error } : { performance: R.psi.performance, lcp: R.psi.lcp, cls: R.psi.cls, tbt: R.psi.tbt, seo: R.psi.seo }) : null,
     offsite: R.offsite ? { measured: R.offsite.measured, fix: R.offsite.fix, ok: R.offsite.ok, info: R.offsite.info, unknown: R.offsite.unknown, items: R.offsite.items.map(({ id, part, state, weight, en, fixEn, date, byEn }) => ({ id, part, state, weight, en, fixEn, date, byEn })) } : null,
@@ -78,8 +78,14 @@ export function resultCard(R) {
   };
 }
 
-// Short Arabic text for WhatsApp: score and 3 top fixes in plain words. No link (not even the domain).
+// Findings that Google's own pages tie to finding, reading, indexing or showing a page (research/RULES-EVIDENCE.md). The others help visitors,
+// screen readers or other machines; Google says of some of them that they do not change the ranking.
+const FOR_GOOGLE = new Set(['not_https', 'http_no_redirect', 'host_duplicate', 'robots_error', 'robots_blocks_all', 'robots_blocks_pages', 'resources_blocked', 'sitemap_missing', 'pages_error', 'noindex', 'canonical_cross', 'canonical_other', 'canonical_redirect', 'address_twice', 'orphan_pages',
+  'title_missing', 'title_duplicate', 'no_viewport', 'no_hreflang', 'img_alt', 'lcp_slow', 'cls_high', 'geo_stuffing', 'geo_hidden_text', 'geo_hidden_links', 'geo_injection']);
+
+// Short Arabic text for WhatsApp: score and 3 top fixes in plain words. No link (not even the domain). It speaks of Google only when all three have to do with Google.
 export function whatsappSummary(score, top) {
-  const lines = top.slice(0, 3).map((i, n) => `${n + 1}. ${i.ar}`);
-  return `فحصت موقعكم، والنتيجة ${score} من 100.\nأهم 3 أشياء بتحسّن ظهوركم على جوجل:\n${lines.join('\n')}\nإذا بتحبوا، بشرحلكم كل نقطة هون على واتساب.`;
+  const list = top.slice(0, 3); if (score == null || !list.length) return ''; const lines = list.map((i, n) => `${n + 1}. ${i.ar}`);
+  const intro = list.length === 3 && list.every((i) => FOR_GOOGLE.has(i.id)) ? 'أهم 3 أشياء بتحسّن ظهوركم على جوجل:' : list.length === 1 ? 'أهم ملاحظة على الموقع:' : 'أهم الملاحظات على الموقع:';
+  return `فحصت موقعكم، والنتيجة ${score} من 100.\n${intro}\n${lines.join('\n')}\nإذا بتحبوا، بشرحلكم كل نقطة هون على واتساب.`;
 }

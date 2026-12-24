@@ -47,7 +47,9 @@ test('errors: a refusal, a bad moment or a server that dislikes HEAD is not an e
   assert.equal(of(moment, 'pages_error'), undefined); assert.equal(of(moment, 'broken_links'), undefined);
   const head = (m) => (m === 'HEAD' ? html('', 404) : page({ title: 'تفتح في المتصفح' })); const picky = await check({ '/x1/': head, '/x2/': head, '/x3/': head, '/x4/': head }); assert.equal(picky.linkCheck.checked, 4); assert.equal(of(picky, 'broken_links'), undefined);
   const two = await check({ '/x1/': page(), '/x2/': page() }); assert.deepEqual([level(two, 'broken_links'), of(two, 'broken_links').count], ['low', 2]);
-  const four = await check({}); assert.deepEqual([level(four, 'broken_links'), of(four, 'broken_links').count], ['medium', 4]);
+  // Four dead pages of nine are a good part of the website: told once, as pages that do not open. Beside twelve good pages they are broken links.
+  const four = await check({}); assert.deepEqual([level(four, 'pages_error'), of(four, 'pages_error').count, of(four, 'broken_links')], ['high', 4, undefined]);
+  const big = await crawl({ '/': page({ body: more + Array.from({ length: 14 }, (_, i) => `<a href="/ok${i}/">${i}</a>`).join(' ') }), ...Object.fromEntries(Array.from({ length: 14 }, (_, i) => [`/ok${i}/`, page({ title: `خدمة ${i} في العيادة` })])) }); assert.deepEqual([level(big, 'broken_links'), of(big, 'broken_links').count, of(big, 'pages_error')], ['medium', 4, undefined]);
 });
 
 test('redirects: a slash at the end or another spelling of Arabic letters is not a finding', async () => {
@@ -82,6 +84,7 @@ test('hosts: http and www are judged by what really opens', async () => {
   assert.equal(level(await auditOf({}, { hosts: { [H]: page() } }), 'http_no_redirect'), 'medium'); assert.equal(of(await auditOf({}, { hosts: { [H]: html('', 403) } }), 'http_no_redirect'), undefined); assert.equal(of(await auditOf({}), 'http_no_redirect'), undefined);
   const plain = await auditOf({}, { start: H, hosts: { [H]: page() } }); assert.equal(of(plain, 'not_https'), undefined, 'https opens as well'); assert.equal(level(plain, 'http_no_redirect'), 'medium');
   const only = await auditOf({ '/': () => html('', 525) }, { start: H, hosts: { [H]: page() } }); assert.equal(level(only, 'not_https'), 'critical');
+  const wall = await auditOf({ '/': () => html('', 403) }, { start: H, hosts: { [H]: page() } }); assert.equal(of(wall, 'not_https'), undefined, 'a refusal over https needs a certificate too');
 });
 
 test('canonical: another website counts, the same business name on another host does not', async () => {
@@ -137,7 +140,7 @@ test('business markup: microdata counts, medical types are local, and points fol
   const micro = await auditOf({ '/': page({ body: '<div itemscope itemtype="https://schema.org/Dentist"><span itemprop="name">النور</span></div>' }) }); for (const id of ['no_entity_schema', 'org_not_local', 'schema_incomplete', 'no_sameas']) assert.equal(of(micro, id), undefined, id);
   const with_ = (o) => auditOf({ '/': page({ head: ld({ '@context': 'https://schema.org', ...o }) }) }); const address = { '@type': 'PostalAddress', addressLocality: 'Amman' };
   assert.equal(of(await with_({ '@type': 'Dermatology', name: 'النور', address }), 'org_not_local'), undefined);
-  assert.equal(level(await with_({ '@type': 'Dentist', name: 'النور', telephone: '1' }), 'schema_incomplete'), 'medium'); assert.equal(level(await with_({ '@type': 'Dentist', name: 'النور', address }), 'schema_incomplete'), 'low');
+  assert.equal(level(await with_({ '@type': 'Dentist', name: 'النور', telephone: '1' }), 'schema_incomplete'), 'low'); assert.equal(level(await with_({ '@type': 'Dentist', name: 'النور', address }), 'schema_incomplete'), 'low');
   assert.equal(level(await with_({ '@type': 'Dentist', name: 'النور', address, telephone: '1', openingHours: 'Sa-Th 09:00-18:00' }), 'schema_incomplete'), 'info'); assert.equal(level(await auditOf({}), 'no_entity_schema'), 'low');
   assert.equal(of(await with_({ '@type': 'Dentist', name: 'النور', address }), 'no_sameas').cat, 'local');
 });

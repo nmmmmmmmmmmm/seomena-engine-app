@@ -25,6 +25,7 @@ export function renderReport(R, opts = {}) {
     fixFirst: ['ابدأ بهذه الإصلاحات', 'Fix these first'], all: ['كل الملاحظات', 'All findings'], speed: ['السرعة على الجوال (Google PageSpeed)', 'Mobile speed (Google PageSpeed)'],
     facts: ['حقائق عن الموقع', 'Site facts'], pagesT: ['الصفحات التي فُحصت', 'Pages checked'], fix: ['الإصلاح', 'Fix'], ex: ['أمثلة', 'Examples'],
     affected: ['الصفحات المتأثرة', 'Pages affected'], noIssues: ['لا توجد ملاحظات في هذا القسم', 'Nothing to fix here'], noSpeed: ['لم يعمل اختبار السرعة هذه المرة', 'The speed test did not run this time'], notes: ['ملاحظات بدون درجة', 'notes, no score'], notMeasured: ['لم تُقَس', 'not measured'], partial: ['لم تُقَس السرعة، والنتيجة محسوبة بدونها. لا تقارنها بنتيجة تشمل السرعة.', 'Speed was not measured and is not in the score. Do not compare it with a score that includes speed.'],
+    unread: ['لم نتمكن من قراءة أغلب صفحات الموقع، لذلك لا توجد نتيجة.', 'Most pages of the website could not be read, so there is no score.'],
     field: ['بيانات زوار حقيقيين (آخر 28 يوماً)', 'Real-user data (last 28 days)'], lab: ['اختبار مخبري', 'Lab test'],
     note: ['فحص آلي: الأرقام تقديرية، والمراجعة البشرية هي الخطوة التالية.', 'Automated check: numbers are estimates; a human review comes next.'],
     by: ['أُعدّ بواسطة محرك SEO MENA', 'Prepared with the SEO MENA Engine'],
@@ -37,7 +38,7 @@ export function renderReport(R, opts = {}) {
   const CAT = { tech: ['تقني', 'Technical'], onpage: ['عناصر الصفحة', 'On-page'], content: ['المحتوى', 'Content'], local: ['بيانات النشاط في الموقع', 'Business details on the site'], ai: ['جاهزية الذكاء الاصطناعي', 'AI readiness'], geo: ['وضوح المحتوى ومصداقيته', 'Clear and honest content'], speed: ['السرعة', 'Speed'] };
   const SEV = { critical: ['حرج', 'Critical'], high: ['عالٍ', 'High'], medium: ['متوسط', 'Medium'], low: ['منخفض', 'Low'], info: ['معلومة', 'Info'] };
   const color = (v) => (v == null ? 'var(--muted)' : v >= 70 ? 'var(--good)' : v >= 50 ? 'var(--warn)' : 'var(--bad)');
-  const verdict = (v) => (v >= 85 ? ['ممتاز — حافظ على هذا المستوى', 'Excellent — keep it up'] : v >= 70 ? ['جيد — مع تحسينات واضحة', 'Good — with clear improvements'] : v >= 55 ? ['متوسط — فرص كبيرة للتحسين', 'Average — big room to grow'] : v >= 40 ? ['ضعيف — يحتاج عملاً قريباً', 'Weak — needs work soon'] : ['ضعيف جداً — يحتاج عملاً عاجلاً', 'Poor — needs urgent work']);
+  const verdict = (v) => (v >= 90 ? ['مشاكل قليلة في الصفحات التي فحصناها', 'Few problems on the pages we checked'] : v >= 75 ? ['جيد — مع تحسينات واضحة', 'Good — with clear improvements'] : v >= 60 ? ['متوسط — فرص كبيرة للتحسين', 'Average — big room to grow'] : v >= 40 ? ['ضعيف — يحتاج عملاً قريباً', 'Weak — needs work soon'] : ['ضعيف جداً — يحتاج عملاً عاجلاً', 'Poor — needs urgent work']);
   const path = (u) => { try { const x = new URL(u); let p = x.pathname + x.search; try { p = decodeURIComponent(p); } catch (e) {} return p || '/'; } catch (e) { return u; } };
   const fmtDate = (d) => { try { return new Date(d).toISOString().slice(0, 10); } catch (e) { return ''; } };
   const sc = R.scores || {};
@@ -66,24 +67,25 @@ export function renderReport(R, opts = {}) {
       ${metric('الأداء', 'Performance', P.performance == null ? '—' : P.performance + '/100', P.performance == null ? null : P.performance >= 70)}
       ${metric('تحميل المحتوى الرئيسي LCP', 'Largest paint (LCP)', ms(P.lcp), P.lcp == null ? null : P.lcp <= 2500)}
       ${metric('اهتزاز الصفحة CLS', 'Layout shift (CLS)', P.cls == null ? '—' : P.cls.toFixed(2), P.cls == null ? null : P.cls <= 0.1)}
-      ${metric('زمن الحظر TBT', 'Blocking time (TBT)', P.tbt == null ? '—' : Math.round(P.tbt) + ' ms', P.tbt == null ? null : P.tbt <= 300)}
-      ${metric('نتيجة SEO في جوجل', "Google's SEO score", P.seo == null ? '—' : P.seo + '/100', P.seo == null ? null : P.seo >= 90)}
+      ${metric('زمن الحظر TBT', 'Blocking time (TBT)', P.tbt == null ? '—' : Math.round(P.tbt) + ' ms', P.tbt == null ? null : P.tbt <= 200)}
+      ${metric('فحوصات SEO الأساسية في Lighthouse', 'Basic SEO checks (Lighthouse)', P.seo == null ? '—' : P.seo + '/100', P.seo == null ? null : P.seo >= 90)}
       ${metric('سهولة الوصول', 'Accessibility', P.accessibility == null ? '—' : P.accessibility + '/100', P.accessibility == null ? null : P.accessibility >= 90)}
     </div>${P.field && (P.field.lcp || P.field.inp) ? `<p class="muted small">${T('field')}: LCP ${ms(P.field.lcp)} · INP ${P.field.inp == null ? '—' : P.field.inp + ' ms'} · CLS ${P.field.cls == null ? '—' : P.field.cls.toFixed(2)}</p>` : ''}`
     : `<p class="muted">${T('noSpeed')}${P && P.error ? ` <span dir="ltr">(${esc(P.error)})</span>` : ''}</p>`;
 
   const st = R.stats || {}; const E = R.entity || {};
-  const yn = (b) => (b ? `<b class="ok">${T('yes')}</b>` : `<b class="bad">${T('no')}</b>`);
+  const read = !R.coverage || R.coverage.known; // with most pages unread, "No" would be a guess
+  const yn = (b) => (b ? `<b class="ok">${T('yes')}</b>` : `<b class="bad">${T('no')}</b>`); const seen = (b) => (b || read ? yn(b) : `<b>${T('notMeasured')}</b>`);
   const fact = (ar, en, v) => `<div class="f"><span>${L(ar, en)}</span>${v}</div>`;
   const facts = `<div class="facts">
     ${fact('اتصال آمن HTTPS', 'Secure HTTPS', yn(R.site.https))}
     ${fact('ملف robots.txt', 'robots.txt', yn(R.robots.found))}
     ${fact('خريطة الموقع', 'XML sitemap', R.sitemap.found ? `<b class="ok">${R.sitemap.urls}</b>` : yn(false))}
-    ${fact('زر اتصال مباشر', 'Click-to-call', yn(st.clickToCall))}
-    ${fact('زر واتساب', 'WhatsApp button', yn(st.whatsapp))}
-    ${fact('خريطة جوجل', 'Google Map', yn(st.map))}
-    ${fact('أسئلة شائعة', 'FAQ', yn(st.faq))}
-    ${fact('ترميز النشاط التجاري', 'Business schema', E.found ? `<b class="ok" dir="ltr">${esc((E.types || []).join(', '))}</b>` : yn(false))}
+    ${fact('زر اتصال مباشر', 'Click-to-call', seen(st.clickToCall))}
+    ${fact('زر واتساب', 'WhatsApp button', seen(st.whatsapp))}
+    ${fact('خريطة جوجل', 'Google Map', seen(st.map))}
+    ${fact('أسئلة شائعة', 'FAQ', seen(st.faq))}
+    ${fact('ترميز النشاط التجاري', 'Business schema', E.found ? `<b class="ok" dir="ltr">${esc((E.types || []).join(', '))}</b>` : seen(false))}
     ${fact('روابط الحسابات sameAs', 'Profile links (sameAs)', E.found ? `<b>${E.sameAs || 0}</b>` : '—')}
     ${fact('صفحات عربية / إنجليزية', 'Arabic / English pages', `<b>${st.arabicPages || 0} / ${st.englishPages || 0}</b>`)}
     ${fact('صور بدون نص بديل', 'Images without alt', `<b>${st.imagesNoAlt || 0} / ${st.images || 0}</b>`)}
@@ -115,7 +117,7 @@ export function renderReport(R, opts = {}) {
     const from = (i) => (i.date ? `<span class="nw">${T('checkedOn')} <bdi dir="ltr">${esc(i.date)}</bdi></span>` : '') + (i.byEn && !mini ? `<br>${LT(i.byAr, i.byEn)}` : '') + (i.source && i.state === 'fix' && !mini ? `<br><a href="${esc(i.source)}">${T('googleSays')}</a>` : '');
     return `<section><h2>${T('off')}</h2><p class="chips">${chips}</p>${list.length ? `<table class="tbl off"><tbody>${list.map((i) => `<tr><td class="w1"><span class="pill ${STATE[i.state][2]}">${L(...STATE[i.state])}</span></td><td><p class="t">${LT(i.ar, i.en)}</p>${i.fixEn ? `<p class="fix">${LT(i.fixAr, i.fixEn)}</p>` : ''}</td><td class="small muted by">${from(i)}</td></tr>`).join('')}</tbody></table>` : ''}<p class="muted small">${T('offNote')} <a href="https://support.google.com/business/answer/7091" dir="ltr">support.google.com</a></p></section>`;
   })();
-  const v = sc.overall == null ? 0 : sc.overall; const vd = R.critical ? ['مشكلة حرجة: أصلحها أولاً', 'A critical problem: fix it first'] : verdict(v);
+  const none = sc.overall == null; const v = none ? 0 : sc.overall; const vd = none ? S.unread : R.critical ? ['مشكلة حرجة: أصلحها أولاً', 'A critical problem: fix it first'] : verdict(v);
   const cta = mini ? `<section class="cta"><h2>${T('ctaT')}</h2><p>${T('ctaP')}</p>${brand.whatsapp ? `<a class="btn" href="https://wa.me/${esc(String(brand.whatsapp).replace(/\D/g, ''))}">${T('cta')}</a>` : ''}${brand.site ? `<p class="muted small" dir="ltr">${esc(brand.site)}</p>` : ''}</section>` : '';
 
   return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -171,10 +173,10 @@ footer{margin-top:22px;font-size:12px;color:var(--muted);text-align:center}
 <div class="page">
 <div class="top"><div class="brand">${esc(brand.nameAr)} · ${esc(brand.name)} <small>— ${mini ? T('mini') : T('report')}</small></div><div class="toggle"><label for="lang-ar">العربية</label><label for="lang-en">English</label></div></div>
 <header class="hero">
-  <div class="ring" style="--v:${v};--c:${v >= 70 ? '#5fd39b' : v >= 50 ? '#f3c35b' : '#ff8a70'}"><div><b>${v}</b><small dir="ltr">/ 100</small></div></div>
+  <div class="ring" style="--v:${v};--c:${v >= 70 ? '#5fd39b' : v >= 50 ? '#f3c35b' : '#ff8a70'}"><div><b>${none ? '—' : v}</b><small dir="ltr">/ 100</small></div></div>
   <div><h1>${T('overall')}</h1><div class="site" dir="ltr">${esc(R.site.final)}</div>
-  <div class="verdict"><span class="grade">${esc(R.grade || '')}</span>${L(...vd)}</div>
-  <p class="scope">${T('scope')}${sc.speed == null ? ` ${T('partial')}` : ''}</p><div class="meta"><span class="nw">${T('pages')}: <b>${R.crawl ? R.crawl.fetched : 0}</b></span> · <span class="nw">${T('sitemap')}: <b>${R.sitemap ? R.sitemap.urls : 0}</b></span> · <span class="nw">${T('date')}: <bdi dir="ltr">${fmtDate(R.startedAt)}</bdi></span></div></div>
+  <div class="verdict">${none ? '' : `<span class="grade">${esc(R.grade || '')}</span>`}${L(...vd)}</div>
+  <p class="scope">${T('scope')}${sc.speed == null && !none ? ` ${T('partial')}` : ''}</p><div class="meta"><span class="nw">${T('pages')}: <b>${R.crawl ? R.crawl.fetched : 0}</b></span> · <span class="nw">${T('sitemap')}: <b>${R.sitemap ? R.sitemap.urls : 0}</b></span> · <span class="nw">${T('date')}: <bdi dir="ltr">${fmtDate(R.startedAt)}</bdi></span></div></div>
 </header>
 <section><div class="cats">${catCards}</div></section>
 <section><h2>${T('fixFirst')}</h2>${winList}</section>

@@ -133,7 +133,7 @@ export function clientOverview({ id, intake, ws, reports = [], projects = [], la
   const myLabs = labs.filter((l) => l.client === id);
 
   const auditSeries = [...(ws.audits || []).map((a) => ({ date: a.date, score: a.score, source: a.source || 'import', note: a.note })),
-    ...audits.filter((a) => a.score != null).map((a) => ({ date: a.date, score: Number(a.score), source: 'app', noSpeed: a.noSpeed, critical: a.critical, scores: a.scores, scoring: a.scoring }))]
+    ...audits.filter((a) => a.score != null).map((a) => ({ date: a.date, score: Number(a.score), source: 'app', noSpeed: a.noSpeed, critical: a.critical, scores: a.scores, points: a.points, scoring: a.scoring }))]
     .sort((a, b) => a.date.localeCompare(b.date));
   // One line joins only scores that may be compared: the same rule set, counted on the parts all of them have.
   const same = comparable(auditSeries); const auditTrend = { points: same.rows.map((x) => ({ date: x.date, value: x.value })), without: same.without, left: same.left };
