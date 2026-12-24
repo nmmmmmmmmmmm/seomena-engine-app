@@ -2,6 +2,9 @@
 //   node research/measure.mjs scores --label=baseline     scores against positions, audits, keywords, location check
 //   node research/measure.mjs draw                         draws the 150 findings to check by hand (research/checks/findings.json)
 //   node research/measure.mjs false-alarms --label=baseline   counts the verdicts written into that file
+//   node research/measure.mjs replay --data=<folder> --to=<new folder>   plays the saved websites to the engine as it is now
+//   node research/measure.mjs compare --data=<folder> --with=<new folder>   both engines side by side, on the same websites
+// draw takes --reuse=<findings.json>: a verdict given before is kept when website, rule, text and the named pages are the same.
 // Results go to research/results/<label>.<part>.json and a readable .md next to it.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -15,19 +18,22 @@ import { allFindings, drawFindings, falseAlarms } from './measure/findings.mjs';
 import { positions, SCORES } from './measure/positions.mjs';
 import { keywords } from './measure/keywords.mjs';
 import { audits, PARTS } from './measure/audits.mjs';
+import { compare, compareReport } from './measure/compare.mjs';
+import { replayAudit } from './lib/replay.mjs';
+import { notMeasured, recordingOf } from './lib/audits.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const readJson = (f) => JSON.parse(readFileSync(f, 'utf8'));
 
-/** Everything the collector saved, plus the corrections made by hand (research/checks/sites.json). */
+/** Everything the collector saved, plus the corrections made by hand (research/checks/sites.json). A list of our own has no table: every website on it is a clinic. */
 export function loadData(dir, checks) {
-  const store = createStore(dir); const all = store.readJson('serps.json'); const sites = store.has('sites.json') ? store.readJson('sites.json') : { table: [], audit: [], holdout: [] };
+  const store = createStore(dir); const all = store.has('serps.json') ? store.readJson('serps.json') : []; const sites = store.has('sites.json') ? store.readJson('sites.json') : { table: [], audit: [], holdout: [] };
   const byHand = existsSync(join(checks, 'sites.json')) ? readJson(join(checks, 'sites.json')) : { kinds: {}, keep: null };
-  const kinds = new Map(sites.table.map((w) => [w.site, w.kind])); for (const [h, k] of Object.entries(byHand.kinds || {})) kinds.set(siteOf(h), k);
+  const kinds = new Map((sites.table || []).map((w) => [w.site, w.kind])); for (const [h, k] of Object.entries(byHand.kinds || {})) kinds.set(siteOf(h), k);
   const index = store.has('audits/index.json') ? store.readJson('audits/index.json') : [];
-  const kept = byHand.keep ? index.filter((r) => byHand.keep.includes(r.host)) : index.filter((r) => kinds.get(siteOf(r.host)) === 'clinic');
+  const kept = byHand.keep ? index.filter((r) => byHand.keep.includes(r.host)) : index.filter((r) => (sites.table ? kinds.get(siteOf(r.host)) === 'clinic' : true));
   const opr = {}; if (store.has('strength.json')) for (const r of store.readJson('strength.json').rows) if (r.found && r.pageRank != null) opr[r.domain] = r.pageRank;
-  return { serps: all.filter((s) => !s.repeat), repeats: all.filter((s) => s.repeat), pages: new Map(store.readJsonl('pages.jsonl.gz').map((p) => [p.url, p])), sites, kinds, opr, rows: kept,
+  return { serps: all.filter((s) => !s.repeat), repeats: all.filter((s) => s.repeat), pages: new Map((store.has('pages.jsonl.gz') ? store.readJsonl('pages.jsonl.gz') : []).map((p) => [p.url, p])), sites, kinds, opr, rows: kept,
     results: kept.filter((r) => r.ok).map((r) => ({ host: r.host, notMeasured: r.notMeasured || [], result: store.readGz(`audits/${fileName(r.host)}.result.json.gz`) })) };
 }
 
@@ -66,20 +72,42 @@ export function falseAlarmReport({ label, F, date }) {
     '| Rule | Fired on | Checked | False alarms | 95% interval |', '| --- | --- | --- | --- | --- |', ...F.rules.map((r) => `| \`${r.rule}\` | ${r.fired} sites | ${r.n}${r.unclear ? ` (+${r.unclear} unclear)` : ''} | ${r.k} (${pct(r.rate)}) | ${pct(r.low)} to ${pct(r.high)} |`), ''].join('\n');
 }
 
-export function main(argv = process.argv.slice(2)) {
+/** Every saved website of one folder, played to this engine. The new folder has the same shape, so every measurement works on it. */
+export async function replayAll({ from, to, areas = ['audits'], onLine = () => {} }) {
+  const S = createStore(from); const T = createStore(to); let n = 0;
+  if (S.has('sites.json')) T.json('sites.json', S.readJson('sites.json')); for (const f of ['serps.json', 'strength.json']) if (S.has(f)) T.json(f, S.readJson(f));
+  for (const area of areas) {
+    const rows = S.has(`${area}/index.json`) ? S.readJson(`${area}/index.json`) : []; const out = [];
+    for (const row of rows) {
+      if (!row.ok) { out.push(row); continue; } const file = (f) => `${area}/${fileName(row.host)}.${f}`; const { result, missing } = await replayAudit(recordingOf(S, file, row));
+      const answers = S.readJsonl(file('answers.jsonl.gz')); const kept = (row.notMeasured || []).filter((id) => ['pages_error', 'broken_links'].includes(id)); // an address that failed then and worked a moment later
+      T.gz(file('result.json.gz'), result); out.push({ ...row, engine: result.version, pages: result.crawl.fetched, scores: result.scores, grade: result.grade, issues: result.issues.length, notMeasured: [...new Set([...notMeasured(answers, result), ...kept])], missing: missing.length, missingFirst: missing.slice(0, 5) }); onLine(`${++n}: ${row.host}`);
+    }
+    T.json(`${area}/index.json`, out);
+  }
+  return n;
+}
+
+export async function main(argv = process.argv.slice(2)) {
   const opt = (n, d) => { const a = argv.find((x) => x.startsWith(`--${n}=`)); return a ? a.slice(n.length + 3) : d; };
   const cmd = argv.find((a) => !a.startsWith('--')); const label = opt('label', 'baseline'); const checks = opt('checks', join(here, 'checks')); const out = opt('out', join(here, 'results')); const dir = opt('data', join(here, 'data'));
-  if (!['scores', 'draw', 'false-alarms'].includes(cmd)) { console.log('Use: node research/measure.mjs scores | draw | false-alarms'); return 2; }
-  if (!existsSync(join(dir, 'serps.json'))) { console.log(`No collected data in ${dir}. Run research/collect.cmd first.`); return 1; }
+  if (!['scores', 'draw', 'false-alarms', 'replay', 'compare'].includes(cmd)) { console.log('Use: node research/measure.mjs scores | draw | false-alarms | replay | compare'); return 2; }
+  if (cmd === 'replay') { const to = opt('to', ''); if (!to || !existsSync(join(dir, 'audits', 'index.json'))) { console.log('Say which folder with saved audits to read (--data) and where to write (--to).'); return 2; } const n = await replayAll({ from: dir, to, areas: opt('areas', 'audits').split(','), onLine: (s) => console.log(s) }); console.log(`${n} websites played to engine ${ENGINE}: ${to}`); return 0; }
+  if (!existsSync(join(dir, cmd === 'scores' ? 'serps.json' : join('audits', 'index.json')))) { console.log(`No collected data in ${dir}. Run research/collect.cmd first.`); return 1; }
   const data = loadData(dir, checks); mkdirSync(out, { recursive: true }); mkdirSync(checks, { recursive: true });
   const save = (name, value, md) => { writeFileSync(join(out, `${label}.${name}.json`), JSON.stringify(value, null, 1)); writeFileSync(join(out, `${label}.${name}.md`), md); console.log(md); };
   if (cmd === 'draw') {
     const file = join(checks, 'findings.json'); if (existsSync(file)) { console.log(`${file} is there already. It holds verdicts, so it is not drawn again.`); return 1; }
-    const list = drawFindings(allFindings(data.results)); writeFileSync(file, JSON.stringify(list.map((f) => ({ ...f, verdict: null, why: '' })), null, 1)); console.log(`${list.length} findings of ${new Set(list.map((f) => f.rule)).size} rules on ${new Set(list.map((f) => f.host)).size} websites: ${file}`); return 0;
+    const old = opt('reuse', '') ? readJson(opt('reuse', '')) : []; const same = (f) => old.find((o) => o.verdict && o.host === f.host && o.rule === f.rule && o.says === f.says && JSON.stringify(o.examples) === JSON.stringify(f.examples));
+    const list = drawFindings(allFindings(data.results)); writeFileSync(file, JSON.stringify(list.map((f) => { const o = same(f); return { ...f, verdict: o ? o.verdict : null, why: o ? o.why : '', ...(o ? { page: o.page, reused: true } : {}) }; }), null, 1)); console.log(`${list.length} findings of ${new Set(list.map((f) => f.rule)).size} rules on ${new Set(list.map((f) => f.host)).size} websites: ${file}`); return 0;
   }
   if (cmd === 'false-alarms') { const checked = readJson(join(checks, 'findings.json')); const F = falseAlarms(checked, allFindings(data.results)); save('false-alarms', F, falseAlarmReport({ label, F, date: opt('date', new Date().toISOString().slice(0, 10)) })); return 0; }
+  if (cmd === 'compare') {
+    const other = loadData(opt('with', ''), checks); const extra = new Map(other.rows.map((r) => [r.host, r.missing || 0])); const C = compare(data.results, other.results.map((r) => ({ ...r, missing: extra.get(r.host) })));
+    save('compare', C, compareReport(C, { label, enginesBefore: [...new Set(data.rows.map((r) => r.engine).filter(Boolean))].join(', '), engineAfter: [...new Set(other.rows.map((r) => r.engine).filter(Boolean))].join(', '), date: [...new Set(data.rows.map((r) => (r.startedAt || '').slice(0, 10)).filter(Boolean))].sort().join(', ') })); return 0;
+  }
   const P = positions(data.serps, data.pages); const K = keywords(data.serps, { autocomplete: readJson(join(here, 'autocomplete-jo-2026-12-23.json')), opr: data.opr, kinds: data.kinds }); const A = audits(data.rows); const L = locationCheck(data.serps, data.repeats);
   save('scores', { label, engine: ENGINE, positions: P, keywords: K, audits: A, location: L }, scoresReport({ label, data, P, K, A, L })); return 0;
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) process.exitCode = main();
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) process.exitCode = await main();
