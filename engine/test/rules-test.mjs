@@ -155,6 +155,11 @@ test('score: content is shown without points, and our own checklist does not cap
   assert.ok(R.issues.some((i) => i.id === 'thin_content')); assert.ok(R.quickWins.every((id) => of(R, id).sev !== 'info'));
 });
 
+test('numbers in words are numbers, and the best way to do something praises nobody', () => {
+  const m = (x) => run(`<main><h1>الأسنان</h1><p>${x}</p><p>${LONG}</p></main>`).m; for (const x of ['Visit your dentist twice a year.', 'A year and a half later the braces are off.', 'النتيجة تظهر بعد شهرين', 'تحتاج إلى ثلاث جلسات']) assert.ok(m(x).inWords > 0, x); for (const x of ['One of our doctors', 'نحن نهتم بأسنانك', 'We care for you']) assert.equal(m(x).inWords, 0, x);
+  for (const x of ['The best way to whiten teeth', 'أفضل طرق تبييض الأسنان', 'أفضل وقت للزيارة']) assert.equal(m(x).promo, 0, x); for (const x of ['The best clinic in Amman', 'أفضل عيادة في عمّان', 'نتائج مضمونة']) assert.equal(m(x).promo, 1, x);
+});
+
 test('texts: brackets around English words in Arabic open and close on the same side', () => {
   const issues = Object.entries(RULES).map(([id, r]) => ({ id, cat: r[0], sev: r[1], scope: r[2], effort: r[3], en: r[4], ar: r[5].replace('{x}', 'https://clinic.example/'), fixEn: r[6], fixAr: r[7], count: 1, examples: [] })); const report = renderReport({ version: 'x', site: { host: 'h', final: O, https: true }, robots: {}, sitemap: {}, scores: { overall: 50 }, grade: 'C', issues, quickWins: [], pages: [], geo: { pages: 0, avg: null, pass: 0, hits: null, pillars: {}, weakest: [] } }, { lang: 'ar' });
   const parts = [...report.matchAll(/<bdi>([^<]*)<\/bdi>/g)].map((m) => m[1]); assert.ok(parts.length > 60); assert.deepEqual(parts.filter((x) => x.split('(').length !== x.split(')').length), []); assert.match(report, /صفحات بدون عنوان \(<bdi>title<\/bdi>\)/);

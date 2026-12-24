@@ -205,6 +205,12 @@ test('two languages: pairs are found in ?lang= addresses, and tags in the sitema
   const map = { ...xml(['/']), h: `<?xml version="1.0"?><urlset xmlns:xhtml="http://www.w3.org/1999/xhtml"><url><loc>${O}/</loc><xhtml:link rel="alternate" hreflang="en" href="${O}/?lang=en"/></url></urlset>` }; assert.equal(of(await auditOf({ '/': ar, '/?lang=en': en, '/sitemap.xml': map }), 'no_hreflang'), undefined);
 });
 
+test('two languages: a pair is also what the language button of each page says, one that only leads to the home page is none', async () => {
+  const ar = (t, to, more) => page({ title: t, body: `<a href="${to}">English</a>${text(120, more)}` }); const en = (t, to) => page({ title: t, lang: 'en', body: `<a href="${to}">عربي</a>${english(200)}` });
+  assert.equal(level(await auditOf({ '/a/': ar('زراعة الأسنان', '/dental-implants/', 'زرع'), '/dental-implants/': en('Dental implants', '/a/') }), 'no_hreflang'), 'low'); assert.equal(of(await auditOf({ '/a/': ar('زراعة الأسنان', '/dental-implants/', 'زرع'), '/dental-implants/': en('Dental implants', '/') }), 'no_hreflang'), undefined);
+  const own = { '@type': 'Dentist', name: 'النور', address: 'خلدا', telephone: '065001234' }; assert.equal(level(await auditOf({ '/': page({ head: ld({ ...own, sameAs: [O + '/'] }) }) }), 'no_sameas'), 'info', 'a link to the website itself is no profile');
+});
+
 test('phones: a page drawn for a wide screen is as bad as a page without the tag', async () => {
   const vp = (v) => page({ title: 'زراعة' }).replace(/<meta name="viewport"[^>]*>/, v ? `<meta name="viewport" content="${v}">` : ''); const run = async (v) => of(await auditOf({ '/a/': vp(v) }), 'no_viewport');
   assert.equal((await run('')).sev, 'high'); assert.equal((await run('width=1200')).variant, 'fixed'); assert.equal(await run('width=device-width, initial-scale=1'), undefined); assert.equal(await run('initial-scale=1.0'), undefined); assert.equal(await run('width=device-width, minimum-scale=1'), undefined);

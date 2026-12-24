@@ -37,6 +37,7 @@ const ARTICLE_TYPES = ['Article', 'BlogPosting', 'NewsArticle', 'MedicalScholarl
 const POST_TYPES = ['BlogPosting', 'NewsArticle', 'MedicalScholarlyArticle'];
 const LIST_TYPES = ['CollectionPage', 'ItemList', 'Blog', 'SearchResultsPage'];
 const LIST_PAGE = /(?<!\p{L})(blogs?|articles|news|posts|مدونة|المدونة|مقالات|المقالات|أخبار|الأخبار|اخبار)(?!\p{L})/iu;
+const LANG_NAME = /^\W*(en|eng|english( version)?|ar|ara|arabic|عربي|عربى|العربية|اللغة العربية|النسخة العربية|[إا]نجليزي|[إا]نجليزية|ال[إا]نجليزية)\W*$/i;
 const PAGED = /\/page\/\d+\/?$|[?&](page|paged)=\d+/i;
 // Who is behind the website: a link to a page about the people or the clinic, or a doctor named in a title or heading.
 const ABOUT_LINK = /about|who-we-are|our-story|our-team|\/team|medical-team|doctors?|physicians?|surgeon|dentists?|staff|\/dr[.-]|من-نحن|من_نحن|عن-|نبذة|تعرف-على|فريق|طاقم|كادر|طبيب|أطباء|اطباء|أطباؤنا|الدكتور/i;
@@ -288,6 +289,7 @@ function extractPage(doc, pageUrl, res, site) {
   p.blogLink = Array.from(doc.querySelectorAll('a[href]')).some((a) => BLOG_NAME.test(textOf(a)) || BLOG_PATH.test(safeDecode(attr(a, 'href')).replace(/^https?:\/\/[^/]*/i, '')));
   p.fixed = /\bpage-id-\d+/.test(attr(doc.body || html, 'class')); // WordPress: a page, not a post
   p._menu = Array.from(doc.querySelectorAll('nav a[href],header a[href],[role=navigation] a[href],[class*=menu] a[href]')).map((a) => cleanUrl(attr(a, 'href'), base)).filter(Boolean);
+  p._switch = Array.from(doc.querySelectorAll('a[href]')).filter((a) => LANG_NAME.test(textOf(a) || attr(a, 'aria-label') || attr(a, 'title') || Array.from(a.querySelectorAll('img[alt]')).map((i) => attr(i, 'alt')).join(' '))).map((a) => cleanUrl(attr(a, 'href'), base)).filter(Boolean);
   p.intLinks = internal.size; p.extLinks = ext; p.tel = tel; p.wa = wa; p.map = map; p.hostMix = hostMix;
   // mixed content
   p.mixed = 0; p.mixedActive = 0; // browsers block scripts, styles and frames; images they switch to https
@@ -550,7 +552,7 @@ export async function runAudit(opts, env) {
   for (const pg of pages) for (const r of pg._res || []) if (!robotsAllowed(googleRules, r)) blockedRes.add(r);
   R.blockedResources = [...blockedRes].slice(0, 30);
   const listed = new Set(sm.urls.map((x) => keyOf(toSite(x)))); for (const pg of pages) pg.inSitemap = listed.has(keyOf(pg.url)) || listed.has(keyOf(pg.final || pg.url));
-  R.entity = entityFrom(pages);
+  R.entity = entityFrom(pages, site.host);
   R.pages = pages.map((pg) => Object.fromEntries(Object.entries(pg).filter(([k]) => k[0] !== '_')));
   analyze(R, pages);
   log('Done');
@@ -578,7 +580,7 @@ async function checkHosts(fu, env, homeHtml = '') {
   return out;
 }
 
-function entityFrom(pages) {
+function entityFrom(pages, siteHost = '') {
   const byId = new Map(); const all = [];
   for (const o of pages.flatMap((p) => (p._objs || []).filter((x) => !(p._foreign && p._foreign.has(x))))) { const id = typeof o['@id'] === 'string' ? o['@id'] : ''; const had = id && byId.get(id); if (!had) { const c = { ...o }; all.push(c); if (id) byId.set(id, c); continue; } for (const k of Object.keys(o)) if (k === '@type') had[k] = [...new Set([].concat(had[k] || [], o[k]))]; else if (had[k] == null || had[k] === '') had[k] = o[k]; }
   // A review or a service can name the business with nothing but its name: the most complete block counts.
@@ -595,7 +597,7 @@ function entityFrom(pages) {
   if (!e && pages.some((p) => (p._slips || []).some(isBusiness))) return { found: true, broken: true, local: pages.some((p) => (p._slips || []).some((o) => typesOf(o).some(isLocalType))), types: [] }; // told once, as code with an error
   if (!e) return micro.length ? { found: true, microdata: true, local: micro.some(isLocalType), types: [...new Set(micro)] } : { found: false };
   const has = (k) => e[k] != null && e[k] !== '' && !(Array.isArray(e[k]) && !e[k].length);
-  const sameAs = all.concat(pages.flatMap((p) => p._slips || [])).flatMap((o) => (Array.isArray(o.sameAs) ? o.sameAs : o.sameAs ? [o.sameAs] : []));
+  const sameAs = all.concat(pages.flatMap((p) => p._slips || [])).flatMap((o) => (Array.isArray(o.sameAs) ? o.sameAs : o.sameAs ? [o.sameAs] : [])).filter((u) => { try { return !sameSite(new URL(String(u)).host, siteHost); } catch (x) { return false; } }); // a link to the website itself is no profile
   return {
     found: true, local: !!local, types: typesOf(e), named: has('name') || has('legalName'), name: typeof e.name === 'string' ? e.name.slice(0, 80) : '',
     telephone: has('telephone'), address: has('address'), geo: has('geo'), hours: has('openingHours') || has('openingHoursSpecification'),
@@ -788,7 +790,9 @@ function analyze(R, rawPages) {
   // The same page in two languages: equal addresses once the language part (/ar/, /en/, ?lang=) is taken out.
   const bare = (p) => { const x = new URL(p.final || p.url); return samePath(x.pathname).toLowerCase().split('/').filter((d) => d && !/^(ar|en|arabic|english)([-_][a-z]{2})?$/.test(d)).join('/') + x.search.replace(/[?&](lang|language|locale|hl)=[^&]*/gi, ''); };
   const english = new Map(inEnglish.map((p) => [bare(p), p])); const tagged = (p) => p && p.hreflang && p.hreflang.length > 0;
-  if (!R.sitemap.hreflang && inArabic.some((p) => { const o = english.get(bare(p)); return o && !tagged(p) && !tagged(o); })) add('no_hreflang');
+  // ... or the language button of each of the two leads to the other.
+  const leads = (p, q) => (p._switch || []).some((l) => at.get(keyOf(l)) === q || keyOf(l) === me(q)); const partner = (p) => english.get(bare(p)) || inEnglish.find((q) => leads(p, q) && leads(q, p));
+  if (!R.sitemap.hreflang && inArabic.some((p) => { const o = partner(p); return o && !tagged(p) && !tagged(o); })) add('no_hreflang');
   if (!issues.some((i) => i.id === 'host_duplicate')) add('host_mixed_links', pick((p) => p.hostMix > 0)); // the same cause is told once
   add('deep_pages', pick((p) => p.depth != null && p.depth > 3));
   if (R.orphans && R.orphans.length) addCount('orphan_pages', R.orphans.length, { x: R.orphans.length }, R.orphans);
@@ -853,7 +857,7 @@ function analyze(R, rawPages) {
   add('geo_below_bar', gpick((p) => !p.geo.pass));
   add('geo_no_date', gpick((p) => isArticle(p) && !p.geo.m.machineDate && !p.geo.m.visibleDate));
   add('geo_no_sources', gpick((p) => isArticle(p) && p.geo.m.words >= 300 && !p.geo.m.sourced));
-  add('geo_no_stats', gpick((p) => p.geo.m.stats === 0));
+  add('geo_no_stats', gpick((p) => p.geo.m.stats === 0 && !p.geo.m.inWords));
   add('geo_no_quotes', gpick((p) => p.geo.m.words >= 400 && p.geo.m.quotes === 0));
   add('geo_not_answer_first', gpick((p) => isArticle(p) && !p.geo.m.topicEarly));
   add('geo_long_paragraphs', gpick((p) => p.geo.m.longParas > 0));
