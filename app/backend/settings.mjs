@@ -27,6 +27,7 @@ export function defaults(documents) {
     syncDir: '', // Claude sync folder; empty = the default (see sync.mjs)
     gscClientId: '', // Google OAuth client ID ("Desktop app") for Search Console; not secret, the secret and token are keys
     gscCountry: '',
+    gscWeekly: true, // save a Search Console snapshot of every client once a week, while the app is open (gsc-weekly.mjs)
   };
 }
 

@@ -28,6 +28,7 @@ import * as Serp from './backend/serp.mjs';
 import * as WS from './backend/workspace.mjs';
 import * as Sync from './backend/sync.mjs';
 import * as Gsc from './backend/gsc.mjs';
+import * as Weekly from './backend/gsc-weekly.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const APP_NAME = 'SEO MENA Engine';
@@ -139,6 +140,7 @@ function registerIpc() {
     if ('psi' in p) patch.psi = !!p.psi;
     if ('visibilityRuns' in p) patch.visibilityRuns = V.int(p.visibilityRuns, 1, 10, 'Runs per question');
     if ('strategyModel' in p) patch.strategyModel = V.str(p.strategyModel, 80, 'Strategy model');
+    if ('gscWeekly' in p) patch.gscWeekly = !!p.gscWeekly;
     if ('gscClientId' in p) patch.gscClientId = V.str(p.gscClientId, 200, 'Google OAuth client ID');
     if ('models' in p && p.models && typeof p.models === 'object') patch.models = Object.fromEntries(Object.entries(p.models).map(([k, v]) => [k, V.str(v, 80, 'Model')]));
     return settings.set(patch);
@@ -487,7 +489,7 @@ function registerIpc() {
   }
   function overviewOf(id) {
     const intake = Intake.loadClient(cDir(), id);
-    return WS.clientOverview({ id, intake, ws: WS.loadWs(rDir(), id), reports: listReports(rDir()), projects: Content.listProjects(rDir()), labs: labSummaries(), gsc: gscState() });
+    return { ...WS.clientOverview({ id, intake, ws: WS.loadWs(rDir(), id), reports: listReports(rDir()), projects: Content.listProjects(rDir()), labs: labSummaries(), gsc: gscState() }), weekly: { on: settings.get().gscWeekly !== false, last: Weekly.lastSnapshot(rDir(), id) } };
   }
   handle('clients:list', () => ({ clients: Intake.listClients(cDir()), active: activeId() }));
   handle('clients:setActive', (id) => {
@@ -554,6 +556,19 @@ function registerIpc() {
     if (!gscCache || gscCache.refresh !== refresh) gscCache = { refresh, api: Gsc.createGscClient({ clientId, clientSecret: settings.getKey('gsc'), refreshToken: refresh }) };
     return gscCache.api;
   }
+  // Weekly snapshot: when the app starts, after the sign-in, and every 6 hours while it stays open. It saves only what is 7 days old.
+  let weeklyRun = null;
+  function weekly() {
+    if (weeklyRun || settings.get().gscWeekly === false || !gscState().connected || !gscState().configured) return weeklyRun;
+    weeklyRun = (async () => {
+      const clients = Intake.listClients(cDir()).map((c) => { const i = Intake.loadClient(cDir(), c.id); return { id: c.id, name: Intake.displayName(i), website: i.website, gscProperty: i.gscProperty }; });
+      const r = await Weekly.runWeekly({ clients, api: gscApi(), reportsDir: rDir(), loadWs: (id) => WS.loadWs(rDir(), id), saveWs: (id, ws) => WS.saveWs(rDir(), id, ws), onSaved: (c, snap) => outbox(() => Sync.gscMd(snap, { client: c.name })) });
+      if (r.saved.length || r.failed.length) send('gsc:weekly', r); return r;
+    })().catch((e) => { console.error('Weekly Search Console snapshot:', e && e.message); return null; }).finally(() => { weeklyRun = null; });
+    return weeklyRun;
+  }
+  const firstLook = Number(process.env.SEOMENA_WEEKLY_DELAY_MS) || 20000; setTimeout(weekly, firstLook).unref(); setInterval(weekly, 6 * 3600000).unref();
+  handle('gsc:weekly', () => weekly());
   let gscSignIn = null;
   handle('gsc:status', () => gscState());
   handle('gsc:connect', async () => {
@@ -562,8 +577,8 @@ function registerIpc() {
     gscSignIn = new AbortController();
     try {
       const t = await Gsc.signIn({ clientId, clientSecret: settings.getKey('gsc'), open: (url) => shell.openExternal(url), signal: gscSignIn.signal });
-      settings.setSecret('gscRefresh', t.refreshToken); gscCache = null;
-      return { ...gscState(), sites: await gscApi().sites() };
+      settings.setSecret('gscRefresh', t.refreshToken); gscCache = null; const sites = await gscApi().sites(); weekly();
+      return { ...gscState(), sites };
     } finally { gscSignIn = null; }
   });
   handle('gsc:cancel', () => { if (gscSignIn) gscSignIn.abort(); return true; });

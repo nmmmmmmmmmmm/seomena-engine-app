@@ -694,6 +694,8 @@ try {
   await shot('settings-google');
   const keysOnDisk = readFileSync(join(userData, 'keys.bin'));
   check(!keysOnDisk.includes(Buffer.from('E2E-REFRESH')), 'the refresh token is stored encrypted');
+  const weeklyDir = join(documents, 'SEO MENA Engine', 'reports', 'search-console', 'SEO_MENA'); for (let i = 0; i < 100 && !(existsSync(weeklyDir) && readdirSync(weeklyDir).some((f) => f.endsWith('.json'))); i++) await win.waitForTimeout(100);
+  check(existsSync(weeklyDir) && readdirSync(weeklyDir).length === 1 && await win.isChecked('#s-gsc-weekly'), 'the first weekly Search Console snapshot is saved after the sign-in');
   await win.click('#nav button[data-screen="gsc"]');
   await win.waitForSelector('#gsc-out .kpis', { timeout: 20000 });
   check(await win.inputValue('#gsc-site') === 'sc-domain:seo-mena.com', 'the client\'s property is picked');
@@ -711,6 +713,7 @@ try {
   await win.waitForFunction(() => /clicks/.test(document.getElementById('h-gsc').textContent) && /Quick wins/.test(document.getElementById('h-gsc').textContent));
   check(/3 points|514/.test(await win.getAttribute('#h-gsc .spark-box', 'title') || '') || (await win.$$('#h-gsc .spark-line')).length === 1, 'Home: Search Console totals, quick wins and the impressions history');
   check(/AI answers: shown 56 times, 2 clicks/.test(await win.textContent('#h-ai')), "Home: Google's AI answers");
+  check(/Saved once a week while the app is open\. Last snapshot: data to \d/.test(await win.textContent('#h-weekly')), 'Home: says when the last weekly snapshot was saved');
   check(/Imported numbers do not say which rules and parts they used/.test(await win.textContent('#h-history')), 'Home: imported audit scores are listed, not joined into a line');
   await win.evaluate(() => document.getElementById('h-history').scrollIntoView()); await shot('home-history');
   await win.click('#nav button[data-screen="home"]');

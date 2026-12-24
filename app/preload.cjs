@@ -51,5 +51,5 @@ contextBridge.exposeInMainWorld('api', {
   gsc: { status: call('gsc:status'), connect: call('gsc:connect'), cancel: call('gsc:cancel'), disconnect: call('gsc:disconnect'), sites: call('gsc:sites'), overview: call('gsc:overview'), toStrategy: call('gsc:toStrategy') },
   files: { saveText: call('files:saveText') },
   shell: { openWhatsApp: call('shell:openWhatsApp'), openExternal: call('shell:openExternal') },
-  on: { progress: listen('job:progress'), done: listen('job:done') },
+  on: { progress: listen('job:progress'), done: listen('job:done'), weekly: listen('gsc:weekly') },
 });

@@ -119,6 +119,7 @@ function renderGscCard(o, g) {
     box.push(el('p', { class: 'hint', text: `Imported from Claude (${q[0].date || 'earlier'}). Connect Search Console for live numbers.` }), table(['Query', 'Impressions', 'Position'], q.map((x) => [el('span', { dir: 'auto', text: x.query }), String(x.impressions), String(x.position ?? '—')]), [1, 2]));
   } else box.push(el('p', { class: 'muted', text: g && g.connected ? 'Open Search Console to load this property.' : 'Not connected. Set it up once in Settings.' }));
   if (S.length) box.push(el('h3', { class: 'top-gap-s', text: 'Impressions (28 days), over time' }), homeSpark(S, { label: 'Search impressions over time' }));
+  if (g && g.connected) box.push(el('p', { class: 'hint', id: 'h-weekly', text: !o.weekly.on ? 'Weekly snapshots are off (Settings).' : o.weekly.last ? `Saved once a week while the app is open. Last snapshot: data to ${hDate(o.weekly.last.date)}.` : 'Saved once a week while the app is open. No snapshot yet.' }));
   put($('h-gsc'), ...box);
 }
 // The audit line joins only scores that may be compared; what is left out is said under it.

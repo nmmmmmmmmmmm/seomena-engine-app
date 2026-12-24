@@ -95,7 +95,7 @@ async function renderGscSettings() {
     $('s-gsc-status').textContent = st.connected ? 'Connected (read-only).' : st.configured ? 'Client ID saved. Not connected yet.' : 'Not set up.';
     $('s-gsc-connect').textContent = st.connected ? 'Connect again' : 'Connect';
     $('s-gsc-connect').disabled = !st.configured; $('s-gsc-disconnect').hidden = !st.connected;
-    $('s-gsc-help').open = !st.configured;
+    $('s-gsc-help').open = !st.configured; $('s-gsc-weekly').checked = state.settings.gscWeekly !== false;
   } catch (e) { showError('s-gsc-error', e); }
 }
 $('s-gsc-form').addEventListener('submit', async (e) => {
@@ -107,6 +107,12 @@ $('s-gsc-connect').addEventListener('click', async () => {
   const b = $('s-gsc-connect'); b.disabled = true; $('s-gsc-cancel').hidden = false; $('s-gsc-status').textContent = 'Finish the sign-in in your browser...';
   try { const r = await call(api.gsc.connect); toast(`Search Console connected: ${r.sites.length} properties`); } catch (err) { showError('s-gsc-error', err); }
   finally { b.disabled = false; $('s-gsc-cancel').hidden = true; renderGscSettings(); refreshTopbarStatus(); }
+});
+$('s-gsc-weekly').addEventListener('change', async () => { try { state.settings = await call(api.settings.set, { gscWeekly: $('s-gsc-weekly').checked }); toast($('s-gsc-weekly').checked ? 'Weekly snapshots are on' : 'Weekly snapshots are off'); } catch (err) { showError('s-gsc-error', err); } });
+api.on.weekly((r) => {
+  if (r.saved.length) toast(`Search Console: weekly snapshot saved for ${r.saved.map((x) => x.name).join(', ')}`);
+  if (r.failed.length) toast(`Search Console: no snapshot for ${r.failed.map((x) => `${x.name} (${x.error})`).join(', ')}`);
+  if (!$('screen-home').hidden) loadHome();
 });
 $('s-gsc-cancel').addEventListener('click', () => call(api.gsc.cancel).catch(() => {}));
 $('s-gsc-disconnect').addEventListener('click', async () => {

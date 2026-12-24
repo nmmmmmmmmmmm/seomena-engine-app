@@ -8,6 +8,7 @@ import * as WS from '../../app/backend/workspace.mjs';
 import { SCORING } from '../../engine/src/scoring.js';
 import * as Sync from '../../app/backend/sync.mjs';
 import * as Gsc from '../../app/backend/gsc.mjs';
+import * as Weekly from '../../app/backend/gsc-weekly.mjs';
 import * as Intake from '../../app/backend/strategy/intake.mjs';
 import { createLeadLog, phoneKey } from '../../app/backend/leadlog.mjs';
 
@@ -189,4 +190,20 @@ test('Search Console overview: totals vs the period before, quick wins, strategy
   assert.match(none.ai.error, /Invalid value/); assert.equal(none.totals.cur.impressions, 560, 'the report still opens when Google refuses the AI part');
   const rows = await Gsc.strategyRows(c, { siteUrl: 'sc-domain:seo-mena.com', now: new Date('2026-12-20T10:00:00Z') });
   assert.deepEqual(Object.keys(rows[0]).sort(), ['clicks', 'ctr', 'impressions', 'position', 'query']);
+});
+
+test('weekly snapshot: saves what is 7 days old, one file a week, and a client that fails does not stop the others', async () => {
+  const dir = tmp(); const NOW = new Date('2026-12-24T09:00:00Z');
+  try {
+    const g = fakeGoogle(); const api = Gsc.createGscClient({ clientId: 'id', refreshToken: 'REFRESH-XYZ', fetch: g.f });
+    const clients = [{ id: 'SEO_MENA', name: 'SEO MENA', website: 'https://www.seo-mena.com', gscProperty: '' }, { id: 'none', name: 'No website', website: '', gscProperty: '' }, { id: 'other', name: 'Not ours', website: 'https://not-ours.example', gscProperty: '' }];
+    const ws = new Map(); const run = (now, more = {}) => Weekly.runWeekly({ clients, api, reportsDir: dir, loadWs: (id) => ws.get(id) || WS.loadWs(dir, id), saveWs: (id, w) => ws.set(id, w), now: () => now, ...more });
+    const seen = []; const a = await run(NOW, { onSaved: (c, snap) => seen.push([c.id, snap.siteUrl]) }); assert.deepEqual(a.saved, [{ id: 'SEO_MENA', name: 'SEO MENA', date: '2026-12-21' }]); assert.deepEqual(a.withoutProperty, ['Not ours']); assert.deepEqual(seen, [['SEO_MENA', 'sc-domain:seo-mena.com']]);
+    const file = join(dir, 'search-console', 'SEO_MENA', '2026-12-21.json'); const text = readFileSync(file, 'utf8'); const j = JSON.parse(text); assert.equal(j.siteUrl, 'sc-domain:seo-mena.com'); assert.equal(j.days, 28); assert.ok(j.queries.length > 0 && j.queries[0].position != null); assert.ok(!/AT-|REFRESH/.test(text), 'no token in the file');
+    assert.ok(ws.get('SEO_MENA').metrics.some((m) => m.metric === 'gsc.impressions28' && m.date === '2026-12-21')); assert.deepEqual(Weekly.lastSnapshot(dir, 'SEO_MENA'), { date: '2026-12-21', savedAt: NOW.toISOString() });
+    const days = (n) => new Date(NOW.getTime() + n * 86400000); const b = await run(days(6)); assert.deepEqual([b.saved.length, b.later], [0, 1]); const c = await run(days(7)); assert.equal(c.saved[0].date, '2026-12-28'); assert.equal(readdirSync(join(dir, 'search-console', 'SEO_MENA')).length, 2);
+    writeFileSync(join(dir, 'search-console', 'SEO_MENA', '2027-01-30.json'), '{ damaged'); assert.equal(Weekly.lastSnapshot(dir, 'SEO_MENA').date, '2026-12-28');
+    const broken = { sites: async () => [{ siteUrl: 'sc-domain:a.example' }, { siteUrl: 'sc-domain:seo-mena.com' }], query: async (site, body) => { if (site.includes('a.example')) throw new Error('quota'); return api.query(site, body); } };
+    const two = await Weekly.runWeekly({ clients: [{ id: 'a', name: 'A', website: 'https://a.example' }, clients[0]], api: broken, reportsDir: join(dir, 'x'), loadWs: (id) => WS.loadWs(dir, id), saveWs: () => {}, now: () => NOW }); assert.deepEqual([two.failed.map((f) => f.name), two.saved.map((s) => s.id)], [['A'], ['SEO_MENA']]);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
