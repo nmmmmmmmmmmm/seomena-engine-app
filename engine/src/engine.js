@@ -936,8 +936,9 @@ function analyze(R, rawPages) {
   // A second address of the same page is told as such (address_twice).
   const copies = new Set(wrong); const own = pages.filter((p) => !p.noindex && !PAGED.test(p.url) && !second.has(p) && (!p.canonical || copies.has(p) || stemOf(keyOf(p.canonical)) === stemOf(me(p))));
   const dup = (field) => { const said = (p) => (p[field] || '').trim().toLowerCase(); const m = new Map(); own.forEach((p) => { const v = said(p); if (v) m.set(v, (m.get(v) || 0) + 1); }); return own.filter((p) => said(p) && m.get(said(p)) > 1).map((p) => p.url); };
-  const sameTitle = dup('title'); const byTitle = new Map(); for (const p of own) if (p.title) byTitle.set(p.title, (byTitle.get(p.title) || 0) + 1); const top1 = Math.max(0, ...byTitle.values());
-  add('title_duplicate', sameTitle, {}, top1 >= 4 && top1 * 10 >= own.length * 6 ? 'high' : undefined); // one title for (nearly) the whole website: no page says what it is about
+  const sameTitle = dup('title'); const among = new Set(own.filter((p) => sameTitle.includes(p.url)).map((p) => p.title.trim().toLowerCase())).size;
+  // One title for (nearly) the whole website, or one for each language: no page says what it is about.
+  add('title_duplicate', sameTitle, {}, sameTitle.length >= 4 * among && sameTitle.length * 10 >= own.length * 6 ? 'high' : undefined);
   const dull = pick((p) => p.title && !p.noindex && GENERIC_TITLE.test(p.title.trim()));
   if (dull.length) add('title_length', dull, {}, 'low', 'generic'); else add('title_length', pick((p) => p.title && (p.title.length < 15 || p.title.length > 65)));
   add('desc_missing', pick((p) => !p.desc && !p.noindex));

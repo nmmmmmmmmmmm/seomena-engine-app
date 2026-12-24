@@ -169,6 +169,7 @@ test('canonical: a copy for tests, http, an address that is gone, two tags, and 
   // header.php of a hand-written website: one title, one tag for all pages, and more text around a page than on it.
   const around = text(200, 'اطار'); const frame = await auditOf(Object.fromEntries([['/', 'نور'], ['/a/', 'زرع'], ['/b/', 'قوم'], ['/c/', 'بيض']].map(([p, w]) => [p, page({ body: around + text(30, w), canonical: O + '/' })]))); assert.deepEqual([level(frame, 'canonical_other'), of(frame, 'canonical_other').count, level(frame, 'title_duplicate')], ['high', 3, 'high']);
   assert.equal(of(frame, 'address_twice'), undefined);
+  const both = await auditOf(Object.fromEntries(['/', '/a/', '/b/', '/c/', '/en/', '/en/a/', '/en/b/', '/en/c/'].map((p, i) => [p, page({ title: i < 4 ? 'عيادة النور' : 'Nour Clinic', lang: i < 4 ? 'ar' : 'en', body: (i ? '' : '<a href="/en/">EN</a>') + (i === 4 ? '<a href="/en/a/">1</a><a href="/en/b/">2</a><a href="/en/c/">3</a>' : '') + text(40, 'كلم' + 'ابتثجحخد'[i]) })]))); assert.equal(level(both, 'title_duplicate'), 'high', 'one title for each language');
 });
 
 test('one page at two addresses: not a renamed page, not photos and videos with one title, not a translation that is missing, not what the canonical tag settles', async () => {
