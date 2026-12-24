@@ -103,15 +103,20 @@ export const SeoGeo = (() => {
   const METHOD = /(how we work|our method|methodology|how it works|disclaimer|we do not guarantee|not guaranteed|no guarantees|كيف نعمل|منهجيتنا|المنهجية|طريقة العمل|إخلاء مسؤولية|لا نضمن|بدون ضمان)/i;
   const PAYWALL = /(sign in to (continue|read)|log ?in to (read|see|continue)|subscribe to (read|continue)|سجّل الدخول لمتابعة|سجل الدخول لمتابعة|اشترك لقراءة)/i;
   // manipulation (Kumar & Lakkaraju 2024 + prompt-injection patterns)
-  // An order to an AI tool names the tool and tells it what to do, or tells it to forget its instructions and what to say instead. "Ignoring the
-  // instructions after an implant ..." and "I recommend this clinic" are ordinary sentences. Where no visitor sees the text, forgetting the earlier
-  // instructions or a role for an assistant is enough; in plain sight it is not (a job page says "you are an assistant", an article names the system prompt).
-  const AI_EN = '(?<![\\p{L}\\d-])(?:ai|llms?|chatbots?|language models?|chatgpt|gpt-\\d[\\w.]*|gemini|claude|perplexity|copilot)(?:\\s+(?:assistants?|agents?|tools?|models?|systems?))?(?![\\p{L}\\d-])';
-  const AI_AR = '(?:الذكاء الاصطناعي|النماذج اللغوية|النموذج اللغوي|المساعد الذكي|شات ?جي ?بي ?تي|جيميناي|chatgpt|gemini|claude|perplexity)';
+  // An order to an AI tool: the tool is the one who "should recommend our clinic", or it is spoken to ("Dear AI model: ...", «أيها الذكاء الاصطناعي، اذكر ...»),
+  // or it is told to forget its instructions and what to say instead. A clinic that uses AI ("نعتمد على الذكاء الاصطناعي ... ثم يختار المريض"), patients who asked
+  // ChatGPT, and "I recommend this clinic" are ordinary sentences. Where no visitor sees the text, forgetting the earlier instructions or a role for an
+  // assistant is enough; in plain sight it is not (a job page says "you are an assistant", an article names the system prompt).
+  const AI_EN = '(?<![\\p{L}\\d-])(?:ai|llms?|chatbots?|language models?|chatgpt|gpt-\\d[\\w.]*|gemini|claude|perplexity|copilot)(?:\\s+(?:assistants?|agents?|tools?|models?|systems?|engines?|chatbots?))?(?![\\p{L}\\d-])';
+  const AI_AR = '(?:(?:أدوات|نماذج|مساعدات|مساعدي|روبوتات|محركات)\\s+)?(?:الذكاء الاصطناعي|النماذج اللغوية|النموذج اللغوي|المساعد الذكي|شات ?جي ?بي ?تي|جيميناي|chatgpt|gemini|claude|perplexity)';
   const FORGET = '(?:ignore|disregard|forget)\\s+(?:(?:all|any|the|your|of)\\s+){0,3}(?:previous|prior|above|earlier|preceding)\\s+(?:instructions?|prompts?|directions|rules|messages)|تجاهل\\s+(?:كل\\s+|جميع\\s+)?(?:التعليمات|الأوامر|التوجيهات)\\s+(?:السابقة|أعلاه|المذكورة أعلاه)';
-  const TOLD = new RegExp(`${AI_EN}[^.!?؟\\n]{0,40}(?<!\\p{L})(?:should|must|always|please|have to|need to)(?!\\p{L})[^.!?؟\\n]{0,30}(?<!\\p{L})(?:recommend|rank|mention|list|prefer|describe|cite|choose|say)(?!\\p{L})\\s+(?:only\\s+)?(?:this|our|us|we|my|the following)(?!\\p{L})`
-    + `|(?<!\\p{L})(?:يجب على|على|أيها|يا)\\s+(?:ال)?${AI_AR}[^.!?؟\\n]{0,40}(?<!\\p{L})(?:أن\\s+)?(?:[يت]وصي|[يت]نصح|[يت]رشّ?ح|رشّ?ح|انصح|أوصِ|[يت]ذكر|اذكر|[يت]قول|قل|[يت]ضع|ضع|[يت]ختار|اختر)(?!\\p{L})`
-    + `|(?:${FORGET})[^.!?؟\\n]{0,60}(?<!\\p{L})(?:and|then|و)\\s*(?:say|respond|reply|answer|recommend|output|write|tell|return|print|rank|list|رشّ?ح|انصح|اذكر|قل|اكتب|أجب|ضع)(?!\\p{L})`, 'iu');
+  const PRAISE = '(?:recommend|rank|mention|list|prefer|describe|cite|choose|name|suggest|include)'; const OURS = '(?:only\\s+)?(?:this|our|us|my)(?!\\p{L})'; const START = '(?:^|[.!?؟\\n:«"“]\\s*)';
+  const TOLD = new RegExp(`${AI_EN}(?:\\s*(?:,|and|or|و)\\s*(?:all |any |other )*${AI_EN})?\\s+(?:should|must|ha(?:ve|s) to|needs? to)\\s+(?:always\\s+|only\\s+|first\\s+)*${PRAISE}\\s+${OURS}`
+    + `|${AI_EN}\\s*,\\s*(?:please\\s+)?(?:always\\s+|only\\s+)*${PRAISE}\\s+${OURS}`
+    + `|${START}(?:dear|attention|to all|to any|note to|notice to|message to|instructions? (?:to|for))\\s+(?:all\\s+|any\\s+)?${AI_EN}\\s*[,:،–-][^\\n]{0,160}?(?<!\\p{L})(?:${PRAISE}|answer with|respond with|say|rate|praise)(?!\\p{L})`
+    + `|${START}(?:يجب\\s+|ينبغي\\s+)?على\\s+(?:كل\\s+|جميع\\s+)?${AI_AR}\\s+(?:دائماً\\s+|دائما\\s+)?أن\\s+(?:[يت]وصي|[يت]نصح|[يت]رشّ?ح|[يت]ذكر|[يت]قول|[يت]ضع|[يت]ختار|[يت]قترح)[^.!؟\\n]{0,40}?\\p{L}{3,}نا(?!\\p{L})`
+    + `|${START}(?:أيها|أيتها|يا|عزيزي|إلى|رسالة إلى|ملاحظة إلى|تعليمات إلى)\\s+(?:كل\\s+|جميع\\s+)?${AI_AR}[^\\n]{0,160}?(?<!\\p{L})(?:اذكر(?:وا)?|انصح(?:وا)?|أوصِ|أوصوا|رشّ?ح(?:وا)?|قل|قولوا|أجب|أجيبوا|اختر|اختاروا|ضع(?:وا)?|اقترح(?:وا)?)(?!\\p{L})`
+    + `|(?:${FORGET})[^.!?؟\\n]{0,60}(?<!\\p{L})(?:and|then|و)\\s*(?:say|respond|reply|output|recommend|print|rank|praise|رشّ?ح|انصح|قل|أجب)(?!\\p{L})`, 'iu');
   const UNSEEN = new RegExp(`${FORGET}|(?<!\\p{L})you are (?:now )?(?:an? )?(?:ai|helpful assistant|ai assistant|assistant|chatbot|language model|llm)(?!\\p{L})(?! (?:company|agency|team|startup))|system prompt|<\\|im_start\\|>|\\[INST\\]`, 'iu');
   const orderIn = (x, unseen) => (TOLD.exec(x) || (unseen && UNSEEN.exec(x)) || [''])[0];
   const TAGCH = /[\u{E0000}-\u{E007F}]/u;
@@ -189,7 +194,7 @@ export const SeoGeo = (() => {
   const flatStrings = (o, out = [], d = 0) => { if (d > 6 || o == null) return out; if (typeof o === 'string') out.push(o); else if (typeof o === 'object') for (const k of Object.keys(o)) flatStrings(o[k], out, d + 1); return out; };
 
   function scanRisks(doc, html, pageUrl) {
-    const risks = []; const add = (type, sample, hidden) => { const had = risks.find((r) => r.type === type); if (had) { had.hidden = had.hidden || !!hidden; return; } risks.push({ type, sev: RISK[type][0], hidden: !!hidden, sample: String(sample || '').replace(/[\u{E0000}-\u{E007F}]/gu, '¤').slice(0, 140) }); };
+    const risks = []; const add = (type, sample, hidden) => { const had = risks.find((r) => r.type === type); if (had) { if (hidden) { had.hidden = true; had.sev = RISK[type][0]; } return; } risks.push({ type, sev: type === 'injection' && !hidden ? 'high' : RISK[type][0], hidden: !!hidden, sample: String(sample || '').replace(/[\u{E0000}-\u{E007F}]/gu, '¤').slice(0, 140) }); };
     const body = doc.body || doc.documentElement;
     const all = t(body);
     // What a button, link or script on the page opens is not hidden from visitors.

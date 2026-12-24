@@ -868,7 +868,7 @@ function analyze(R, rawPages) {
   if (gp.length && !pages.some((p) => p.about || p.geo.m.author)) siteWide('geo_no_author');
   // Hiding instructions, characters or text is manipulation; the same thing in plain sight can be an article about it or a mistake.
   const risky = (types, f = () => true) => pages.filter((p) => p.geo && p.geo.risks.some((r) => types.includes(r.type) && f(r)));
-  add('geo_injection', risky(['injection']).map((p) => p.url));
+  const told = risky(['injection']); add('geo_injection', told.map((p) => p.url), {}, told.some((p) => p.geo.risks.some((r) => r.type === 'injection' && r.hidden)) ? 'critical' : 'high');
   const uni = risky(['tags', 'bidi', 'zw']);
   add('geo_hidden_unicode', uni.map((p) => p.url), {}, risky(['tags']).length ? 'critical' : 'medium');
   add('geo_garbage', risky(['garbage'], (r) => !r.hidden).map((p) => p.url));
