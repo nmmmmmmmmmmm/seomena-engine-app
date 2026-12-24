@@ -326,7 +326,7 @@ export async function runAudit(opts, env) {
   };
   let home = await getPage(startUrl);
   // A website without https is a finding, not a reason to give up. (An incomplete certificate chain is something else: browsers do open that site.)
-  if (!home.status && /^https:/i.test(startUrl) && WHY[home.code] !== CHAIN && !['ENOTFOUND', 'EAI_AGAIN'].includes(home.code)) { stop(); const plain = await getPage(startUrl.replace(/^https:/i, 'http:')); if (plain.status && /^http:/i.test(plain.finalUrl)) home = plain; }
+  if (!home.status && /^https:/i.test(startUrl) && WHY[home.code] !== CHAIN && !['ENOTFOUND', 'EAI_AGAIN'].includes(home.code)) { stop(); const plain = await getPage(startUrl.replace(/^https:/i, 'http:')); if (plain.status) home = plain; }
   stop();
   if (!home.status) throw new Error('Could not open ' + startUrl + ': ' + (home.error || 'no response'));
   const finalStart = home.finalUrl || startUrl;
