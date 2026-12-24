@@ -11,6 +11,7 @@ import { InputError } from './validate.mjs';
 import { normalizeIntake, displayName, slug as clientSlug, saveClient, loadClient, clientPath } from './strategy/intake.mjs';
 import { loadWs, saveWs, mergeInto, hostOf } from './workspace.mjs';
 import { phoneKey } from './leadlog.mjs';
+import { WIN_LABEL } from './strategy/score.mjs';
 
 export const IMPORT_FORMAT = 'seomena-engine-import';
 const MAX_IMPORT = 5 * 1024 * 1024;
@@ -144,8 +145,8 @@ export function strategyMd(card, { client = '' } = {}) {
   const c = card.counts || {};
   return { kind: 'strategy', title: card.client, client, headline: `${c.go} GO of ${c.keywords} keywords, ${c.clusters} pages`, md: head(`Client strategy: ${card.client}`, [
     `- Date: ${String(card.at || '').slice(0, 10)} · ${c.keywords} keywords (${c.go} GO, ${c.maybe} MAYBE, ${c.no} NO), ${c.pillars} pillars, ${c.clusters} pages (${c.create} new, ${c.improve} to improve), ${c.briefs} briefs`,
-    `- Central entity: ${card.entity || '—'}`, '', '## Top keywords', '| Score | Verdict | Keyword | Intent |', '|---|---|---|---|',
-    ...(card.topKeywords || []).slice(0, 20).map((k) => `| ${k.score} | ${k.verdict} | ${esc(k.keyword)} | ${k.intent} |`)]) };
+    `- Central entity: ${card.entity || '—'}`, '', '## Top keywords', '| Score | Verdict | Keyword | Intent | Winnability (0-5) |', '|---|---|---|---|---|',
+    ...(card.topKeywords || []).slice(0, 20).map((k) => `| ${k.score} | ${k.verdict} | ${esc(k.keyword)} | ${k.intent} | ${k.win ?? '—'} (${WIN_LABEL[k.winBasis] || 'estimate'}) |`)]) };
 }
 export function contentMd(p, { client = '' } = {}) {
   return { kind: 'content', title: p.keyword, client, headline: p.score != null ? `score ${p.score}${p.competitorAvg != null ? ` vs ${p.competitorAvg}` : ''}` : 'saved', md: head(`Content project: ${p.keyword}`, [

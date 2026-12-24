@@ -12,10 +12,11 @@ import { createSuggestClient, expandSeeds, expansionQueries, parseSuggest, creat
 import { parseTrendsRss, relevantTrends } from '../../app/backend/strategy/trends.mjs';
 import { sampleSite, pickPages } from '../../app/backend/strategy/sites.mjs';
 import { createLlm, priceOf, DEFAULT_STRATEGY_MODEL } from '../../app/backend/strategy/llm.mjs';
-import { intentOf, scoreOf, verdictOf, demandOf, winnabilityOf, calendar } from '../../app/backend/strategy/score.mjs';
+import { intentOf, scoreOf, verdictOf, demandOf, winnabilityOf, winnabilityFromTop10, buildTables, calendar } from '../../app/backend/strategy/score.mjs';
 import { normalizeIntake, saveClient, loadClient, listClients, clientPath, parseGscCsv } from '../../app/backend/strategy/intake.mjs';
 import { runStrategyJob, estimateRun } from '../../app/backend/strategy/pipeline.mjs';
 import { placesFor } from '../../app/backend/strategy/offsite.mjs';
+import { strategyMd } from '../../app/backend/sync.mjs';
 
 const fx = (p) => fileURLToPath(new URL('../fixtures/strategy/' + p, import.meta.url));
 let client; let compa; let compb; let tmp;
@@ -198,6 +199,27 @@ test('full run: keywords, map, gaps, zero-day, off-site, briefs and files; no ke
   assert.ok(!/<script/i.test(html), 'report needs no JavaScript');
   assert.equal(r.card.counts.clusters, 6); assert.ok(r.card.counts.go > 0);
   assert.equal(prog.at(-1).pct, 1); assert.ok(prog.filter((p) => p.pct != null).every((p, i, a) => i === 0 || p.pct >= a[i - 1].pct - 0.2));
+}, { timeout: 120000 });
+
+test('winnability from the real top 10: easier when weak pages rank, 5 when the client already stands there', () => {
+  assert.equal(winnabilityFromTop10({ kd: 0 }), 5); assert.equal(winnabilityFromTop10({ kd: 100 }), 0); assert.ok(winnabilityFromTop10({ kd: 20 }) > winnabilityFromTop10({ kd: 60 }));
+  assert.equal(winnabilityFromTop10({ kd: 90, youRank: 7 }), 5); assert.equal(winnabilityFromTop10({ kd: null }), null); assert.equal(winnabilityFromTop10({ kd: 40 }, { clientHasPage: true }), 3.5);
+  const k = (keyword) => ({ keyword, key: normKey(keyword), lang: 'ar', sources: ['google'], hits: 3, bestPos: 1, minTyped: 0.4 }); const list = [k('عيادة اسنان عمان'), k('زراعة اسنان عمان'), k('تقويم اسنان عمان')];
+  const row = (kd, basis, domains) => ({ difficulty: { kd, basis }, youRank: null, top: domains.map((domain) => ({ domain })) });
+  const { rows } = buildTables({ keywords: list, assignments: list.map((x) => ({ keyword: x.keyword, relevance: 5, intent: 'local' })), map: { pillars: [] }, top10: new Map([[list[0].key, row(85, 'open pagerank', ['altibbi.com', 'webteb.com', 'vezeeta.com', 'x.jo'])], [list[1].key, row(10, 'kind of site', ['a.jo'])]]) });
+  const at = (x) => rows.find((r) => r.key === x.key); assert.deepEqual([at(list[0]).winBasis, at(list[1]).winBasis, at(list[2]).winBasis], ['top 10', 'top 10, site strength assumed', 'estimate']);
+  assert.deepEqual(at(list[0]).ranking, ['altibbi.com', 'webteb.com', 'vezeeta.com']); assert.equal(at(list[0]).win, 0.8); assert.equal(at(list[1]).win, 4.5); assert.ok(at(list[1]).score > at(list[0]).score, 'the same search words, another top 10, another score'); assert.equal(at(list[2]).difficulty, null);
+});
+
+test('full run with a Serper key: main keywords are measured, the rest says estimate; a failing key costs only the measurement', async () => {
+  const base = { intake: INTAKE(), key: KEY, serpCache: join(tmp, 'serp'), cacheDir: join(tmp, 'cache2'), deps: { delayMs: 0 } }; const SERPER = 'SERPER-SECRET-1'; const OPR = 'OPR-SECRET-1'; const read = (r) => JSON.parse(readFileSync(r.files.json, 'utf8'));
+  const f = makeFakeFetch(fetch); const r = await runStrategyJob({ ...base, outDir: join(tmp, 'top10'), serperKey: SERPER, oprKey: OPR, deps: { ...base.deps, fetch: f } }); const S = read(r);
+  const measured = S.keywords.filter((k) => k.winBasis === 'top 10'); assert.ok(measured.length > 0 && measured.length <= 20, String(measured.length)); assert.equal(S.data.top10.read, measured.length); assert.equal(f.calls.serper, S.data.top10.searches); assert.equal(S.data.top10.strength, true); assert.match(S.data.top10.at, /^\d{4}-/);
+  assert.ok(S.keywords.filter((k) => k.winBasis === 'estimate').length > 0); const same = (k) => [...new Set(stems(k.keyword))].sort().join(' '); assert.equal(new Set(measured.map(same)).size, measured.length, 'no search is spent on the same words in another order'); assert.ok(S.clusters.filter((c) => c.go + c.maybe > 0).slice(0, 3).every((c) => measured.some((k) => k.keyword === c.primary)) || measured.length === 20, 'the main keyword of a page comes first');
+  const html = readFileSync(r.files.html, 'utf8'); assert.match(html, /Winnability is measured for \d+ main keywords from the real Google top 10 \(JO, \d{4}-\d\d-\d\d\)/); assert.match(html, />measured<\/div>/); assert.match(html, />estimate<\/div>/); assert.match(readFileSync(r.files.keywords, 'utf8').split('\r\n')[0], /winnability,winnability_basis,difficulty,ranks_first/);
+  for (const p of Object.values(r.files)) for (const k of [KEY, SERPER, OPR]) assert.ok(!readFileSync(p, 'utf8').includes(k)); assert.equal(r.card.top10.read, measured.length); assert.match(strategyMd(r.card).md, /\(measured\) \|/);
+  const g = makeFakeFetch(fetch); const again = read(await runStrategyJob({ ...base, outDir: join(tmp, 'top10b'), serperKey: SERPER, deps: { ...base.deps, fetch: g } })); assert.equal(g.calls.serper || 0, 0, 'the same day: from the cache'); assert.ok(again.keywords.some((k) => k.winBasis === 'top 10, site strength assumed') && !again.keywords.some((k) => k.winBasis === 'top 10'), 'without the Open PageRank key the strength is assumed, and it says so');
+  const bad = read(await runStrategyJob({ ...base, serpCache: join(tmp, 'other', 'suggest'), outDir: join(tmp, 'top10c'), serperKey: SERPER, deps: { ...base.deps, fetch: makeFakeFetch(fetch, { serperFail: true }) } })); assert.ok(bad.keywords.every((k) => k.winBasis === 'estimate')); assert.equal(bad.data.top10, null); assert.ok(bad.notes.some((n) => /top 10 could not be read/.test(n) && !n.includes(SERPER)));
 }, { timeout: 120000 });
 
 test('full run: cancel stops it and writes nothing', async () => {

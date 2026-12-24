@@ -16,7 +16,7 @@ async function pool(items, n, fn) {
   return out;
 }
 
-export async function serpCheck({ keywords, gl = 'jo', you = '', serperKey, oprKey = null, cacheDir = null, fetch: f = fetch, minShared = 3, concurrency = 3, onProgress = () => {} }) {
+export async function serpCheck({ keywords, gl = 'jo', you = '', serperKey, oprKey = null, cacheDir = null, fetch: f = fetch, minShared = 3, concurrency = 3, assume = false, signal = null, onProgress = () => {} }) {
   const kws = [...new Set((keywords || []).map((k) => String(k).trim()).filter(Boolean))].slice(0, SERP_MAX_KEYWORDS);
   if (!kws.length) throw new Error('Write one keyword per line.');
   if (!serperKey) throw new Error('Add the Serper key in Settings (2,500 free searches) to check the Google top 10.');
@@ -26,7 +26,7 @@ export async function serpCheck({ keywords, gl = 'jo', you = '', serperKey, oprK
     const ck = `serper|${gl}|${langOf(kw)}|${kw}`;
     let raw = C.get(ck, 7 * DAY);
     if (raw) cached++;
-    else { raw = await serperRaw({ q: kw, key: serperKey, gl, fetch: f }); calls++; C.set(ck, { organic: raw.organic, answerBox: raw.answerBox ? 1 : 0, knowledgeGraph: raw.knowledgeGraph ? 1 : 0, peopleAlsoAsk: raw.peopleAlsoAsk, relatedSearches: raw.relatedSearches, places: raw.places, topStories: raw.topStories, videos: raw.videos, images: raw.images, shopping: raw.shopping }); }
+    else { raw = await serperRaw({ q: kw, key: serperKey, gl, fetch: f, signal }); calls++; C.set(ck, { organic: raw.organic, answerBox: raw.answerBox ? 1 : 0, knowledgeGraph: raw.knowledgeGraph ? 1 : 0, peopleAlsoAsk: raw.peopleAlsoAsk, relatedSearches: raw.relatedSearches, places: raw.places, topStories: raw.topStories, videos: raw.videos, images: raw.images, shopping: raw.shopping }); }
     onProgress({ done: ++done, of: kws.length, keyword: kw });
     return fromSerper(raw);
   });
@@ -46,7 +46,7 @@ export async function serpCheck({ keywords, gl = 'jo', you = '', serperKey, oprK
     } catch (e) { oprNote = String(e.message || e).split(oprKey).join('[key]'); }
   }
 
-  const rows = serps.map((s, i) => analyzeSerp(s, { keyword: kws[i], opr, you }));
+  const rows = serps.map((s, i) => analyzeSerp(s, { keyword: kws[i], opr, you, assume }));
   const clusters = clusterSerps(serps.map((s, i) => ({ keyword: kws[i], urls: s.organic.map((o) => o.url) })), { minShared });
   return { gl, rows, clusters, minShared, usage: { serperCalls: calls, cached, oprLookups }, oprNote, hasOpr: !!oprKey };
 }

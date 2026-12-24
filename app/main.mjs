@@ -296,7 +296,7 @@ function registerIpc() {
   const readGsc = (id) => { try { return id && existsSync(gscFile(id)) ? JSON.parse(readFileSync(gscFile(id), 'utf8')) : []; } catch { return []; } };
   const suggestCache = () => join(app.getPath('userData'), 'cache', 'suggest');
   const suggestDelay = () => { const n = Number(process.env.SEOMENA_SUGGEST_DELAY_MS); return Number.isFinite(n) && n >= 0 ? n : 350; };
-  handle('strategy:meta', () => ({ industries: INDUSTRIES, countries: COUNTRIES, hasKey: !!settings.getKey('anthropic'), model: settings.get().strategyModel, clients: Intake.listClients(cDir()) }));
+  handle('strategy:meta', () => ({ industries: INDUSTRIES, countries: COUNTRIES, hasKey: !!settings.getKey('anthropic'), serper: !!settings.getKey('serper'), opr: !!settings.getKey('opr'), model: settings.get().strategyModel, clients: Intake.listClients(cDir()) }));
   handle('strategy:saveClient', (intake) => { const r = Intake.saveClient(cDir(), intake); return { id: r.id, clients: Intake.listClients(cDir()) }; });
   handle('strategy:loadClient', (id) => ({ intake: Intake.loadClient(cDir(), id), gscRows: readGsc(id).length }));
   handle('strategy:deleteClient', async (id) => {
@@ -316,18 +316,19 @@ function registerIpc() {
     writeFileSync(gscFile(id), JSON.stringify(rows));
     return { rows: rows.length };
   });
-  handle('strategy:estimate', (intake) => estimateRun(intake, { model: settings.get().strategyModel }));
+  handle('strategy:estimate', (intake, top10) => estimateRun(intake, { model: settings.get().strategyModel, top10: !!top10 && !!settings.getKey('serper') }));
   handle('strategy:start', (p = {}) => {
     for (const j of jobs.values()) if (j.kind === 'strategy') throw new V.InputError('A strategy run is already going.');
     const intake = Intake.normalizeIntake(p.intake);
     const key = settings.getKey('anthropic');
     if (!key) throw new V.InputError('Add the Anthropic key in Settings first. The strategy run needs it.');
     const id = p.id ? String(p.id) : null; const gscRows = id ? readGsc(id) : [];
+    const serperKey = p.top10 === false ? null : settings.getKey('serper') || null; const oprKey = serperKey ? settings.getKey('opr') || null : null;
     const jobId = randomUUID(); const ctrl = new AbortController();
     jobs.set(jobId, { kind: 'strategy', ctrl });
-    runStrategyJob({ intake, key, model: settings.get().strategyModel, outDir: settings.get().reportsDir, cacheDir: suggestCache(), gscRows, signal: ctrl.signal, onProgress: (x) => send('job:progress', { jobId, ...x }), deps: { delayMs: suggestDelay() } })
+    runStrategyJob({ intake, key, model: settings.get().strategyModel, outDir: settings.get().reportsDir, cacheDir: suggestCache(), gscRows, serperKey, oprKey, serpCache: suggestCache(), signal: ctrl.signal, onProgress: (x) => send('job:progress', { jobId, ...x }), deps: { delayMs: suggestDelay() } })
       .then((result) => { outbox(() => Sync.strategyMd(result.card, { client: clientLabel() })); send('job:done', { jobId, kind: 'strategy', result }); })
-      .catch((err) => send('job:done', { jobId, kind: 'strategy', cancelled: err && err.name === 'AbortError', error: err && err.name === 'AbortError' ? 'Run cancelled. Nothing was saved.' : String(err && err.message || err).split(key).join('[key]').slice(0, 300) }))
+      .catch((err) => send('job:done', { jobId, kind: 'strategy', cancelled: err && err.name === 'AbortError', error: err && err.name === 'AbortError' ? 'Run cancelled. Nothing was saved.' : [key, serperKey, oprKey].filter(Boolean).reduce((t, k) => t.split(k).join('[key]'), String(err && err.message || err)).slice(0, 300) }))
       .finally(() => jobs.delete(jobId));
     return { jobId };
   });

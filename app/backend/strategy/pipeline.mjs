@@ -10,6 +10,7 @@ import { buildTables, uncoveredCompetitorTopics, internalLinks, calendar, intent
 import { placesFor, EXPERT_SIGNALS, gapSourcesFromVisibility, INDUSTRIES } from './offsite.mjs';
 import { renderStrategyReport, keywordsCsv, planCsv } from './report.mjs';
 import { normKey, stems, isArabic } from './normalize.mjs';
+import { serpCheck, SERP_MAX_KEYWORDS } from '../serp.mjs';
 
 const abortError = () => { const e = new Error('Cancelled'); e.name = 'AbortError'; return e; };
 const check = (signal) => { if (signal && signal.aborted) throw abortError(); };
@@ -18,7 +19,7 @@ const PAGE_TYPES = ['service', 'location', 'price', 'comparison', 'case-study', 
 export const ASSIGN_BATCH = 150; export const MAX_ASSIGNED = 900; export const BRIEFS = 12;
 
 // Rough numbers shown before the run.
-export function estimateRun(intakeIn, { model = 'claude-sonnet-5-5' } = {}) {
+export function estimateRun(intakeIn, { model = 'claude-sonnet-5-5', top10 = false } = {}) {
   const i = normalizeIntake(intakeIn);
   const seeds = Math.min(25, i.services.length * 2 + i.customerWords.length + 4);
   const perSeed = (lang) => expansionQueries('x', lang, i.depth).length;
@@ -28,7 +29,7 @@ export function estimateRun(intakeIn, { model = 'claude-sonnet-5-5' } = {}) {
   const assignCalls = Math.ceil(MAX_ASSIGNED / ASSIGN_BATCH);
   const tokIn = 4000 + 14000 + assignCalls * 7000 + 6000 + 3 * 7000; const tokOut = 1500 + 7000 + assignCalls * 6000 + 3000 + 3 * 9000;
   const usd = (tokIn * pi + tokOut * po) / 1e6;
-  return { seeds, lookups, sites, pagesPerSite: i.maxCompetitorPages, minutes: Math.max(2, Math.round(lookups / SOURCES.length * 0.42 / 60 + sites * i.maxCompetitorPages * 0.6 / 60 + 3)), usdLow: Math.round(usd * 0.5 * 100) / 100, usdHigh: Math.round(usd * 1.5 * 100) / 100, model };
+  return { seeds, lookups, sites, pagesPerSite: i.maxCompetitorPages, minutes: Math.max(2, Math.round(lookups / SOURCES.length * 0.42 / 60 + sites * i.maxCompetitorPages * 0.6 / 60 + 3)), usdLow: Math.round(usd * 0.5 * 100) / 100, usdHigh: Math.round(usd * 1.5 * 100) / 100, model, serperSearches: top10 ? SERP_MAX_KEYWORDS : 0 };
 }
 
 const intakeText = (i) => [
@@ -55,7 +56,7 @@ function latestVisibility(outDir, intake) {
   try { return JSON.parse(readFileSync(join(outDir, files.at(-1)), 'utf8')); } catch { return null; }
 }
 
-export async function runStrategyJob({ intake: intakeIn, key, model, outDir, cacheDir = null, gscRows = [], signal = null, onProgress = () => {}, deps = {} }) {
+export async function runStrategyJob({ intake: intakeIn, key, model, outDir, cacheDir = null, gscRows = [], serperKey = null, oprKey = null, serpCache = null, signal = null, onProgress = () => {}, deps = {} }) {
   const f = deps.fetch || fetch; const now = deps.now || (() => new Date());
   const intake = normalizeIntake(intakeIn);
   const llm = createLlm({ key, model, fetch: f, signal });
@@ -151,7 +152,22 @@ export async function runStrategyJob({ intake: intakeIn, key, model, outDir, cac
 
   // 7. Scores, coverage, gaps, links, calendar.
   say('Scoring keywords and finding gaps', 0.83);
-  const { rows, clusters, cannibal } = buildTables({ keywords: exp.keywords, assignments, map, clientPages: own.pages, competitors: comps, gscRows, locations, competitorNames });
+  const tables = (top10) => buildTables({ keywords: exp.keywords, assignments, map, clientPages: own.pages, competitors: comps, gscRows, locations, competitorNames, top10 });
+  let { rows, clusters, cannibal } = tables();
+  // The real Google top 10 for the main keyword of each planned page, then for the next best keywords. The rest keeps the estimate, and says so.
+  let serp = null;
+  if (serperKey) {
+    // One search for one set of words: "whitening price" and "price of whitening" show almost the same results.
+    const byKey = new Map(rows.map((r) => [r.key, r])); const pick = new Map(); const want = (kw) => { const r = byKey.get(normKey(kw || '')); const words = r && [...new Set(stems(r.keyword))].sort().join(' '); if (r && r.verdict !== 'NO' && pick.size < SERP_MAX_KEYWORDS && !pick.has(words)) pick.set(words, r.keyword); };
+    for (const c of calendar(clusters, intake.pagesPerWeek)) want(c.primary); for (const r of rows) want(r.keyword);
+    say(`Reading the Google top 10 for ${pick.size} main keywords (Serper)`, 0.84);
+    try {
+      const R = await serpCheck({ keywords: [...pick.values()], gl: intake.countries[0].toLowerCase(), you: intake.website, serperKey, oprKey, cacheDir: serpCache, assume: true, signal, fetch: f });
+      ({ rows, clusters, cannibal } = tables(new Map(R.rows.filter((r) => r.top.length).map((r) => [normKey(r.keyword), r]))));
+      serp = { at: now().toISOString(), country: intake.countries[0], read: R.rows.length, searches: R.usage.serperCalls, cached: R.usage.cached, strength: R.hasOpr && !R.oprNote };
+      if (R.oprNote) notes.push('Open PageRank: ' + R.oprNote);
+    } catch (e) { if (signal && signal.aborted) throw abortError(); notes.push(`The Google top 10 could not be read (${String(e.message || e).split(serperKey).join('[key]').slice(0, 160)}): winnability is an estimate for every keyword.`); }
+  }
   const uncovered = uncoveredCompetitorTopics(clusters, comps, locations);
   const links = internalLinks(clusters);
   const cal = calendar(clusters, intake.pagesPerWeek);
@@ -195,7 +211,7 @@ export async function runStrategyJob({ intake: intakeIn, key, model, outDir, cac
   const date = now().toISOString().slice(0, 10);
   const S = {
     version: 1, at: now().toISOString(), client: { ...intake }, seeds, model: llm.usage().model,
-    data: { keywords: rows.length, lookups: exp.stats.calls, fromCache: exp.stats.cached, blockedSources: exp.stats.blocked, sites: sites.map((s) => ({ name: s.name, origin: s.origin, own: s.own, pages: s.pages.length, sitemapUrls: s.sitemapUrls })), trends: tr.items.length, gscRows: gscRows.length, visibilityRun: vis ? vis.at : null },
+    data: { keywords: rows.length, lookups: exp.stats.calls, fromCache: exp.stats.cached, blockedSources: exp.stats.blocked, sites: sites.map((s) => ({ name: s.name, origin: s.origin, own: s.own, pages: s.pages.length, sitemapUrls: s.sitemapUrls })), trends: tr.items.length, gscRows: gscRows.length, top10: serp, visibilityRun: vis ? vis.at : null },
     map: { central_entity: map.central_entity, source_context: map.source_context, expert_plan: map.expert_plan || [], differentiator_angles: map.differentiator_angles || [], zero_day_angles: map.zero_day_angles || [],
       pillars: (map.pillars || []).map((p) => ({ id: p.id, name_en: p.name_en, name_ar: p.name_ar, core: p.core !== false, page_title_ar: p.page_title_ar || '', page_title_en: p.page_title_en || '' })) },
     clusters: clusters.map(({ keywords, topicStems, ...c }) => ({ ...c, keywordCount: keywords.length, topKeywords: keywords.slice(0, 8).map((k) => ({ keyword: k.keyword, score: k.score, verdict: k.verdict })) })),
@@ -206,7 +222,7 @@ export async function runStrategyJob({ intake: intakeIn, key, model, outDir, cac
   mkdirSync(outDir, { recursive: true });
   const base = join(outDir, slug(displayName(intake)) + '-strategy-' + date);
   const files = { html: base + '.html', json: base + '.json', keywords: join(outDir, slug(displayName(intake)) + '-keywords-' + date + '.csv'), plan: join(outDir, slug(displayName(intake)) + '-content-plan-' + date + '.csv') };
-  const scrub = (s) => (key && key.length >= 8 ? String(s).split(key).join('[key]') : String(s));
+  const scrub = (s) => [key, serperKey, oprKey].filter((k) => k && k.length >= 8).reduce((t, k) => t.split(k).join('[key]'), String(s));
   writeFileSync(files.json, scrub(JSON.stringify(S, null, 2)));
   writeFileSync(files.html, scrub(renderStrategyReport(S)));
   writeFileSync(files.keywords, scrub(keywordsCsv(S)));
@@ -221,8 +237,8 @@ export function cardOf(S) {
     client: S.client.nameEn || S.client.nameAr, at: S.at, entity: S.map.central_entity, sourceContext: S.map.source_context,
     counts: { keywords: S.keywords.length, go: v('GO'), maybe: v('MAYBE'), no: v('NO'), pillars: S.map.pillars.length, clusters: S.clusters.length, create: S.clusters.filter((c) => c.action === 'create').length, improve: S.clusters.filter((c) => c.action === 'improve').length, competitorsOnly: S.gaps.competitorsOnly.length, open: S.gaps.open.length, trends: S.trends.length, briefs: S.briefs.length },
     pillars: S.map.pillars.map((p) => ({ ...p, clusters: S.clusters.filter((c) => c.pillarId === p.id).map((c) => ({ id: c.id, name_ar: c.name_ar, name_en: c.name_en, page_type: c.page_type, primary: c.primary, go: c.go, maybe: c.maybe, action: c.action, clientPage: c.clientPage, coveredBy: c.coveredBy, gap: c.gap })) })),
-    topKeywords: S.keywords.filter((k) => k.verdict !== 'NO').slice(0, 60).map((k) => ({ keyword: k.keyword, score: k.score, verdict: k.verdict, intent: k.intent, demand: k.demand, demandBasis: k.demandBasis, win: k.win, cluster: k.cluster })),
+    topKeywords: S.keywords.filter((k) => k.verdict !== 'NO').slice(0, 60).map((k) => ({ keyword: k.keyword, score: k.score, verdict: k.verdict, intent: k.intent, demand: k.demand, demandBasis: k.demandBasis, win: k.win, winBasis: k.winBasis, difficulty: k.difficulty, ranking: k.ranking, cluster: k.cluster })),
     calendar: S.calendar.slice(0, 40), trends: S.trends.slice(0, 10).map((t) => ({ title: t.title, geo: t.geo, traffic: t.traffic, matches: t.matches })), zeroDayAngles: S.map.zero_day_angles,
-    places: S.offsite.places.slice(0, 20), gapSources: S.offsite.gapSources, notes: S.notes, usage: S.usage, durationSec: S.durationSec,
+    top10: S.data.top10, places: S.offsite.places.slice(0, 20), gapSources: S.offsite.gapSources, notes: S.notes, usage: S.usage, durationSec: S.durationSec,
   };
 }

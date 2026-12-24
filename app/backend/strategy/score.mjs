@@ -1,4 +1,6 @@
 // Keyword quality score, competitor coverage, gaps, internal links and the publishing calendar. Deterministic, no network.
+// Winnability is measured when the app has read the real Google top 10 for the keyword (a Serper key), else it is an estimate; every
+// row says which (winBasis).
 // Score = (0.30 Value + 0.25 Demand + 0.25 Winnability + 0.10 Click safety + 0.10 Relevance) / 5 x 100.
 // GO >= 70, MAYBE 50 to 69, NO < 50 (same formula as our keyword-validation playbook).
 import { normKey, stems, wordCount } from './normalize.mjs';
@@ -56,6 +58,16 @@ export function winnabilityOf(keyword, { coverage = 0, clientHasPage = false } =
   return Math.max(0, Math.min(5, v));
 }
 
+/**
+ * Winnability 0-5 from the real top 10. kd = difficulty 0-100 of the pages that rank (engine/src/serp.js): 5 when only weak pages rank,
+ * 0 when only the strongest do. A website that already stands in the top 10 has shown that it can. null when the top 10 says nothing.
+ */
+export function winnabilityFromTop10({ kd = null, youRank = null } = {}, { clientHasPage = false } = {}) {
+  if (youRank && youRank <= 10) return 5;
+  return kd == null ? null : Math.max(0, Math.min(5, 5 - kd / 20 + (clientHasPage ? 0.5 : 0)));
+}
+export const WIN_LABEL = { 'top 10': 'measured', 'top 10, site strength assumed': 'measured, site strength assumed', estimate: 'estimate' };
+
 export const scoreOf = ({ value, demand, win, click, relevance }) => Math.round(((0.30 * value + 0.25 * demand + 0.25 * win + 0.10 * click + 0.10 * relevance) / 5) * 100);
 export const verdictOf = (score, intent, relevance) => (['jobs', 'irrelevant', 'navigational'].includes(intent) || relevance <= 1 ? 'NO' : score >= 70 ? 'GO' : score >= 50 ? 'MAYBE' : 'NO');
 
@@ -69,7 +81,8 @@ export function covers(page, topicStems, extraStop) {
 }
 
 // Builds the scored keyword table and the cluster table from the AI map + assignments + crawls.
-export function buildTables({ keywords, assignments, map, clientPages = [], competitors = [], gscRows = [], locations = [], competitorNames = [] }) {
+// top10: Map key → { difficulty, youRank, top } for the keywords whose Google top 10 was read (rows of serpCheck).
+export function buildTables({ keywords, assignments, map, clientPages = [], competitors = [], gscRows = [], locations = [], competitorNames = [], top10 = new Map() }) {
   const extraStop = new Set(locations.flatMap((l) => stems(l)));
   const gsc = new Map(gscRows.map((r) => [normKey(r.query), r]));
   const asg = new Map((assignments || []).map((a) => [normKey(a.keyword), a]));
@@ -96,11 +109,13 @@ export function buildTables({ keywords, assignments, map, clientPages = [], comp
     const c = a.cluster && byId.get(a.cluster);
     const g = gsc.get(k.key) || null;
     const dem = demandOf(k, g);
-    const win = winnabilityOf(k.keyword, { coverage: c ? c.coveredBy.length : 0, clientHasPage: !!(c && c.clientPage) });
+    const seen = top10.get(k.key) || null; const D = seen ? seen.difficulty : {}; const clientHasPage = !!(c && c.clientPage);
+    const real = seen ? winnabilityFromTop10({ kd: D.kd, youRank: seen.youRank }, { clientHasPage }) : null;
+    const win = real ?? winnabilityOf(k.keyword, { coverage: c ? c.coveredBy.length : 0, clientHasPage });
     const value = VALUE[intent] ?? 2; const click = clickSafety(k.keyword, intent);
     const score = scoreOf({ value, demand: dem.value, win, click, relevance });
     const row = { keyword: k.keyword, key: k.key, lang: k.lang, cluster: c ? c.id : null, intent, relevance, value, demand: Math.round(dem.value * 10) / 10, demandBasis: dem.basis,
-      win: Math.round(win * 10) / 10, click, score, verdict: verdictOf(score, intent, relevance), sources: k.sources, hits: k.hits, bestPos: k.bestPos,
+      win: Math.round(win * 10) / 10, winBasis: real == null ? 'estimate' : D.basis === 'kind of site' ? 'top 10, site strength assumed' : 'top 10', difficulty: seen ? D.kd : null, youRank: seen ? seen.youRank : null, ranking: seen ? seen.top.slice(0, 3).map((t) => t.domain) : [], click, score, verdict: verdictOf(score, intent, relevance), sources: k.sources, hits: k.hits, bestPos: k.bestPos,
       gscImpressions: g ? g.impressions : null, gscPosition: g ? g.position : null, note: a.note || '' };
     if (c) c.keywords.push(row);
     return row;

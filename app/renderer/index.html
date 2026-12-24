@@ -470,6 +470,7 @@
             <div class="field narrow"><label for="st-perweek">Pages to publish a week</label><input type="number" id="st-perweek" min="1" max="10" value="2"></div>
             <div class="field grow"><span class="label">Search Console (optional, real data)</span><div class="row tight"><button type="button" class="btn small" id="st-gsc">Import Queries CSV</button><span class="hint" id="st-gsc-note">No Search Console data for this client.</span></div></div>
           </div>
+          <label class="check top-gap"><input type="checkbox" id="st-top10"> Read the real Google top 10 for the main keywords <span class="hint" id="st-top10-note"></span></label>
           <p class="hint top-gap" id="st-estimate"></p>
           <div class="note warn" id="st-nokey" hidden>Add the Anthropic key in Settings. The run uses it for the topical map, keyword checks and briefs.</div>
           <div class="btns top-gap">
@@ -497,7 +498,7 @@
         </div>
         <div class="card"><h2>Pillars and clusters</h2><div id="st-pillars"></div></div>
         <div class="card"><h2>Content plan</h2><div id="st-calendar"></div></div>
-        <div class="card"><h2 class="with-hint">Top keywords</h2><p class="hint">Demand and winnability are estimates from free signals (0 to 5). All keywords are in the CSV file.</p><div id="st-keywords"></div></div>
+        <div class="card"><h2 class="with-hint">Top keywords</h2><p class="hint" id="st-kw-note"></p><div id="st-keywords"></div></div>
         <div class="cols2">
           <div class="card"><h2>Zero-day topics</h2><div id="st-trends"></div></div>
           <div class="card"><h2>Third-party places</h2><div id="st-places"></div></div>

@@ -44,6 +44,9 @@ async function loadStrategy() {
       $('st-industry').value = 'other';
     }
     $('st-nokey').hidden = st.meta.hasKey;
+    if (first || $('st-top10').disabled) $('st-top10').checked = st.meta.serper; // on when the key is there, off until then
+    $('st-top10').disabled = !st.meta.serper; if (!st.meta.serper) $('st-top10').checked = false;
+    $('st-top10-note').textContent = !st.meta.serper ? '(needs the Serper key in Settings; without it winnability is an estimate)' : `(up to 20 Serper searches; ${st.meta.opr ? 'site strength from Open PageRank' : 'without the free Open PageRank key the strength of the sites is assumed'})`;
     renderClients(st.meta.clients, st.id || $('st-saved').value);
     // Follow the client chosen at the top, unless another client is open and being edited here.
     const active = window.clientCtx && window.clientCtx.id;
@@ -59,8 +62,8 @@ async function stEstimate() {
   clearTimeout(st.estTimer);
   st.estTimer = setTimeout(async () => {
     try {
-      const e = await call(api.strategy.estimate, stForm());
-      $('st-estimate').textContent = `About ${e.lookups} autocomplete lookups from ${e.seeds} seed phrases, ${e.sites} ${e.sites === 1 ? 'site' : 'sites'} read (up to ${e.pagesPerSite} pages each), about ${e.minutes} minutes. AI (${e.model}): about $${e.usdLow} to $${e.usdHigh}. Cached answers make reruns faster.`;
+      const e = await call(api.strategy.estimate, stForm(), $('st-top10').checked);
+      $('st-estimate').textContent = `About ${e.lookups} autocomplete lookups from ${e.seeds} seed phrases, ${e.sites} ${e.sites === 1 ? 'site' : 'sites'} read (up to ${e.pagesPerSite} pages each), about ${e.minutes} minutes. AI (${e.model}): about $${e.usdLow} to $${e.usdHigh}.${e.serperSearches ? ` Up to ${e.serperSearches} Serper searches.` : ''} Cached answers make reruns faster.`;
     } catch (err) { $('st-estimate').textContent = 'Fill the required fields to see the estimate: ' + err.message; }
   }, 250);
 }
@@ -102,7 +105,7 @@ $('st-form').addEventListener('submit', async (e) => {
   try {
     const intake = stForm();
     const saved = await call(api.strategy.saveClient, intake); st.id = saved.id; renderClients(saved.clients, saved.id);
-    const r = await call(api.strategy.start, { intake, id: st.id });
+    const r = await call(api.strategy.start, { intake, id: st.id, top10: $('st-top10').checked });
     st.job = r.jobId; $('st-log').textContent = ''; stPct(0);
     $('st-status').textContent = 'Running'; $('st-progress-card').hidden = false; $('st-result').hidden = true;
     stRunning(true);
@@ -142,7 +145,9 @@ function renderStrategy(r) {
         el('button', { type: 'button', class: 'btn small', text: 'Top 10', title: 'Check the Google top 10 for this page\'s keywords', onclick: () => window.openKeywordTop10([x.primary]) }))]), [3]))));
   put($('st-calendar'), table(['Week', 'Page', 'Type', 'Primary keyword', 'Action'], c.calendar.map((x) => [x.week, x.title_ar || x.title_en, PAGE_TYPE[x.page_type] || x.page_type, x.primary, x.action === 'improve' ? 'Improve' : 'Create']), [0]));
   const V = { GO: 'pill-ok', MAYBE: 'pill-mid', NO: 'pill-bad' };
-  put($('st-keywords'), table(['Keyword', 'Score', 'Verdict', 'Intent', 'Demand', 'Win'], c.topKeywords.map((k) => [k.keyword, k.score, el('span', { class: 'pill ' + V[k.verdict], text: k.verdict }), k.intent, k.demand + (k.demandBasis === 'search-console' ? ' (GSC)' : ''), k.win]), [1, 4, 5]));
+  const T = c.top10; $('st-kw-note').textContent = `Demand and winnability are 0 to 5. Demand is an estimate${c.topKeywords.some((k) => k.demandBasis === 'search-console') ? ', except where it says GSC (real impressions)' : ''}. ${T ? `Winnability is measured for ${T.read} main keywords from the real Google top 10 (${T.country}, ${T.at.slice(0, 10)}; ${T.searches} searches, ${T.cached} from cache)${T.strength ? '' : '; the strength of the ranking sites is assumed from the kind of site'}. The others are estimates.` : 'Winnability is an estimate: the Google top 10 was not read.'} All keywords are in the CSV file.`;
+  const winCell = (k) => el('div', {}, String(k.win), ' ', el('span', { class: 'pill ' + (/^top 10/.test(k.winBasis || '') ? 'pill-ok' : ''), title: k.difficulty != null ? `Difficulty of the top 10: ${k.difficulty} of 100` : '', text: /^top 10/.test(k.winBasis || '') ? 'measured' : 'estimate' }), k.ranking && k.ranking.length ? el('div', { class: 'hint', dir: 'ltr', text: k.ranking.join(', ') }) : null);
+  put($('st-keywords'), table(['Keyword', 'Score', 'Verdict', 'Intent', 'Demand', 'Winnability, and who ranks first'], c.topKeywords.map((k) => [k.keyword, k.score, el('span', { class: 'pill ' + V[k.verdict], text: k.verdict }), k.intent, k.demand + (k.demandBasis === 'search-console' ? ' (GSC)' : ''), winCell(k)]), [1, 4]));
   put($('st-trends'), c.trends.length ? table(['Trending search', 'Country', 'Traffic'], c.trends.map((t) => [t.title, t.geo, t.traffic]), [2]) : el('p', { class: 'muted', text: 'No trending search matched the client today.' }),
     c.zeroDayAngles && c.zeroDayAngles.length ? el('ul', { class: 'plain-list' }, ...c.zeroDayAngles.map((a) => el('li', { dir: 'auto', text: a }))) : null);
   put($('st-places'), table(['Priority', 'Place', 'Action'], c.places.map((p) => [p.priority || '', p.name + (p.verify ? ' (verify)' : ''), p.action]), [0]),

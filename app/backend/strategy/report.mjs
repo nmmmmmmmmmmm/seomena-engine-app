@@ -1,4 +1,5 @@
 // Strategy report (HTML, no JavaScript, so it opens in the app's viewer) and Excel-ready CSV files.
+import { WIN_LABEL } from './score.mjs';
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const A = (s) => `<span dir="auto">${esc(s)}</span>`;
 const VERDICT = { GO: 'go', MAYBE: 'maybe', NO: 'no' };
@@ -25,7 +26,7 @@ export function renderStrategyReport(S) {
 ${cl.map((x) => `<tr><td>${A(x.page_title_ar || x.name_ar)}<div class="muted small">${esc(x.page_title_en || x.name_en)}</div></td><td>${esc(TYPE[x.page_type] || x.page_type)}</td><td>${A(x.primary)}</td><td class="n">${x.go}</td><td class="n">${x.maybe}</td><td>${x.action === 'improve' ? 'Improve ' + link(x.clientPage) : 'Create'}</td><td>${x.coveredBy.length ? esc(x.coveredBy.join(', ')) : '<span class="tag open">Nobody yet</span>'}</td></tr>`).join('')}
 </tbody></table></section>`;
   }).join('');
-  const kwRows = S.keywords.filter((k) => k.verdict !== 'NO').slice(0, 200).map((k) => `<tr><td>${A(k.keyword)}</td><td class="n"><b>${k.score}</b></td><td><span class="v ${VERDICT[k.verdict]}">${k.verdict}</span></td><td>${esc(k.intent)}</td><td class="n">${k.demand}${k.demandBasis === 'search-console' ? ' <span class="tag">GSC</span>' : ''}</td><td class="n">${k.win}</td><td class="n">${k.relevance}</td><td>${A(clusterName.get(k.cluster) || '')}</td></tr>`).join('');
+  const kwRows = S.keywords.filter((k) => k.verdict !== 'NO').slice(0, 200).map((k) => `<tr><td>${A(k.keyword)}</td><td class="n"><b>${k.score}</b></td><td><span class="v ${VERDICT[k.verdict]}">${k.verdict}</span></td><td>${esc(k.intent)}</td><td class="n">${k.demand}${k.demandBasis === 'search-console' ? ' <span class="tag">GSC</span>' : ''}</td><td class="n">${k.win}<div class="muted small">${esc(WIN_LABEL[k.winBasis] || 'estimate')}</div>${(k.ranking || []).length ? `<div class="small" dir="ltr">${esc(k.ranking.join(', '))}</div>` : ''}</td><td class="n">${k.relevance}</td><td>${A(clusterName.get(k.cluster) || '')}</td></tr>`).join('');
   const cal = S.calendar.map((r) => `<tr><td class="n">${r.week}</td><td>${A(r.title_ar)}<div class="muted small">${esc(r.title_en)}</div></td><td>${esc(TYPE[r.page_type] || r.page_type)}</td><td>${A(r.primary)}</td><td>${r.action === 'improve' ? 'Improve' : 'Create'}</td></tr>`).join('');
   const gapC = S.clusters.filter((x) => x.gap === 'competitors-only'); const openC = S.clusters.filter((x) => x.gap === 'open');
   const briefs = S.briefs.map((b) => `<section class="brief"><h3>${A(b.h1)}</h3>${b.meta_title ? `<p class="small"><b>Title tag:</b> ${A(b.meta_title)}<br><b>Description:</b> ${A(b.meta_description || '')}</p>` : ''}
@@ -50,7 +51,7 @@ main{max-width:1100px;margin:0 auto;padding:32px 24px 64px}h1{font-size:26px;mar
 <h1>${A(name)}: SEO and GEO strategy</h1>
 <p class="muted">${A(c.oneLiner)}</p>
 <div class="stats"><div class="stat"><b>${S.keywords.length}</b>keywords found</div><div class="stat"><b>${v('GO')}</b>GO keywords (${v('MAYBE')} MAYBE)</div><div class="stat"><b>${S.clusters.length}</b>pages planned in ${S.map.pillars.length} pillars</div><div class="stat"><b>${gapC.length + openC.length}</b>content gaps</div></div>
-<div class="box small"><b>About the data.</b> Keywords come from Google, YouTube and Bing autocomplete (real queries, no volumes). Demand and difficulty are estimates from free signals${S.data.gscRows ? ', with Search Console impressions where the client already appears' : ''}; competitor coverage comes from reading their pages, not from their rankings. Score = (0.30 value + 0.25 demand + 0.25 winnability + 0.10 click safety + 0.10 relevance) / 5 × 100; GO from 70, MAYBE 50 to 69. ${S.data.lookups} lookups, ${S.data.fromCache} from cache. AI model ${esc(S.usage.model)}, ${S.usage.calls} calls, about $${S.usage.usd}.${S.data.blockedSources.length ? ' Sources that stopped answering: ' + esc(S.data.blockedSources.join(', ')) + '.' : ''}</div>
+<div class="box small"><b>About the data.</b> Keywords come from Google, YouTube and Bing autocomplete (real queries, no volumes). Demand is an estimate from free signals${S.data.gscRows ? ', with Search Console impressions where the client already appears' : ''}. ${S.data.top10 ? `Winnability is measured for ${S.data.top10.read} main keywords from the real Google top 10 (${esc(S.data.top10.country)}, ${esc(S.data.top10.at.slice(0, 10))})${S.data.top10.strength ? ', with the strength of the ranking sites from Open PageRank' : '; the strength of the ranking sites is assumed from the kind of site, because no Open PageRank key is saved'}, and an estimate for the others.` : 'Winnability is an estimate for every keyword: the Google top 10 was not read.'} Competitor coverage comes from reading their pages, not from their rankings. Score = (0.30 value + 0.25 demand + 0.25 winnability + 0.10 click safety + 0.10 relevance) / 5 × 100; GO from 70, MAYBE 50 to 69. ${S.data.lookups} lookups, ${S.data.fromCache} from cache. AI model ${esc(S.usage.model)}, ${S.usage.calls} calls, about $${S.usage.usd}.${S.data.blockedSources.length ? ' Sources that stopped answering: ' + esc(S.data.blockedSources.join(', ')) + '.' : ''}</div>
 
 <h2>Central entity and source context</h2>
 <p><b>The site is about:</b> ${A(S.map.central_entity)}</p><p><b>How the business earns:</b> ${A(S.map.source_context)}</p>
@@ -72,7 +73,7 @@ ${S.gaps.cannibal.length ? `<p class="small"><b>Check:</b> these pages would com
 ${S.gaps.uncoveredCompetitorTopics.length ? `<h3>Competitor pages outside the map (review)</h3><table><thead><tr><th>Site</th><th>Page</th></tr></thead><tbody>${S.gaps.uncoveredCompetitorTopics.map((x) => `<tr><td>${esc(x.site)}</td><td>${A(x.title)}<div class="small">${link(x.url)}</div></td></tr>`).join('')}</tbody></table>` : ''}
 
 <h2>Keywords (top ${Math.min(200, v('GO') + v('MAYBE'))} of ${S.keywords.length})</h2>
-<p class="muted small">Demand and winnability 0 to 5 (estimates); relevance 0 to 5 from the AI check. All keywords, including NO, are in the CSV file.</p>
+<p class="muted small">Demand and winnability 0 to 5; under each winnability stands whether it is measured or an estimate, and who ranks first. Relevance 0 to 5 from the AI check. All keywords, including NO, are in the CSV file.</p>
 <table><thead><tr><th>Keyword</th><th class="n">Score</th><th>Verdict</th><th>Intent</th><th class="n">Demand</th><th class="n">Win</th><th class="n">Rel.</th><th>Page</th></tr></thead><tbody>${kwRows}</tbody></table>
 
 <h2>Zero-day: publish first</h2>
@@ -100,8 +101,8 @@ const csvCell = (v) => { const s = String(v ?? ''); return /[",\r\n]/.test(s) ? 
 const csv = (rows) => '﻿' + rows.map((r) => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
 export function keywordsCsv(S) {
   const cn = new Map(S.clusters.map((c) => [c.id, c.name_ar || c.name_en]));
-  return csv([['keyword', 'score', 'verdict', 'intent', 'value', 'demand', 'demand_basis', 'winnability', 'click_safety', 'relevance', 'page', 'sources', 'hits', 'best_position', 'gsc_impressions', 'gsc_position', 'note'],
-    ...S.keywords.map((k) => [k.keyword, k.score, k.verdict, k.intent, k.value, k.demand, k.demandBasis, k.win, k.click, k.relevance, cn.get(k.cluster) || '', (k.sources || []).join(' '), k.hits, k.bestPos + 1, k.gscImpressions ?? '', k.gscPosition ?? '', k.note])]);
+  return csv([['keyword', 'score', 'verdict', 'intent', 'value', 'demand', 'demand_basis', 'winnability', 'winnability_basis', 'difficulty', 'ranks_first', 'click_safety', 'relevance', 'page', 'sources', 'hits', 'best_position', 'gsc_impressions', 'gsc_position', 'note'],
+    ...S.keywords.map((k) => [k.keyword, k.score, k.verdict, k.intent, k.value, k.demand, k.demandBasis, k.win, WIN_LABEL[k.winBasis] || 'estimate', k.difficulty ?? '', (k.ranking || []).join(' '), k.click, k.relevance, cn.get(k.cluster) || '', (k.sources || []).join(' '), k.hits, k.bestPos + 1, k.gscImpressions ?? '', k.gscPosition ?? '', k.note])]);
 }
 export function planCsv(S) {
   return csv([['week', 'page_ar', 'page_en', 'type', 'pillar', 'primary_keyword', 'action', 'existing_url', 'go_keywords', 'maybe_keywords'],

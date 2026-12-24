@@ -82,29 +82,34 @@ export const kdLabel = (kd) => (kd == null ? 'unknown' : kd < 15 ? 'very easy' :
 const weight = (rank) => 1 / Math.log2(rank + 1);
 /** Page strength for the estimate: posts on social and video platforms count as weak pages whatever the domain. */
 const strengthOf = (r) => (r.kind === 'social' ? 2 : r.kind === 'video' ? 4 : r.opr);
+/** Without the Open PageRank key a website gets the strength of its kind. These are assumptions, not measurements: reference sites and
+ *  directories are strong, a business website is taken as weak. */
+const ASSUMED = { reference: 6, listing: 5, list: 3, article: 3, homepage: 2, page: 2 };
 
 /**
  * Difficulty 0-100 = 8 × position-weighted strength of the top 10 (0-10) + 15 × share of strong pages (5+)
  * + 10 × share of titles with the full keyword − 2 per weak result (social post, forum, or a domain under 3). Needs strength
- * for at least 60% of the results (the Open PageRank key), otherwise it is unknown.
+ * for at least 60% of the results (the Open PageRank key), otherwise it is unknown, or with assume: true counted with the
+ * strength of the kind of site (basis 'kind of site').
  */
-export function difficulty(rows) {
-  const known = rows.filter((r) => strengthOf(r) != null);
-  if (rows.length < 3 || known.length < Math.ceil(rows.length * 0.6)) return { kd: null, label: 'unknown', note: 'Needs domain strength: add the free Open PageRank key in Settings.' };
+export function difficulty(all, { assume = false } = {}) {
+  let rows = all; let known = rows.filter((r) => strengthOf(r) != null); const enough = known.length >= Math.ceil(rows.length * 0.6);
+  if (rows.length < 3 || (!enough && !assume)) return { kd: null, label: 'unknown', note: 'Needs domain strength: add the free Open PageRank key in Settings.' };
+  if (!enough) { rows = rows.map((r) => (strengthOf(r) == null ? { ...r, opr: ASSUMED[r.kind] ?? 2, assumed: true } : r)); known = rows; }
   const sw = known.reduce((a, r) => a + weight(r.rank), 0);
   const auth = known.reduce((a, r) => a + weight(r.rank) * strengthOf(r), 0) / sw;
   const strong = known.filter((r) => strengthOf(r) >= 5).length / known.length;
   const titled = rows.filter((r) => r.titleMatch === 'full').length / rows.length;
-  const weak = rows.filter(isWeak).length;
+  const weak = rows.filter((r) => isWeak(r) && !r.assumed).length;
   const kd = Math.max(0, Math.min(100, Math.round(8 * auth + 15 * strong + 10 * titled - 2 * weak)));
-  return { kd, label: kdLabel(kd), strength: Math.round(auth * 10) / 10, strongShare: Math.round(strong * 100) / 100, titleShare: Math.round(titled * 100) / 100, weak };
+  return { kd, label: kdLabel(kd), strength: Math.round(auth * 10) / 10, strongShare: Math.round(strong * 100) / 100, titleShare: Math.round(titled * 100) / 100, weak, basis: enough ? 'open pagerank' : 'kind of site' };
 }
 const isWeak = (r) => r.kind === 'social' || (r.kind !== 'video' && r.opr != null && r.opr < 3);
 
 /**
  * Analyse one results page. opr maps a domain to its Open PageRank (0-10); you is your domain (optional).
  */
-export function analyzeSerp(serp, { keyword, opr = {}, you = '' } = {}) {
+export function analyzeSerp(serp, { keyword, opr = {}, you = '', assume = false } = {}) {
   const ks = [...new Set(stems(keyword))];
   const me = String(you || '').toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/.*$/, '');
   const rows = serp.organic.slice(0, 10).map((o) => {
@@ -114,7 +119,7 @@ export function analyzeSerp(serp, { keyword, opr = {}, you = '' } = {}) {
     return { rank: o.rank, url: o.url, domain: d, title: o.title, kind: kindOf(o), opr: pr == null ? null : Number(pr), sitelinks: o.sitelinks,
       titleMatch: ks.length && hit === ks.length ? 'full' : ks.length && hit / ks.length >= 0.5 ? 'partial' : 'none', you: !!me && (d === me || d.endsWith('.' + me)) };
   });
-  const D = difficulty(rows);
+  const D = difficulty(rows, { assume });
   const kinds = {}; for (const r of rows) kinds[r.kind] = (kinds[r.kind] || 0) + 1;
   const formats = Object.entries(kinds).sort((a, b) => b[1] - a[1]).map(([kind, n]) => ({ kind, n, label: KIND_LABEL[kind] }));
   const weakSpots = rows.filter(isWeak).map((r) => ({ rank: r.rank, domain: r.domain, why: r.kind === 'social' ? 'social post or forum' : `Open PageRank ${r.opr}` }));

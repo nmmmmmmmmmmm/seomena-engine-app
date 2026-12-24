@@ -442,6 +442,9 @@ try {
   await win.evaluate(async (k) => { await window.api.settings.setKey('anthropic', k); }, FAKE_ANT);
   await win.click('#nav button[data-screen="audit"]'); await win.click('#nav button[data-screen="strategy"]');
   await win.waitForFunction(() => document.getElementById('st-nokey').hidden);
+  check(await win.isDisabled('#st-top10') && /needs the Serper key/.test(await win.textContent('#st-top10-note')), 'without a Serper key the screen says that winnability is an estimate');
+  await win.evaluate(async () => { await window.api.settings.setKey('serper', 'FAKE-SERPER-KEY'); }); await win.click('#nav button[data-screen="audit"]'); await win.click('#nav button[data-screen="strategy"]');
+  await win.waitForFunction(() => !document.getElementById('st-top10').disabled && document.getElementById('st-top10').checked);
   await shot('strategy-empty');
   await win.fill('#st-nameAr', 'عيادة سمايل للاختبار');
   await win.fill('#st-nameEn', 'Smile Test Clinic');
@@ -479,13 +482,16 @@ try {
   check((await win.$$('#st-calendar tbody tr')).length >= 5, 'result: content plan');
   check((await win.textContent('#st-trends')).includes('تبييض الاسنان بالفحم'), 'result: zero-day topic');
   check((await win.textContent('#st-places')).includes('Vezeeta Jordan'), 'result: third-party places');
+  const kwText = await win.textContent('#st-keywords'); check(kwText.includes('measured') && kwText.includes('estimate') && /Winnability is measured for \d+ main keywords from the real Google top 10/.test(await win.textContent('#st-kw-note')), 'result: winnability says measured or estimate');
+  await win.evaluate(() => document.getElementById('st-keywords').scrollIntoView()); await shot('strategy-keywords');
+  await win.evaluate(async () => { await window.api.settings.clearKey('serper'); });
   const stDir = join(documents, 'SEO MENA Engine', 'reports');
   const stFiles = readdirSync(stDir).filter((f) => f.startsWith('Smile_Test_Clinic-'));
   const stJson = JSON.parse(readFileSync(join(stDir, stFiles.find((f) => f.includes('-strategy-') && f.endsWith('.json'))), 'utf8'));
   check(stJson.keywords.some((k) => k.demandBasis === 'search-console' && k.gscImpressions === 120), 'Search Console impressions used as demand');
   check(['-strategy-', '-keywords-', '-content-plan-'].every((x) => stFiles.some((f) => f.includes(x))), 'report, keywords CSV and content plan CSV written');
   check(stFiles.every((f) => !readFileSync(join(stDir, f), 'utf8').includes(FAKE_ANT)), 'no key in the strategy files');
-  check((await app.evaluate(() => globalThis.__fakeNet.calls.keys)).every((k) => k === FAKE_ANT), 'key sent only to the Anthropic API header');
+  check((await app.evaluate(() => globalThis.__fakeNet.calls.keys)).every((k) => k === FAKE_ANT || k === 'FAKE-SERPER-KEY'), 'each key is sent only to its own service');
   await win.evaluate(() => { document.getElementById('main').scrollTop = document.getElementById('st-result').offsetTop - 16; });
   await shot('strategy-result');
   await win.evaluate(() => document.getElementById('st-pillars').scrollIntoView());

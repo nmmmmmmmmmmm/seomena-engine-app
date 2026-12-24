@@ -44,6 +44,15 @@ test('difficulty: unknown without domain strength, banded, and rising with stron
   assert.equal(fb.kd, weak.kd);
   assert.deepEqual(['very easy', 'easy', 'possible', 'difficult', 'hard', 'very hard', 'unknown'], [5, 20, 40, 60, 80, 90, null].map(kdLabel));
   assert.equal(difficulty([{ rank: 1, opr: 5, kind: 'page', titleMatch: 'full' }]).kd, null, 'fewer than 3 results');
+  assert.equal(weak.basis, 'open pagerank');
+});
+
+test('difficulty with an assumed strength: said so, never mixed with real values, and it still tells easy from hard', () => {
+  const top = (urls) => ({ organic: urls.map((url, i) => ({ rank: i + 1, title: 'x', url, sitelinks: false })), features: {}, questions: [], related: [] });
+  const clinics = Array.from({ length: 10 }, (_, i) => `https://clinic${i}.jo/`); const portals = ['altibbi.com', 'webteb.com', 'mawdoo3.com', 'mayoclinic.org', 'webmd.com', 'healthline.com', 'vezeeta.com', 'wikipedia.org', 'britannica.com', 'sotor.com'].map((h) => `https://${h}/a`);
+  const easy = analyzeSerp(top(clinics), { keyword: 'q', assume: true }).difficulty; const hard = analyzeSerp(top(portals), { keyword: 'q', assume: true }).difficulty; assert.equal(easy.basis, 'kind of site'); assert.ok(easy.kd < 25 && hard.kd > 50, `${easy.kd} ${hard.kd}`);
+  assert.equal(analyzeSerp(top(clinics), { keyword: 'q' }).difficulty.kd, null); assert.equal(analyzeSerp(top(clinics), { keyword: 'q', assume: true }).top[0].opr, null, 'an assumed value is not shown as a measured one');
+  const real = Object.fromEntries(clinics.map((u) => [new URL(u).hostname, 7])); assert.equal(analyzeSerp(top(clinics), { keyword: 'q', opr: real, assume: true }).difficulty.basis, 'open pagerank');
 });
 
 test('analysis: weak spots, title gap, your rank, features and formats', () => {
