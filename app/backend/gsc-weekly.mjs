@@ -12,10 +12,10 @@ const DAY = 86400000;
 const NAME = /^(\d{4}-\d{2}-\d{2})\.json$/;
 const folder = (reportsDir, id) => join(reportsDir, 'search-console', String(id).replace(/[^\p{L}\p{N}_-]+/gu, '_'));
 
-/** The newest saved snapshot of a client: { date, savedAt }, or null. */
+/** The newest saved snapshot of a client: { date, savedAt, siteUrl }, or null. */
 export function lastSnapshot(reportsDir, id) {
   const dir = folder(reportsDir, id); if (!existsSync(dir)) return null;
-  for (const f of readdirSync(dir).filter((x) => NAME.test(x)).sort().reverse()) { try { const j = JSON.parse(readFileSync(join(dir, f), 'utf8')); return { date: NAME.exec(f)[1], savedAt: j.savedAt }; } catch { /* a damaged file does not count */ } }
+  for (const f of readdirSync(dir).filter((x) => NAME.test(x)).sort().reverse()) { try { const j = JSON.parse(readFileSync(join(dir, f), 'utf8')); return { date: NAME.exec(f)[1], savedAt: j.savedAt, siteUrl: j.siteUrl || null }; } catch { /* a damaged file does not count */ } }
   return null;
 }
 /** Due after 7 days. An hour early is on time, so a snapshot does not move one start of the app further every week. */
@@ -41,8 +41,10 @@ export async function runWeekly({ clients, api, reportsDir, loadWs, saveWs, now 
     const fits = sitesFor(sites, { gscProperty: c.gscProperty, host: hostOf(c.website || '') || '-', website: c.website || '' });
     if (!fits.length) { out.withoutProperty.push(c.name); continue; }
     try {
-      // Google keeps http, https, www and no www apart. The first property with impressions is the one people see.
-      let snap = null; for (const siteUrl of fits.slice(0, 4)) { const s = await overview(api, { siteUrl, days: 28, now: now() }); if (!snap || s.totals.cur.impressions > 0) snap = s; if (s.totals.cur.impressions > 0) break; }
+      // Google keeps http, https, www and no www apart. The first property with impressions is the one people see. The property of the last snapshot goes
+      // first: two properties count differently, and one line in the history must not join them.
+      const last = c.gscProperty ? null : (lastSnapshot(reportsDir, c.id) || {}).siteUrl; const order = last && fits.includes(last) ? [last, ...fits.filter((x) => x !== last)] : fits;
+      let snap = null; for (const siteUrl of order.slice(0, 4)) { const s = await overview(api, { siteUrl, days: 28, now: now() }); if (!snap || s.totals.cur.impressions > 0) snap = s; if (s.totals.cur.impressions > 0) break; }
       saveSnapshot(reportsDir, c.id, snap, now()); saveWs(c.id, addGscSnapshot(loadWs(c.id), snap, now()));
       out.saved.push({ id: c.id, name: c.name, date: snap.range.end }); onSaved(c, snap);
     } catch (e) { out.failed.push({ name: c.name, error: String((e && e.message) || e).slice(0, 200) }); }

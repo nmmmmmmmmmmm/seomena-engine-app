@@ -163,7 +163,8 @@ export async function overview(client, { siteUrl, days = 28, country = '', now =
     if (pos >= 4 && pos <= 20 && r.impressions >= 5) opp.push({ query, page, impressions: r.impressions, clicks: r.clicks, position: r1(pos), why: 'striking distance', gain: Math.round(r.impressions * (expectedCtr(3) - r.ctr) * 10) / 10 });
     else if (pos < 4 && r.impressions >= 20 && exp && r.ctr < exp / 2) opp.push({ query, page, impressions: r.impressions, clicks: r.clicks, position: r1(pos), why: 'low click rate for its position', gain: Math.round(r.impressions * (exp - r.ctr) * 10) / 10 });
   }
-  opp.sort((a, b) => b.gain - a.gain);
+  // Your own name at place 4 already gets more clicks than place 3 usually does: nothing to win there.
+  for (let i = opp.length - 1; i >= 0; i--) if (!(opp[i].gain > 0)) opp.splice(i, 1); opp.sort((a, b) => b.gain - a.gain);
   const ai = await aiAnswers(q, { start, end, prevStart, webImpressions: cur.impressions });
   return { siteUrl, days, country, range: { start, end, prevStart, prevEnd }, totals: { cur, prev }, daily: D.filter((d) => d.date >= start), queries: Q.slice(0, 250), pages: P, queryCount: Q.length, queryCountCut: Q.length >= ALL_QUERIES, opportunities: opp.slice(0, 40), ai };
 }

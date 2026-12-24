@@ -4,30 +4,40 @@
 // Score = (0.30 Value + 0.25 Demand + 0.25 Winnability + 0.10 Click safety + 0.10 Relevance) / 5 x 100.
 // GO >= 70, MAYBE 50 to 69, NO < 50 (same formula as our keyword-validation playbook). A top 10 that was read and leaves no room for a new
 // website (winnability under 2, difficulty over 60) is MAYBE at best, whatever the demand.
+import { ownWords } from '../../../engine/src/offsite.js';
 import { normKey, stems, wordCount } from './normalize.mjs';
 
 export const INTENTS = ['transactional', 'local', 'commercial', 'informational', 'navigational', 'jobs', 'irrelevant'];
-// The patterns are written as normKey() writes a search: ئ is ي, ؤ is و, ة is ه, أ is ا.
+// The patterns are written as normKey() writes a search: ئ and ى are ي, ؤ is و, ة is ه, أ is ا.
 const RX = {
   // Whole words, as normKey() writes them (وظائف becomes وظايف): «علاج وظيفي» is a treatment, «مراتب طبية» are mattresses, «السعرات» are calories.
-  jobs: /(^|\s)(ال)?(وظيفه|وظايف|توظيف|مطلوبه?|راتب|رواتب|شاغر|شواغر)(?=\s|$)|تدريب صيفي|\bjobs?\b|salar|vacanc|hiring|career|internship/,
-  definition: /^(ما هو|ما هي|ماهو|ماهي|معنى|تعريف)(?=\s|$)|\b(what is|what are|meaning|definition|define)\b/,
-  transactional: /(^|\s)[وبل]?(ال)?(سعر|سعره|سعرها|اسعار|اسعاره|اسعارها|تكلفه|تكاليف|كلفه|حجز|احجز|موعد|مواعيد|عرض|عروض|رقم|ارقام|هاتف|تلفون|واتساب|واتس|خصم|خصومات|اشتراك|اشتراكات)(?=\s|$)|(^|\s)بكم(?=\s|$)|\b(price|prices|cost|costs|book|booking|appointment|buy|order|hire|quote|discount|phone|number|whatsapp)\b/,
-  local: /قريب|بالقرب|جنبي|\b(near me|nearby|open now)\b/,
-  commercial: /افضل|احسن|اشطر|مقارنه|مقارنة|تقييم|تجربه|تجربة|مراجع|شركه|شركة|شركات|عياده|عيادة|مركز|مكتب|خدم|\b(best|top|review|reviews|compare|vs|versus|company|companies|clinic|agency|service|services|provider)\b/,
-  informational: /^(كيف|ما|ماذا|لماذا|ليش|هل|متى|وين|اين|شو|حساب)(?=\s|$)|(^|\s)(طريقه|طرق|كيفيه)(?=\s|$)|نصايح|اسباب|علاج|فوايد|اضرار|اعراض|\b(how|what|why|when|where|is|can|does|guide|tips|ideas|causes)\b/,
+  // «مطلوب طبيب» opens a job advert, «الفحوصات المطلوبة» are tests a patient needs.
+  jobs: /(^|\s)(ال)?(وظيفه|وظايف|توظيف|راتب|رواتب|شاغر|شواغر)(?=\s|$)|^مطلوبه?(?=\s)|تدريب صيفي|\bjobs?\b|salar|vacanc|hiring|career|internship/,
+  definition: /^(ما هو|ما هي|ماهو|ماهي|معني|تعريف)(?=\s|$)|\b(what is|what are|meaning|definition|define)\b/,
+  // Not every "number", "order" or «موعد» is a purchase: «رقم الضرس السادس», «مواعيد ظهور الأسنان», "number of sessions", "in order to".
+  transactional: /(^|\s)[وبل]?(ال)?(سعر|سعره|سعرها|اسعار|اسعاره|اسعارها|تكلفه|تكاليف|كلفه|حجز|احجز|(?:موعد|مواعيد)(?! (?:ظهور|نزول|سقوط|بزوغ|تبديل|طلوع|تغيير))|عرض(?! اعراض)|عروض|هاتف|تلفون|واتساب|واتس|خصم|خصومات|اشتراك|اشتراكات)(?=\s|$)|(^|\s)(رقم|ارقام) (?:\S+ )?(ال)?(هاتف|تلفون|جوال|موبايل|واتس\S*|عياده|عيادات|دكتور\S*|طبيب\S*|مركز|مستشفي|شركه|مكتب)(?=\s|$)|(^|\s)بكم(?=\s|$)|\b(price|prices|cost|costs|book|booking|appointment|buy|order(?! to\b)|hire|quote|discount|phone|(?:contact|phone|whatsapp|mobile) number|whatsapp)\b/,
+  local: /(^|\s)(ال)?قريبه?(?=\s|$)|بالقرب|جنبي|\b(near me|nearby|open now)\b/,
+  commercial: /افضل|احسن|اشطر|مقارنه|مقارنة|تقييم|تجربه|تجربة|مراجع|شركه|شركة|شركات|عياده|عيادة|مركز|مكتب|(^|\s)[وبل]?(ال)?خدم(ه|ات)(?=\s|$)|\b(best|top|review|reviews|compare|vs|versus|company|companies|clinic|agency|service|services|provider)\b/,
+  // "Before the operation", "after an extraction" ask for advice; «قبل وبعد» asks for pictures.
+  informational: /^(كيف|ما|ماذا|لماذا|ليش|هل|متي|وين|اين|شو|كم|قديش|حساب|رقم)(?=\s|$)|(^|\s)(طريقه|طرق|كيفيه|(?:موعد|مواعيد) (?:ظهور|نزول|سقوط|بزوغ|تبديل|طلوع|تغيير))(?=\s|$)|(^|\s)(قبل|بعد)(?= (?!و? ?(?:بعد|قبل)))|\bnumber of\b|نصايح|اسباب|علاج|فوايد|اضرار|اعراض|\b(how|what|why|when|where|is|can|does|guide|tips|ideas|causes)\b/,
   // With a place in the search ("علاج طبيعي عمان", "علاج الديسك بدون جراحة عمان") a treatment is something people look for, not a
   // question. Only these words still make it a question there. "وين" and "where" ask for a place, so they are not in the list.
-  asksWithPlace: /^(كيف|ما|ماذا|لماذا|ليش|هل|متى|شو)(?=\s|$)|(^|\s)(طريقه|طرق|كيفيه)(?=\s|$)|نصايح|اسباب|فوايد|اضرار|اعراض|\b(how|what|why|when|guide|tips|ideas|causes|symptoms)\b/,
+  asksWithPlace: /^(كيف|ما|ماذا|لماذا|ليش|هل|متي|شو|كم|قديش)(?=\s|$)|(^|\s)(طريقه|طرق|كيفيه)(?=\s|$)|نصايح|اسباب|فوايد|اضرار|اعراض|\b(how|what|why|when|guide|tips|ideas|causes|symptoms)\b/,
   // Services that start with the word "treatment": physiotherapy, occupational therapy, psychotherapy, speech therapy.
   service: /(^|\s)(ال)?علاج (ال)?(طبيعي|وظيفي|نفسي|نطق)(?=\s|$)/,
 };
+
+// A search for a competitor by name. With one word of its own ("Smile", «الحياة») the search must be that name and nothing else: "hollywood smile price" is a treatment.
+function namesRival(keyword, name, locations) {
+  const places = new Set(locations.flatMap((l) => ownWords(l))); const own = ownWords(name); const said = ownWords(keyword).filter((w) => !places.has(w)); if (!own.length) return normKey(keyword) === normKey(name);
+  return own.length >= 2 ? own.every((w) => said.includes(w)) : said.length === 1 && said[0] === own[0];
+}
 
 // Rule-based intent; the AI step may override it. locations: normalised place names that make a query local.
 export function intentOf(keyword, { locations = [], competitorNames = [] } = {}) {
   const k = normKey(keyword);
   if (RX.jobs.test(k)) return 'jobs';
-  if (competitorNames.some((c) => c && k.includes(normKey(c)))) return 'navigational';
+  if (competitorNames.some((c) => c && namesRival(keyword, c, locations))) return 'navigational';
   if (RX.transactional.test(k)) return 'transactional';
   if (RX.local.test(k) || locations.some((l) => l && new RegExp(`(^|\\s)${normKey(l)}(\\s|$)`).test(k))) return RX.asksWithPlace.test(k) && !RX.commercial.test(k) ? 'informational' : 'local';
   if (RX.commercial.test(k) || (RX.service.test(k) && !RX.asksWithPlace.test(k))) return 'commercial';

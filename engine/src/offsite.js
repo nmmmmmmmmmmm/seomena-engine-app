@@ -32,7 +32,7 @@ const COMMON = new Set(('the and of for in a al el dr drs doctor doctors prof pr
   + 'عياده عيادات مركز مراكز مجمع مستشفي طبي طبيه طب اسنان سن صحي صحه طبيب طبيبه اطبا دكتور دكتوره دكاتره د ا بروفيسور بروفيسوره اختصاصي اختصاصيه اخصايي اخصاييه استشاري استشاريه جلديه جلد ليزر تجميل تجميليه بشره عيون بصريات عظام مفاصل نسايي نساييه نسا اطفال جراحه علاج طبيعي تاهيل تقويم زراعه تبييض صيدليه مختبر في و من عمان اردن شركه مكتب محل موسسه').split(' '));
 const plainWord = (w) => { const x = bare(w); if (COMMON.has(x)) return x; const y = x.replace(/^(?:وال|بال|لل|ل|و)(?=[\u0621-\u064A]{2})/, ''); return COMMON.has(y) ? y : /^al[a-z]{4,}$/.test(x) ? x.slice(2) : x; };
 /** The words that make a name, without the kind of business, titles and places. */
-const ownWords = (s) => [...new Set(wordsOf(s).map(plainWord).filter((w) => !COMMON.has(w)))];
+export const ownWords = (s) => [...new Set(wordsOf(s).map(plainWord).filter((w) => !COMMON.has(w)))];
 // Two places with one name are still two places when their work differs: «مركز الحياة للعلاج الطبيعي» and «مستشفى الحياة».
 const KIND = [['dental', /^(dental|dentist|dentists|dentistry|orthodontics?|implants?|braces|veneers|اسنان|سن|تقويم)$/], ['skin', /^(dermatolog(y|ist)|skin|laser|جلديه|بشره|ليزر)$/], ['eye', /^(eyes?|عيون)$/], ['optics', /^(optics|optical|بصريات)$/], ['physio', /^(physio|physiotherapy|physical|rehab|rehabilitation|طبيعي|تاهيل)$/], ['bones', /^(orthopa?edics?|عظام|مفاصل)$/], ['hospital', /^(hospital|مستشفي)$/], ['pharmacy', /^(pharmacy|صيدليه)$/], ['lab', /^(lab|laboratory|مختبر)$/], ['women', /^(نسايي|نساييه|نسا)$/]];
 const kindsOf = (s) => { const W = wordsOf(s).map(plainWord); return KIND.filter(([, re]) => W.some((w) => re.test(w))).map(([k]) => k); };
