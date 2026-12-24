@@ -141,11 +141,11 @@ export const SeoGeo = (() => {
 
   // The pieces of text of an element, one for every block, with the tag they stand in: a phrase never runs from one list item into the next.
   const SILENT = new Set(['script', 'style', 'noscript', 'template', 'svg']); const EDGE = new Set(('p div li ul ol dl dt dd h1 h2 h3 h4 h5 h6 table thead tbody tr td th section article header footer nav main aside figure figcaption blockquote summary details form fieldset label button option address br hr').split(' '));
-  function piecesOf(el, skip = SILENT) {
+  function piecesOf(el, skip = SILENT, closed = true) {
     const out = []; let cur = ''; let tag = ''; const push = () => { const x = cur.replace(/\s+/g, ' ').trim(); if (x) out.push({ x, tag }); cur = ''; }; const todo = Array.from(el.childNodes).reverse().map((n) => ({ n }));
     while (todo.length) {
       const { n, back } = todo.pop(); if (back != null) { push(); tag = back; continue; }
-      if (n.nodeType === 3) { cur += n.textContent; continue; } if (n.nodeType !== 1) continue; const name = n.tagName.toLowerCase(); if (skip.has(name)) continue;
+      if (n.nodeType === 3) { cur += n.textContent; continue; } if (n.nodeType !== 1) continue; const name = n.tagName.toLowerCase(); if (skip.has(name) || (!closed && (n.hasAttribute('hidden') || HIDE_STYLE.test(at(n, 'style'))))) continue;
       if (EDGE.has(name)) { push(); todo.push({ back: tag }); tag = name; } for (const c of Array.from(n.childNodes).reverse()) todo.push({ n: c });
     }
     push(); return out;
@@ -325,7 +325,7 @@ export const SeoGeo = (() => {
     const supported = toProve.length ? toProve.filter((s) => ATTRIB.test(s) || SOURCED.test(s)).length / toProve.length : 1;
     // Keyword stuffing is a spam practice in Google's and Bing's rules; they give no number. A word that is frequent proves nothing: every service of a dentist
     // has «الأسنان» in its name. The limit is almost twice what the most repetitive natural page of the 24 Dec 2026 sample had.
-    const top = repeated(piecesOf(root, PLAIN)); const stuffing = stuffed(top);
+    const top = repeated(piecesOf(root, PLAIN, false)); const stuffing = stuffed(top); // only what is open to visitors: a closed list is judged as hidden text
     const ttr = (() => { const s = W.slice(0, 500).map(normAr); return s.length ? new Set(s).size / s.length : 0; })();
     const promo = (mainText.match(PROMO) || []).length; const promoDens = words ? (promo / words) * 100 : 0;
     // "We do not guarantee", a question and a quoted phrase are not promises.
