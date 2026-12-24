@@ -67,7 +67,7 @@ function renderHome(d) {
   const go_ = o.keywords.filter((k) => k.verdict === 'GO').length; const todo = o.pagePlan.filter((p) => p.status !== 'Done').length;
   const best = o.content.filter((p) => p.score != null).sort((a, b) => b.score - a.score)[0];
   put($('h-kpis'),
-    kpi('Site health', lastAudit && lastAudit.score != null ? lastAudit.score : '—', lastAudit ? `audit ${hDate(lastAudit.date)}${lastAudit !== o.audit && lastAudit.source && lastAudit.source !== 'app' ? ' (imported)' : ''}${lastAudit.noSpeed ? ' · speed not measured' : ''}` : 'no audit yet', lastAudit ? scoreClass(Number(lastAudit.score)) : ''),
+    kpi('Site health', lastAudit && lastAudit.score != null ? lastAudit.score : '—', lastAudit ? `audit ${hDate(lastAudit.date)}${lastAudit !== o.audit && lastAudit.source && lastAudit.source !== 'app' ? ' (imported)' : ''}${lastAudit.noSpeed ? ' · speed not measured' : ''}` : 'no audit yet', lastAudit && lastAudit.score != null ? scoreClass(Number(lastAudit.score)) : ''),
     kpi('Search impressions', m.gscImpressions ? hNum(m.gscImpressions.value) : '—', m.gscImpressions ? `28 days to ${hDate(m.gscImpressions.date)}${m.gscClicks ? ' · ' + hNum(m.gscClicks.value) + (m.gscClicks.value === 1 ? ' click' : ' clicks') : ''}${change(S['gsc.impressions28']) ? ' · ' + change(S['gsc.impressions28']) : ''}` : 'connect Search Console'),
     kpi('Average position', m.gscPosition ? m.gscPosition.value : '—', m.gscQueries ? `${m.gscQueries.value} queries` : ''),
     kpi('Keyword plan', o.keywords.length ? `${go_} GO` : '—', o.keywords.length ? `of ${o.keywords.length} families · ${todo} pages to do` : 'no plan yet'),

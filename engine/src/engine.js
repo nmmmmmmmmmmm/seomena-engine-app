@@ -47,18 +47,18 @@ const FAQ_PATH = /\/(faqs?|الأسئلة|اسئلة|أسئلة|الاسئلة)(
 const CONTACT_PATH = /\/(contact|اتصل|تواصل)/i;
 const GENERIC_TITLE = /^(home( ?page)?|index|untitled|new page|page|welcome|الرئيسية|الصفحة الرئيسية|رئيسية|صفحة|بدون عنوان|أهلا وسهلا)$/i;
 const BLOG_PATH = /\/(blogs?|articles?|news|insights|tips|health-tips|advice|(?:ال)?مقالات|(?:ال)?مقالة|(?:ال)?مقال|(?:ال)?مدونة|مدونتنا|(?:ال)?نصائح|(?:ال)?[أا]خبار)(?:\.(?:html?|php|aspx?))?(\/|$|\?)/i;
-const BLOG_NAME = /^\W*(our |the |health )?(blogs?|articles|(?:ال)?مدونة|مدونتنا|(?:ال)?مقالات)\W*$/i;
+const BLOG_NAME = /^[^\p{L}\p{N}]*(?:(?:(?:our|the|health|medical|clinic) )?(?:blogs?|articles)|(?:\p{L}+ ){0,2}(?:ال)?(?:مدونة|مدونتنا|مقالات|مقالاتنا)(?: \p{L}+){0,3})[^\p{L}\p{N}]*$/iu;
 const ARTICLE_TYPES = ['Article', 'BlogPosting', 'NewsArticle', 'MedicalScholarlyArticle'];
 const POST_TYPES = ['BlogPosting', 'NewsArticle', 'MedicalScholarlyArticle'];
 const LIST_TYPES = ['CollectionPage', 'ItemList', 'Blog', 'SearchResultsPage'];
 /** The part of an address after /blog/ that names a list of articles, not one of them. */
 const LIST_PART = /(^|\/)(categor(y|ies)|tags?|tagged|topics?|labels?|authors?|archives?|page|search|تصنيفات?|وسوم?|الأقسام|اقسام)(\/|\?|$)|^\/?\d{4}(\/\d{1,2})?\/?$|^\??(category|cat|tag|topic|label|author|paged?|year|month|search|q|s)=/i;
 const LIST_PAGE = /(?<!\p{L})(blogs?|articles|news|posts|مدونة|المدونة|مقالات|المقالات|أخبار|الأخبار|اخبار)(?!\p{L})/iu;
-const LANG_NAME = /^\W*(en|eng|english( version)?|ar|ara|arabic|عربي|عربى|العربية|اللغة العربية|النسخة العربية|[إا]نجليزي|[إا]نجليزية|ال[إا]نجليزية)\W*$/i;
+const LANG_NAME = /^[^\p{L}\p{N}]*(en|eng|english( version)?|ar|ara|arabic|عربي|عربى|العربية|اللغة العربية|النسخة العربية|[إا]نجليزي|[إا]نجليزية|ال[إا]نجليزية)[^\p{L}\p{N}]*$/iu;
 const PAGED = /\/page\/\d+\/?$|\/(?:page|list)[-_]\d+\/?$|[?&](page|paged|pg|page_?n(?:o|um|umber)|start|offset)=\d+/i;
 // Who is behind the website: a link to a page about the people or the clinic, or a doctor named in a title or heading.
 const ABOUT_LINK = /about|who-we-are|our-story|our-team|\/team|medical-team|doctors?|physicians?|surgeon|dentists?|staff|\/dr[.-]|من-نحن|من_نحن|عن-|نبذة|تعرف-على|فريق|طاقم|كادر|طبيب|أطباء|اطباء|أطباؤنا|الدكتور/i;
-const ABOUT_NAME = /^\W*(about( us| me| the clinic| the center| dr.*)?|who we are|our (team|doctors?|story|clinic)|meet .{2,40}|the team|من نحن|نبذة.{0,30}|عن (ال)?(مركز|عيادة|طبيب|طبيبة|دكتور|دكتورة).{0,40}|تعرف(وا)? علي?(نا|ى).{0,40}|(ال)?(فريق|طاقم|كادر)( الطبي| العمل)?|[أا]طبا(ء|ؤنا).{0,20})\W*$/i;
+const ABOUT_NAME = /^[^\p{L}\p{N}]*(about( us| me| the clinic| the center| dr.*)?|who we are|our (team|doctors?|story|clinic)|meet .{2,40}|the team|من نحن|نبذة.{0,30}|عن (ال)?(مركز|عيادة|طبيب|طبيبة|دكتور|دكتورة).{0,40}|تعرف(وا)? علي?(نا|ى).{0,40}|(ال)?(فريق|كادر)(نا)?( \p{L}+){0,2}|(ال)?طاقم(نا)?( (ال)?(طبي|عمل))?|[أا]طبا(ء|ؤنا).{0,20}|(ال)?سيرة (ال)?ذاتية.{0,30})[^\p{L}\p{N}]*$/iu;
 const SPAM_TITLE = /(?<![a-z])(viagra|cialis|levitra|casinos?|slot gacor|slot online|situs judi|togel|judi online|1xbet|mostbet|melbet|bet365|plinko|free spins|sportsbook|porn|escorts?|payday loans?)(?![a-z])/i;
 const EAST = /[\u3040-\u30FF]{2}|[\u4E00-\u9FFF]{3}|[\uAC00-\uD7AF]{3}|[\u0E00-\u0E7F]{4}/; // Japanese, Chinese, Korean, Thai: what hackers fill a website with
 const DOCTOR = /(?<!\p{L})(?:(?:dr|prof)(?:\.\s*|\s+)|doctor\s+(?!appointments?|visits?|near|consult|on call|is|in|of|who|for|and|or)|أ\.\s?د\.?\s*|د\.\s*|(?:ال)?(?:دكتور|بروفيسور|بروفسور)[ةه]?\s+)\p{L}{2,}/iu;
@@ -398,7 +398,7 @@ const CHECK_PAGE = /_cf_chl_opt|sgcaptcha|imunify360|_incapsula_resource|captcha
 const HOST_PAGE = /cgi-sys\/suspendedpage\.cgi|<title>\s*(account suspended|account has been suspended|this account has been suspended|website suspended|site suspended|bandwidth limit exceeded)/i;
 const SERVER_PAGE = /cgi-sys\/defaultwebpage\.cgi|<title>\s*(welcome to (nginx|openresty|centos)|apache2? .{0,24}default page|(apache )?http server test page|test page for the (apache|nginx|http)|iis windows|iis\d|index of \/|default web ?site page|domain default page|web server'?s default page|it works!?\s*<)/i;
 const FOR_SALE = /\b(domain( name)?|\S+\.[a-z]{2,}) (is|may be) (now )?for sale\b|\bbuy this domain\b|\b(domain|website|page) is parked\b|\bparked (free|domain)\b|\bget this domain\b|\bthis domain( name)? (has )?expired\b|(?:النطاق|الدومين)\s+(?:معروض\s+)?للبيع/i;
-const SOON = /^\W*(launching soon|coming soon|we are coming soon|(site |website )?under (construction|maintenance)|maintenance( mode)?|opening soon|قريباً?|(الموقع )?(قيد|تحت) (الإنشاء|الانشاء|التطوير|الصيانة|التحديث)|الموقع قريباً?)\W*$/i;
+const SOON = /^[^\p{L}\p{N}]*(launching soon|coming soon|we are coming soon|(site |website )?under (construction|maintenance)|maintenance( mode)?|opening soon|قريباً?|(الموقع )?(قيد|تحت) (الإنشاء|الانشاء|التطوير|الصيانة|التحديث)|الموقع قريباً?)[^\p{L}\p{N}]*$/iu;
 /** Places where many small businesses have a page. The place is not a website of theirs. */
 const PLATFORM = /(^|\.)(facebook\.com|fb\.com|fb\.me|instagram\.com|twitter\.com|x\.com|tiktok\.com|youtube\.com|youtu\.be|linkedin\.com|snapchat\.com|wa\.me|whatsapp\.com|t\.me|linktr\.ee|g\.page|goo\.gl)$|^((www|maps|search|share)\.)?google\.[a-z.]+$/i;
 const visibleText = (html) => String(html).replace(/<!--[\s\S]*?-->/g, ' ').replace(/<(script|style|noscript|template|svg|title)\b[\s\S]*?<\/\1\s*>/gi, ' ').replace(/<[^<>]*>/g, ' ').replace(/\s+/g, ' ');
@@ -798,16 +798,16 @@ function analyze(R, rawPages) {
   const apps = opened.filter((p) => p.app && !p.shell); const outline = apps.length * 2 > opened.length && apps.filter((p) => p.seen < 120).length * 2 > apps.length; if (outline) for (const p of apps) p.outline = true;
   const shells = opened.filter((p) => p.shell || p.outline); const pages = opened.filter((p) => !p.shell && !p.outline); const refused = rawPages.filter((p) => !p.offsite && REFUSED.has(p.status)).length + (R.crawl.closedToUs || 0);
   const known = pages.length > shells.length + refused; R.coverage = { read: pages.length, script: shells.length, refused, known };
-  const N = Math.max(1, pages.length);
+  const second = new Set(); // the second address of a page that was already counted
   // A finding about pages needs at least one page; it counts by the share of pages it touches.
   const add = (id, affected, vars = {}, sev, variant) => {
     const x = makeIssue(id, vars, { sev, variant }); const list = affected || []; if (x.scope === 'page' && !list.length) return;
-    if (x.scope === 'page') { x.count = list.length; x.share = Math.round((list.length / N) * 100) / 100; }
+    if (x.scope === 'page') { x.count = list.length; x.share = Math.min(1, Math.round((list.length / Math.max(1, pages.length - second.size)) * 100) / 100); }
     x.examples = list.slice(0, 5); issues.push(x);
   };
   // A finding about the whole site that has a number and examples of its own.
   const addCount = (id, count, vars, examples = [], sev) => issues.push(Object.assign(makeIssue(id, vars, { sev }), { count, examples: examples.slice(0, 5) }));
-  const pick = (f) => pages.filter(f).map((p) => p.url);
+  const pick = (f) => pages.filter((p) => !second.has(p) && f(p)).map((p) => p.url);
   const hc = R.hostChecks; const siteWide = (id, ...rest) => { if (known) add(id, null, ...rest); };
   const home = rawPages[0] || {}; const pathOf = (p) => { try { const x = new URL(p.final || p.url); return safeDecode(x.pathname + x.search); } catch (e) { return ''; } };
   // Contact, legal and shop pages, by their address or by a title that says nothing else ("تواصل معنا" as a call at the end of a service title does not count).
@@ -865,7 +865,7 @@ function analyze(R, rawPages) {
   if (wrong.length) add('canonical_other', wrong.map((p) => p.url), { x: safeDecode(target[0]) }, wrong.length >= 3 || wrong.length * 4 >= pages.length ? 'high' : 'medium');
   else if (lost.length) add('canonical_other', lost.map((p) => p.url), { x: safeDecode(lost[0].canonical) }, 'medium', 'dead');
   // One page at two addresses, both in use: linked, or listed in the sitemap. When the canonical tag of one names the other, that is settled the way Google asks.
-  const twins = []; const second = new Set(); const used = new Set(rawPages.flatMap((p) => (p._internal || []).map(keyOf))); const live = (p) => p === home || p.inSitemap || used.has(keyOf(p.url));
+  const twins = []; const used = new Set(rawPages.flatMap((p) => (p._internal || []).map(keyOf))); const live = (p) => p === home || p.inSitemap || used.has(keyOf(p.url));
   // /library/ and /library-ar/ with the same text: the translation is missing, "choose one address" would be the wrong advice.
   const speaks = (p) => (/(^|[/_-])(ar|arabic)([/_-]|$|\.)|[?&](lang|language|locale|hl)=ar/i.test(pathOf(p)) ? 'ar' : /(^|[/_-])(en|english)([/_-]|$|\.)|[?&](lang|language|locale|hl)=en/i.test(pathOf(p)) ? 'en' : null); const untranslated = (p) => { const l = speaks(p); return (l === 'ar' && p.ar < 0.2) || (l === 'en' && p.ar > 0.6); };
   for (let i = 0; i < pages.length; i++) for (let j = i + 1; j < pages.length; j++) {
@@ -887,7 +887,7 @@ function analyze(R, rawPages) {
   const times = pages.map((p) => p.ms).filter((x) => x != null).sort((x, y) => x - y); const middle = times[Math.floor(times.length / 2)];
   if (times.length >= 5 && middle > 1800) addCount('slow_server', times.length, { x: (middle / 1000).toFixed(1), n: times.length });
   const active = pick((p) => p.mixedActive > 0); if (active.length) add('mixed_content', active); else add('mixed_content', pick((p) => p.mixed > 0), {}, 'low', 'media');
-  const wide = (list, sev = 'high') => (list.length < 3 && list.length * 10 < N ? 'low' : list.length * 4 < N ? 'medium' : sev); // a page or two of many are a small repair
+  const wide = (list, sev = 'high') => (list.length < 3 && list.length * 10 < pages.length ? 'low' : list.length * 4 < pages.length ? 'medium' : sev); // a page or two of many are a small repair
   const deskOnly = pick((p) => !p.viewport); add('no_viewport', deskOnly, {}, wide(deskOnly)); if (!issues.some((i) => i.id === 'no_viewport')) add('no_viewport', pick((p) => p.fixedWidth), {}, 'high', 'fixed');
   add('lang_missing', pick((p) => !p.lang));
   add('lang_mismatch', pick((p) => p.lang && p.words > 80 && ((/^en/i.test(p.lang) && p.ar > 0.6) || (/^ar/i.test(p.lang) && p.ar < 0.2))));
@@ -981,7 +981,7 @@ function analyze(R, rawPages) {
   const told = risky(['injection']); add('geo_injection', told.map((p) => p.url), {}, told.some((p) => p.geo.risks.some((r) => r.type === 'injection' && r.hidden)) ? 'critical' : 'high');
   const uni = risky(['tags', 'bidi', 'zw']);
   add('geo_hidden_unicode', uni.map((p) => p.url), {}, risky(['tags']).length ? 'critical' : 'medium');
-  const garbled = risky(['garbage'], (r) => !r.hidden).map((p) => p.url); add('geo_garbage', garbled, {}, garbled.length >= 2 && garbled.length * 2 >= N ? 'high' : undefined); // most of the website cannot be read
+  const garbled = risky(['garbage'], (r) => !r.hidden).map((p) => p.url); add('geo_garbage', garbled, {}, garbled.length >= 2 && garbled.length * 2 >= pages.length ? 'high' : undefined); // most of the website cannot be read
   add('geo_hidden_text', risky(['hidden']).map((p) => p.url)); add('geo_hidden_links', risky(['links']).map((p) => p.url));
   // A hacker's links, and pages that have nothing to do with the business: a casino in the title, or Japanese on a website without a Japanese page.
   const planted = risky(['hack']);
@@ -994,7 +994,7 @@ function analyze(R, rawPages) {
   for (const p of pages) { delete p.twin; delete p.twinOf; }
   R.issues = issues.concat(speedIssues(R.psi));
   finalize(R);
-  const avg = (f) => Math.round(pages.reduce((s, p) => s + (f(p) || 0), 0) / N);
+  const avg = (f) => Math.round(pages.reduce((s, p) => s + (f(p) || 0), 0) / Math.max(1, pages.length));
   R.stats = {
     pagesOk: opened.length, pagesRead: pages.length, avgWords: avg((p) => p.words), avgMs: avg((p) => p.ms), images: new Set(pages.flatMap((p) => p._imgs || [])).size, imagesNoAlt: noAlt, // different images, not every place they stand in
    

@@ -97,6 +97,12 @@ test('articles: lists of posts in the addresses of Shopify, Wix and Laravel are 
   const who = async (h) => !of(await auditOf({ '/': page({ title: 'Dental care Amman', lang: 'en', body: h + english(200) }), '/a/': page({ title: 'x', lang: 'en' }), '/b/': page({ title: 'y', lang: 'en' }), '/c/': page({ title: 'z', lang: 'en' }) }), 'geo_no_author'); assert.deepEqual([await who('<h2>Professional dental care</h2><h2>Dream smile</h2>'), await who('<h2>Dr. Lina Haddad</h2>')], [false, true]);
 });
 
+test('second addresses of a page do not count again in the other findings; words inside Arabic sentences are no page names', async () => {
+  const plain = (t, w) => page({ title: t, body: text(70, w) }).replace(/<h1>.*?<\/h1>/, ''); const about = plain('من نحن', 'خبر'); const R = await auditOf({ '/': page({ body: '<a href="/about">1</a> <a href="/about.html">2</a>' }), '/about': about, '/about.html': about }); assert.equal(of(R, 'address_twice').count, 1); assert.equal(of(R, 'h1_missing').count, 1);
+  const soon = notTheSite({ status: 200, isHtml: true, body: '<title>عيادة قريبة منك</title><h1>عيادة قريباً من الدوار السابع</h1><p>زراعة الأسنان</p>', finalUrl: O + '/' }); assert.equal(soon, null, '«قريباً من» is a place, not "coming soon"');
+  const blog = async (a) => !of(await auditOf({ '/': page({ body: a }) }), 'no_blog'); assert.deepEqual([await blog('<a href="/x">مدونة العيادة</a>'), await blog('<a href="/x">اقرأ مقالاتنا</a>'), await blog('<a href="/x">Our blog</a>'), await blog('<a href="/x">احجز موعدك</a>')], [true, true, true, false]);
+});
+
 test('the contact page is read first, and without it nothing is called missing', async () => {
   const many = Object.fromEntries(Array.from({ length: 8 }, (_, i) => [`/s${i}/`, page({ title: `خدمة رقم ${i}` })])); const home = page({ body: Object.keys(many).map((p) => `<a href="${p}">x</a>`).join('') + '<a href="/contact-us/">اتصل بنا</a>' });
   const read = await auditOf({ '/': home, ...many, '/contact-us/': page({ title: 'اتصل بنا', body: '<a href="tel:065001234">x</a> <a href="https://wa.me/962790000000">w</a>' }) }, { maxPages: 5 }); assert.ok(read.pages.some((p) => p.url.endsWith('/contact-us/'))); assert.deepEqual(['no_tel', 'no_whatsapp', 'no_map'].map((id) => !!of(read, id)), [false, false, true]);

@@ -244,7 +244,8 @@ export const SeoGeo = (() => {
       // A closed menu is full of links, a list of search phrases is not. What is only closed (display:none) can be opened by a button this checker does not know: there only words of a search box count.
       const plain = words >= 30 ? piecesOf(el, PLAIN) : []; const lines = searchLines(plain); const row = away ? inRow(plain) : []; const rep = away ? repeated(plain) : null;
       if (lines.length || row.length) add('hidden', (lines.length ? lines : row).slice(0, 3).map((x) => x.trim()).join(' | '), true); else if (rep && stuffed(rep)) add('hidden', rep.phrase, true);
-      if (sites >= (away ? 3 : 6) && out.length >= (away ? 3 : 10) && linkW * 2 >= words) add('links', [...new Set(out.map((x) => x.h))].slice(0, 5).join(', '), true);
+      // A list that is only closed or still fading in (opacity:0, visibility:hidden, display:none) is normal: insurance companies, sources of an article.
+      if (away && sites >= 3 && linkW * 2 >= words) add('links', [...new Set(out.map((x) => x.h))].slice(0, 5).join(', '), true);
     }
     if (planted.size) { add('hack', [...planted].slice(0, 5).join(', '), true); risks.splice(risks.findIndex((r) => r.type === 'links') >>> 0, 1); }
     const bc = body.cloneNode(true); for (const el of Array.from(bc.querySelectorAll(NOISE + ',code,pre,textarea'))) el.remove();
