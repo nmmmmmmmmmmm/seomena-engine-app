@@ -1,5 +1,10 @@
 # Research behind engine 2.1 (19 Dec 2026)
 
+> Checked again on 23 Dec 2026 against the papers and the official pages: see `../research/RULES-EVIDENCE.md`. Corrections: the "78%" of GEO-16 is
+> not a prediction and is not defined in the paper; its "r = 0.68" belongs to a combined metadata-and-freshness pillar; AutoGEO has no rule about
+> the length of paragraphs; the "2.9%" of Ranqo comes from 102 mostly software and consumer brands, not local businesses. None of these numbers
+> is shown to customers any more (engine 2.2).
+
 Sources read for M7 (Content editor, GEO Lab, keyword data) and what each one changed in the engine.
 Numbers are as reported by the authors; arXiv IDs are given so each claim can be checked.
 

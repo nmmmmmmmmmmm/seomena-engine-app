@@ -96,18 +96,18 @@ api.on.done((d) => {
   state.lastAudit = d.result; renderResult(d.result);
 });
 
-const CATS = [['tech', 'Technical'], ['onpage', 'On-page'], ['content', 'Content'], ['local', 'Local'], ['ai', 'AI'], ['geo', 'GEO'], ['speed', 'Speed']];
+const CATS = [['tech', 'Technical'], ['onpage', 'On-page'], ['content', 'Content'], ['local', 'Business data'], ['ai', 'AI'], ['geo', 'GEO'], ['speed', 'Speed']];
 function renderResult(r) {
   const s = r.summary; const n = s.scores.overall;
   const big = $('r-score'); big.className = 'score-big ' + scoreClass(n); big.querySelector('.n').textContent = n;
   $('r-site').textContent = s.host;
-  $('r-meta').textContent = `Grade ${s.grade}. ${s.pages} ${s.pages === 1 ? 'page' : 'pages'} checked in ${s.durationSec} ${s.durationSec === 1 ? 'second' : 'seconds'}.`;
+  $('r-meta').textContent = `Grade ${s.grade}. ${s.critical ? 'A critical problem holds the score at 40 or less. ' : ''}${s.pages} ${s.pages === 1 ? 'page' : 'pages'} checked in ${s.durationSec} ${s.durationSec === 1 ? 'second' : 'seconds'}.`;
   $('r-cats').replaceChildren(...CATS.map(([k, label]) => {
     const v = s.scores[k];
-    return el('div', { class: 'cat ' + scoreClass(v) }, el('div', { class: 'k', text: label }), el('div', { class: 'v', text: v == null ? 'n/a' : v }));
+    return el('div', { class: 'cat ' + scoreClass(v) }, el('div', { class: 'k', text: label }), el('div', { class: 'v' + (v == null ? ' none' : ''), text: v != null ? v : k === 'content' ? 'notes only' : k === 'speed' ? 'not measured' : 'n/a' }));
   }));
   const facts = [];
-  if (s.geo) facts.push(el('span', {}, 'GEO-16 average ', el('b', { text: s.geo.avg }), `, ${s.geo.pass} of ${s.geo.pages} pages above the bar`));
+  if (s.geo) facts.push(el('span', { title: 'Our own checklist after the GEO-16 study. It is not part of the score and does not predict AI citations.' }, 'Content checklist ', el('b', { text: s.geo.avg }), ` of 1, ${s.geo.pass} of ${s.geo.pages} pages at 0.70 or more`));
   if (s.psi && !s.psi.error) facts.push(el('span', {}, 'PageSpeed mobile ', el('b', { text: s.psi.performance ?? 'n/a' }), `, LCP ${s.psi.lcp != null ? (s.psi.lcp / 1000).toFixed(1) + ' s' : 'n/a'}, CLS ${s.psi.cls != null ? s.psi.cls.toFixed(2) : 'n/a'}, TBT ${s.psi.tbt != null ? Math.round(s.psi.tbt) + ' ms' : 'n/a'}`));
   else facts.push(el('span', { class: 'muted', id: 'r-nospeed', text: `Speed not measured${s.psi && s.psi.error ? ' (' + s.psi.error + ')' : ''}. The score leaves it out: do not compare it with a score that has speed.` }));
   $('r-facts').replaceChildren(...facts);

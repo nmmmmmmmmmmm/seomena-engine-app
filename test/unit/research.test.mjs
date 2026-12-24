@@ -271,7 +271,8 @@ test('audits: a moment\'s trouble never becomes a finding: a broken connection, 
     const S = createStore(tmp()); const r = await audit(S, f, [site('https://' + w.clinicHost(1))]); assert.equal(r.audited, 1, what); assert.deepEqual(S.readGz('audits/clinic01.example/result.json.gz').issues.map((i) => [i.id, i.count]), good, what); assert.ok(!S.readJson('audits/clinic01.example/row.json').again, what);
   }
   // An address that keeps changing its mind: after three tries the audit stands, but without the findings about failing addresses.
-  let n = 0; const S = createStore(tmp()); const moody = async (u, i) => (/clinic01.*guide/.test(u) && ++n % 2 ? text('busy', 'text/html', 500) : w.fetch(u, i)); await audit(S, moody, [site('https://' + w.clinicHost(1))]); await audit(S, moody, [site('https://' + w.clinicHost(1))]);
+  // The engine asks twice and gets two errors, the collector's own check then gets the page.
+  let n = 0; const S = createStore(tmp()); const moody = async (u, i) => { if (/clinic01\.example\/$/.test(u)) n = 0; return /clinic01.*guide/.test(u) && ++n <= 2 ? text('busy', 'text/html', 500) : w.fetch(u, i); }; await audit(S, moody, [site('https://' + w.clinicHost(1))]); await audit(S, moody, [site('https://' + w.clinicHost(1))]);
   const row = S.readJson('audits/clinic01.example/row.json'); assert.equal(row.ok, true); assert.deepEqual(row.notMeasured, ['pages_error', 'broken_links']);
   // A page that really is broken is believed.
   w.sites['clinic02.example']['/guide/'].status = 500; const T = createStore(tmp()); const t = await audit(T, w.fetch, [site('https://' + w.clinicHost(2))]); assert.equal(t.audited, 1); assert.deepEqual(T.readJson('audits/clinic02.example/row.json').notMeasured, []); assert.ok(T.readGz('audits/clinic02.example/result.json.gz').issues.some((i) => i.id === 'pages_error' || i.id === 'broken_links'));

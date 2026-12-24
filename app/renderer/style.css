@@ -106,6 +106,7 @@ textarea.ar { font-size: 15px; line-height: 1.8; }
 .cat { border: 1px solid var(--grey-200); border-radius: 8px; padding: 8px; text-align: center; }
 .cat .k { font-size: 12px; color: var(--grey-600); }
 .cat .v { font-size: 20px; font-weight: 600; }
+.cat .v.none { font-size: 13px; font-weight: 500; color: var(--grey-600); line-height: 28px; }
 .cat.s-good, .cat.s-mid, .cat.s-bad { border-color: var(--grey-200); }
 .facts { display: flex; gap: 24px; flex-wrap: wrap; margin-bottom: 16px; font-size: 13px; }
 .facts b { font-weight: 600; }

@@ -15,7 +15,7 @@ function factsOf(jsonFile, kind) {
     if (kind === 'visibility') return { score: j.overall && j.overall.mentionRate != null ? Math.round(j.overall.mentionRate * 100) + '%' : null };
     if (kind === 'strategy') return { score: Array.isArray(j.keywords) ? j.keywords.filter((k) => k.verdict === 'GO').length + ' GO' : null };
     if (kind === 'geolab') { const v = j.variants && j.variants[j.variants.length - 1]; return { score: v && v.pawc ? Math.round(v.pawc.mean * 100) + '% share' : null }; }
-    return j.scores && j.scores.overall != null ? { score: j.scores.overall, scores: j.scores, scoring: scoringOf(j), noSpeed: j.scores.speed == null } : { score: null };
+    return j.scores && j.scores.overall != null ? { score: j.scores.overall, scores: j.scores, scoring: scoringOf(j), critical: !!j.critical, noSpeed: j.scores.speed == null } : { score: null };
   } catch { return { score: null }; }
 }
 

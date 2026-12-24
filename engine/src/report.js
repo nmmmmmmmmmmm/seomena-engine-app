@@ -19,7 +19,7 @@ export function renderReport(R, opts = {}) {
     overall: ['صحة الموقع', 'Website health'], scope: ['يقيس هذا الفحص موقعك فقط. الظهور في جوجل والذكاء الاصطناعي يعتمد أيضاً على ملف جوجل والتقييمات والأدلة والمحتوى — وهذه نقيسها في التقرير الشهري.', 'This check measures your website only. Ranking on Google and in AI answers also depends on your Google profile, reviews, directories and content — we track those in the monthly report.'], pages: ['الصفحات المفحوصة', 'Pages checked'], sitemap: ['روابط خريطة الموقع', 'Sitemap URLs'], date: ['تاريخ الفحص', 'Checked on'],
     fixFirst: ['ابدأ بهذه الإصلاحات', 'Fix these first'], all: ['كل الملاحظات', 'All findings'], speed: ['السرعة على الجوال (Google PageSpeed)', 'Mobile speed (Google PageSpeed)'],
     facts: ['حقائق عن الموقع', 'Site facts'], pagesT: ['الصفحات التي فُحصت', 'Pages checked'], fix: ['الإصلاح', 'Fix'], ex: ['أمثلة', 'Examples'],
-    affected: ['الصفحات المتأثرة', 'Pages affected'], noIssues: ['لا توجد ملاحظات في هذا القسم', 'Nothing to fix here'], noSpeed: ['لم يعمل اختبار السرعة هذه المرة', 'The speed test did not run this time'], partial: ['لم تُقَس السرعة، والنتيجة محسوبة بدونها. لا تقارنها بنتيجة تشمل السرعة.', 'Speed was not measured and is not in the score. Do not compare it with a score that includes speed.'],
+    affected: ['الصفحات المتأثرة', 'Pages affected'], noIssues: ['لا توجد ملاحظات في هذا القسم', 'Nothing to fix here'], noSpeed: ['لم يعمل اختبار السرعة هذه المرة', 'The speed test did not run this time'], notes: ['ملاحظات بدون درجة', 'notes, no score'], notMeasured: ['لم تُقَس', 'not measured'], partial: ['لم تُقَس السرعة، والنتيجة محسوبة بدونها. لا تقارنها بنتيجة تشمل السرعة.', 'Speed was not measured and is not in the score. Do not compare it with a score that includes speed.'],
     field: ['بيانات زوار حقيقيين (آخر 28 يوماً)', 'Real-user data (last 28 days)'], lab: ['اختبار مخبري', 'Lab test'],
     note: ['فحص آلي: الأرقام تقديرية، والمراجعة البشرية هي الخطوة التالية.', 'Automated check: numbers are estimates; a human review comes next.'],
     by: ['أُعدّ بواسطة محرك SEO MENA', 'Prepared with the SEO MENA Engine'],
@@ -29,7 +29,7 @@ export function renderReport(R, opts = {}) {
     status: ['الحالة', 'Status'], words: ['كلمات', 'Words'], title: ['طول العنوان', 'Title length'], schema: ['Schema', 'Schema'], ms: ['زمن', 'Time'],
     yes: ['نعم', 'Yes'], no: ['لا', 'No'],
   };
-  const CAT = { tech: ['تقني', 'Technical'], onpage: ['عناصر الصفحة', 'On-page'], content: ['المحتوى', 'Content'], local: ['محلي وثقة', 'Local & trust'], ai: ['جاهزية الذكاء الاصطناعي', 'AI readiness'], geo: ['محتوى قابل للاقتباس (GEO)', 'AI-citable content (GEO)'], speed: ['السرعة', 'Speed'] };
+  const CAT = { tech: ['تقني', 'Technical'], onpage: ['عناصر الصفحة', 'On-page'], content: ['المحتوى', 'Content'], local: ['بيانات النشاط في الموقع', 'Business details on the site'], ai: ['جاهزية الذكاء الاصطناعي', 'AI readiness'], geo: ['وضوح المحتوى ومصداقيته', 'Clear and honest content'], speed: ['السرعة', 'Speed'] };
   const SEV = { critical: ['حرج', 'Critical'], high: ['عالٍ', 'High'], medium: ['متوسط', 'Medium'], low: ['منخفض', 'Low'], info: ['معلومة', 'Info'] };
   const color = (v) => (v == null ? 'var(--muted)' : v >= 70 ? 'var(--good)' : v >= 50 ? 'var(--warn)' : 'var(--bad)');
   const verdict = (v) => (v >= 85 ? ['ممتاز — حافظ على هذا المستوى', 'Excellent — keep it up'] : v >= 70 ? ['جيد — مع تحسينات واضحة', 'Good — with clear improvements'] : v >= 55 ? ['متوسط — فرص كبيرة للتحسين', 'Average — big room to grow'] : v >= 40 ? ['ضعيف — يحتاج عملاً قريباً', 'Weak — needs work soon'] : ['ضعيف جداً — يحتاج عملاً عاجلاً', 'Poor — needs urgent work']);
@@ -43,15 +43,15 @@ export function renderReport(R, opts = {}) {
   const exList = (i) => (i.examples && i.examples.length ? `<details><summary>${T('ex')}</summary><ul class="ex">${i.examples.map((e) => `<li dir="ltr">${esc(e.includes('←') ? e.split('  ←  ').map(path).join('  ←  ') : path(e))}</li>`).join('')}</ul></details>` : '');
 
   const catCards = Object.keys(CAT).map((c) => {
-    const v = sc[c];
-    return `<div class="cat"><div class="cat-top"><span>${L(...CAT[c])}</span><b style="color:${color(v)}">${v == null ? '—' : v}</b></div><div class="bar"><i style="width:${v == null ? 0 : v}%;background:${color(v)}"></i></div></div>`;
+    const v = sc[c]; const why = c === 'content' ? T('notes') : T('notMeasured');
+    return `<div class="cat"><div class="cat-top"><span>${L(...CAT[c])}</span>${v == null ? `<small class="muted">${why}</small>` : `<b style="color:${color(v)}">${v}</b>`}</div><div class="bar"><i style="width:${v == null ? 0 : v}%;background:${color(v)}"></i></div></div>`;
   }).join('');
 
   const winList = wins.length ? `<ol class="wins">${wins.map((i) => `<li><div class="win-h">${pill(i.sev)}${cnt(i)}</div><p class="t">${LT(i.ar, i.en)}</p><p class="fix">${LT(i.fixAr, i.fixEn)}</p>${mini ? '' : exList(i)}</li>`).join('')}</ol>` : `<p class="muted">${T('noIssues')}</p>`;
 
   const allIssues = Object.keys(CAT).map((c) => {
     const list = (R.issues || []).filter((i) => i.cat === c);
-    return `<div class="grp"><h3>${L(...CAT[c])} <span class="muted">· ${sc[c] == null ? '—' : sc[c]}/100</span></h3>${list.length ? `<table class="tbl"><tbody>${list.map((i) => `<tr><td class="w1">${pill(i.sev)}</td><td><p class="t">${LT(i.ar, i.en)}</p>${exList(i)}</td><td class="w2">${i.scope === 'page' ? `<b>${i.count}</b>` : ''}</td><td class="fixc">${LT(i.fixAr, i.fixEn)}</td></tr>`).join('')}</tbody></table>` : `<p class="muted">${T('noIssues')}</p>`}</div>`;
+    return `<div class="grp"><h3>${L(...CAT[c])} <span class="muted">· ${sc[c] == null ? (c === 'content' ? T('notes') : T('notMeasured')) : sc[c] + '/100'}</span></h3>${list.length ? `<table class="tbl"><tbody>${list.map((i) => `<tr><td class="w1">${pill(i.sev)}</td><td><p class="t">${LT(i.ar, i.en)}</p>${exList(i)}</td><td class="w2">${i.scope === 'page' ? `<b>${i.count}</b>` : ''}</td><td class="fixc">${LT(i.fixAr, i.fixEn)}</td></tr>`).join('')}</tbody></table>` : `<p class="muted">${T('noIssues')}</p>`}</div>`;
   }).join('');
 
   const P = R.psi;
@@ -94,14 +94,14 @@ export function renderReport(R, opts = {}) {
     const pills = Object.entries(G.pillars).filter(([, b]) => b != null).sort((a, b) => a[1] - b[1]).map(([id, b]) => `<div class="pl"><span>${L(esc(PL[id].ar), esc(PL[id].en))}${PL[id].src === 'derived' ? ' <small class="muted">*</small>' : ''}</span><div class="bar"><i style="width:${Math.round((b / 3) * 100)}%;background:${color(Math.round((b / 3) * 100))}"></i></div><b>${b}</b></div>`).join('');
     const rows = (R.pages || []).filter((p) => p.geo && p.geo.applicable).sort((a, b) => a.geo.G - b.geo.G).slice(0, 60).map((p) => `<tr><td dir="ltr" class="u">${esc(path(p.url))}</td><td><b style="color:${color(Math.round(p.geo.G * 100))}">${p.geo.G.toFixed(2)}</b></td><td>${p.geo.hits}/16</td><td>${p.geo.pass ? `<b class="ok">✓</b>` : `<b class="bad">✗</b>`}</td><td class="small">${(p.geo.fixes || []).slice(0, 3).map((id) => L(esc(PL[id].ar), esc(PL[id].en))).join(' · ')}</td></tr>`).join('');
     const weak = (G.weakest || []).filter((id) => SeoGeo.FIX[id]).slice(0, 3).map((id) => `<li><b>${L(esc(PL[id].ar), esc(PL[id].en))}</b> — ${LT(SeoGeo.FIX[id][1], SeoGeo.FIX[id][0])}</li>`).join('');
-    return `<section><h2>${L('هل سيقتبس الذكاء الاصطناعي صفحاتك؟ (GEO-16)', 'Will AI engines cite your pages? (GEO-16)')}</h2>
-      <div class="metrics">${metric('متوسط درجة GEO-16', 'Average GEO-16 score', G.avg.toFixed(2) + ' / 1', G.avg >= 0.7)}${metric('صفحات تتجاوز الحد', 'Pages above the bar', G.pass + ' / ' + G.pages, G.pass === G.pages)}${metric('متوسط الركائز المحققة', 'Average pillars hit', G.hits + ' / 16', G.hits >= 12)}</div>
-      <p class="muted small">${L('الحد من دراسة GEO-16 (2025): الصفحات بدرجة 0.70 أو أكثر و12 ركيزة أو أكثر ذُكرت في إجابات محركات الذكاء الاصطناعي بنسبة 78%. القواعد مأخوذة من أربع دراسات منشورة (GEO 2024، GEO-16، AutoGEO، Kumar وLakkaraju 2024).', 'Bar from the GEO-16 study (2025): pages with a score of 0.70+ and 12+ pillars were cited across AI engines 78% of the time. Rules come from four published studies (GEO 2024, GEO-16, AutoGEO, Kumar & Lakkaraju 2024).')}</p>
-      ${weak ? `<h3>${L('أهم ما يجب تحسينه', 'Improve these first')}</h3><ol class="geofix">${weak}</ol>` : ''}
-      <h3>${L('الركائز الـ16 (من 0 إلى 3)', 'The 16 pillars (0–3)')}</h3><div class="pls">${pills}</div><p class="muted small">* ${L('ركيزتان مشتقتان من مبادئ الدراسة لأن الورقة لا تسمّي كل الركائز؛ الأوزان والحدود من تصميمنا.', 'Two pillars are derived from the paper’s principles because it does not name all 16; sub-signal weights and band cut-offs are ours.')}</p>
+    return `<section><h2>${L('قائمة فحص المحتوى (16 نقطة)', 'Content checklist (16 points)')}</h2>
+      <div class="metrics">${metric('المتوسط في القائمة', 'Average on the checklist', G.avg.toFixed(2) + ' / 1')}${metric('صفحات بدرجة 0.70 و12 نقطة أو أكثر', 'Pages with 0.70 and 12 points or more', G.pass + ' / ' + G.pages)}${metric('متوسط النقاط المحققة', 'Average points met', G.hits + ' / 16')}</div>
+      <p class="muted small">${L('هذه قائمتنا الخاصة، مستوحاة من دراسة GEO-16 (2025) على صفحات برمجيات بالإنجليزية. لم يثبت أنها تتوقع ذكر مواقع مثل موقعك في إجابات الذكاء الاصطناعي، ولا تدخل في النتيجة.', 'This is our own checklist, inspired by the GEO-16 study (2025) of English software pages. It has not been shown to predict AI citations for sites like yours, and it is not part of the score.')}</p>
+      ${weak ? `<h3>${L('أفكار للتحسين', 'Ideas to improve')}</h3><ol class="geofix">${weak}</ol>` : ''}
+      <h3>${L('النقاط الـ16 (من 0 إلى 3)', 'The 16 points (0–3)')}</h3><div class="pls">${pills}</div><p class="muted small">* ${L('ركيزتان مشتقتان من مبادئ الدراسة لأن الورقة لا تسمّي كل الركائز؛ الأوزان والحدود من تصميمنا.', 'Two pillars are derived from the paper’s principles because it does not name all 16; sub-signal weights and band cut-offs are ours.')}</p>
       <div class="scroll"><table class="pages"><thead><tr><th>URL</th><th>GEO</th><th>${L('ركائز', 'Pillars')}</th><th>${L('ناجحة', 'Pass')}</th><th>${L('الأضعف', 'Weakest')}</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
   })() : '';
-  const v = sc.overall == null ? 0 : sc.overall; const vd = verdict(v);
+  const v = sc.overall == null ? 0 : sc.overall; const vd = R.critical ? ['مشكلة حرجة: أصلحها أولاً', 'A critical problem: fix it first'] : verdict(v);
   const cta = mini ? `<section class="cta"><h2>${T('ctaT')}</h2><p>${T('ctaP')}</p>${brand.whatsapp ? `<a class="btn" href="https://wa.me/${esc(String(brand.whatsapp).replace(/\D/g, ''))}">${T('cta')}</a>` : ''}${brand.site ? `<p class="muted small" dir="ltr">${esc(brand.site)}</p>` : ''}</section>` : '';
 
   return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">

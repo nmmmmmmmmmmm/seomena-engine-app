@@ -58,7 +58,7 @@ export function resultCard(R) {
   const top = s.quickWins.map((id) => R.issues.find((x) => x.id === id)).filter(Boolean).slice(0, 5)
     .map((i) => ({ id: i.id, sev: i.sev, en: i.en, ar: i.ar, pages: i.scope === 'page' ? i.count : null }));
   return {
-    site: s.site, host: R.site.host, grade: s.grade, scores: s.scores, scoring: s.scoring, pages: s.pages, durationSec: s.durationSec,
+    site: s.site, host: R.site.host, grade: s.grade, scores: s.scores, scoring: s.scoring, critical: s.critical, pages: s.pages, durationSec: s.durationSec,
     geo: R.geo && R.geo.pages ? { avg: R.geo.avg, pass: R.geo.pass, pages: R.geo.pages } : null,
     psi: R.psi ? (R.psi.error ? { error: R.psi.error } : { performance: R.psi.performance, lcp: R.psi.lcp, cls: R.psi.cls, tbt: R.psi.tbt, seo: R.psi.seo }) : null,
     top, whatsappSummary: whatsappSummary(R.scores.overall, top),

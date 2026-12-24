@@ -20,7 +20,8 @@ ok(Object.values(good.rules).every((v) => v === true), 'good page follows AutoGE
 const bad = run(readFileSync('test/fixtures/geo-bad.html', 'utf8'));
 ok(!bad.pass && bad.G < 0.3, 'bad page fails');
 const types = new Set(bad.risks.map((r) => r.type));
-for (const t of ['injection', 'hidden', 'garbage', 'tags', 'zw']) ok(types.has(t), 'bad page risk ' + t);
+for (const t of ['injection', 'hidden', 'garbage', 'tags']) ok(types.has(t), 'bad page risk ' + t);
+ok(!types.has('zw'), 'a few zero-width characters are left over by editors, not a hidden message');
 ok(bad.m.stuffing && bad.m.promo > 10, 'bad page stuffing + promo');
 
 // 2. Arabic page: answer first, statistics in Arabic-Indic digits, Arabic quote and sources

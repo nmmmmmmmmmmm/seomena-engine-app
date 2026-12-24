@@ -10,7 +10,7 @@ Windows desktop app for SEO MENA. It wraps our own SEO MENA Engine v2.1. The sid
 - **Content editor**: Surfer-style guidelines from the pages that rank (terms with count ranges, structure, headings, questions, facts) and a live Content Score while you write (SEO half and AI search half), competitor scores, query fan-out coverage and AI answer facts. Arabic and English.
 - **GEO Lab**: a simulated AI answer engine (Claude) over your page and the competitor pages, run several times with the source order moved around; measures how much of the answer cites you and tests an edited draft against the live page (paired A/B with intervals).
 - **Lead check**: paste a Google Maps card, get the WhatsApp opener, the line that makes his notes page on seo-mena.com, the three steps and the price answer, and keep a lead log (filter by answered, interested, queued, sent, skipped, clients).
-- **GEO check**: one page's AI-citation readiness (GEO-16 score, AutoGEO rules, GEO methods, manipulation risks), by URL or from a local `.html` file.
+- **GEO check**: one page against our 16-point content checklist (after the GEO-16 study), the AutoGEO rules and a scan for manipulation, by URL or from a local `.html` file. A checklist, not a forecast of AI citations.
 - **Toolbox**: robots.txt tester, AI bot access, SERP preview, schema generator, review link, sitemap from CSV, hreflang, compare fetch, RSS, Knowledge Graph, algorithm update links.
 - **AI visibility**: ask ChatGPT, Gemini, Perplexity and Claude the questions customers ask, several times each, and measure how often they name the client.
 - **Reports** and **Settings** (API keys and the Google sign-in encrypted on the computer).

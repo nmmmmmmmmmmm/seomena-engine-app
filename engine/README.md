@@ -1,6 +1,6 @@
-# SEO MENA Engine v2.0 — محرك فحص المواقع (formerly Bayyen Engine)
+# SEO MENA Engine v2.2 — محرك فحص المواقع (formerly Bayyen Engine)
 
-Our own website audit engine + technical SEO and GEO toolbox. The audit crawls a site like Google does and checks **technical SEO, on-page, content, local & trust signals, AI-search readiness, research-based GEO (AI-citation readiness) and mobile speed** (70 rules), scores each area 0–100 and writes a bilingual (Arabic / English) report with a "fix these first" list. The toolbox has single-purpose tools like technicalseo.com's, plus a GEO page checker and an AI visibility (share-of-voice) tracker.
+Our own website audit engine + technical SEO and GEO toolbox. The audit crawls a site like Google does and checks **technical SEO, on-page, content, local & trust signals, AI-search readiness, clear and honest content (GEO) and mobile speed** (72 rules), scores each area 0–100 and writes a bilingual (Arabic / English) report with a "fix these first" list. The toolbox has single-purpose tools like technicalseo.com's, plus a GEO page checker and an AI visibility (share-of-voice) tracker.
 
 ## Install (Windows / Mac / Linux)
 1. Install Node.js 18+ (nodejs.org).
@@ -11,13 +11,18 @@ Our own website audit engine + technical SEO and GEO toolbox. The audit crawls a
 `node cli.mjs audit arsiaeng.com --psi-key YOUR_KEY [--max 40] [--no-psi] [--whatsapp 9627XXXXXXXX] [--out reports]`
 → `reports/<site>-<date>-report.html` (full), `-mini.html` (1-page check for prospects), `.json` (raw data).
 
-New in v2.0 (12 Nov 2026) — GEO from published research (`src/geo.js`):
-- **GEO-16 score per page** (Kumar & Palkhouski 2025, arXiv 2509.10762): 16 pillars, band 0–3 each, hit = band ≥ 2, G = Σbands / 48; the bar is **G ≥ 0.70 and ≥ 12 pillars** (78% cross-engine citation in the paper). The paper names 14 pillars and does not publish sub-signals, weights or cut-offs: pillars 15–16 (Canonical & Crawlability, Topic Focus) come from its principles and the weights are ours — the report says so.
-- **GEO methods** (Aggarwal et al., KDD 2024, arXiv 2311.09735): counts quotations (+41%), statistics (+30%), cited sources (+27%), fluency (sentence/paragraph length, +28%) and detects keyword stuffing (−8%). Arabic-aware (Arabic-Indic digits, article prefixes, Arabic stop words).
+New in v2.2 (Dec 2026) — rules follow their sources (`../research/RULES-EVIDENCE.md`, read on 23 Dec 2026):
+- Every rule has a level that a source supports. 24 of 72 rules are now information only and take no points (word count, number of pages, a blog, title and description length, more than one H1, click depth, robots.txt, WhatsApp and map links, statistics and quotes, …). The **content** part has only such rules, so it is shown without a score.
+- Fewer false alarms: refusals (403, 429, 503) and time-outs are "could not check", not errors; a server error is asked a second time; an error on HEAD is confirmed with GET; Arabic addresses are one address in every spelling; empty `alt` is right for decoration; text that visitors see or can open is not hidden text; phone numbers are compared without their country code; author, date and sources are asked of articles only.
+- `src/scoring.js`: points, weights, the rule set (`SCORING`) saved with every result, and `comparable()`: scores of two rule sets are never compared, and a part that was not measured (speed) is left out of both sides.
+- Two new rules: `robots_error` (robots.txt answers with a server error) and `pages_unchecked` (information).
+
+GEO checks (`src/geo.js`), first added in v2.0 (12 Nov 2026):
+- **GEO-16 score per page** (Kumar & Palkhouski 2025, arXiv 2509.10762): 16 pillars, band 0–3 each, hit = band ≥ 2, G = Σbands / 48; the bar is **G ≥ 0.70 and ≥ 12 pillars**. The paper names 14 pillars and does not publish sub-signals, weights or cut-offs: pillars 15–16 (Canonical & Crawlability, Topic Focus) and all weights are ours. It is our checklist, not a forecast: the study looked at English software pages only, and nothing shows that the score predicts AI citations for local businesses. It takes no points.
+- **GEO methods** (Aggarwal et al., KDD 2024, arXiv 2311.09735): counts quotations, statistics, cited sources and sentence/paragraph length and detects keyword stuffing (a spam practice in Google's rules). The gains reported in 2024 were not repeated in later tests (C-SEO Bench 2025, SAGEO Arena 2026), so the reports quote no percentages. Arabic-aware (Arabic-Indic digits, article prefixes, Arabic stop words).
 - **AutoGEO rules** (Wu et al. 2025, arXiv 2510.11438): conclusion first, source citation, specific evidence, logical structure, one idea per paragraph, how/why, actionable steps, neutral tone, balanced view, up to date, topic focus, clear language, concise, accessible.
 - **Manipulation scan** (Kumar & Lakkaraju 2024, arXiv 2404.07981): prompt injection aimed at AI tools (visible, hidden, comments, meta, alt, JSON-LD), long hidden text, invisible Unicode (tag characters, bidi overrides, zero-width clusters) and random-symbol runs like "strategic text sequences". Accordions, responsive classes, sr-only labels and FAQ wording are not flagged.
-- 14 new rules (`geo_*`), a **geo** score category (weight 15; the lower of the average GEO-16 score and the issue-based score) and a "Will AI engines cite your pages?" section in the full report.
-- Empty alt is accepted on decorative images (icons ≤ 64 px, role=presentation, aria-hidden).
+- 14 rules (`geo_*`) and a **geo** score part (weight 15, from the findings only) and a "Content checklist (16 points)" section in the full report.
 
 v1.1: click depth (pages > 3 clicks from home), orphan pages (in the sitemap but not linked), and robots.txt blocking the CSS/JS/images Google needs.
 
@@ -36,7 +41,7 @@ v1.1: click depth (pages > 3 clicks from home), orphan pages (in the sitemap but
 | `rss <feed-url>` | Items, links and dates from RSS/Atom | RSS Feed Parser |
 | `kg "<query>" --key KEY` | Google Knowledge Graph entities, IDs and scores | Knowledge Graph Search |
 | `algo` | Where to follow Google algorithm updates | Algo Update Tracker |
-| `geo <url \| page.html> [--json]` | GEO-16 score + pillar bands, GEO method counts, AutoGEO rule checks, manipulation risks and the top fixes for one page | — (ours) |
+| `geo <url \| page.html> [--json]` | our 16-point checklist (after GEO-16), GEO method counts, AutoGEO rule checks, manipulation risks and the top fixes for one page | — (ours) |
 | `visibility <config.json> [--out dir]` | **Share of AI voice:** asks ChatGPT (web search), Gemini (Google Search grounding), Perplexity (Sonar) and Claude (web search) your customers' questions, each several times, and reports mention rate with a 95% interval, rank vs competitors, whether your site is cited, top cited domains and the "gap" sources cited when you are not named. HTML + JSON report | — (ours) |
 Not rebuilt: .htaccess tester (test on staging; online testers send your rules to a third party), AMP validator (rarely needed), Mobile-Friendly Test (Google retired it — use the audit viewport check + PageSpeed mobile), Local Search Tool (needs a SERP data API — planned with DataForSEO Google Maps).
 
@@ -59,7 +64,7 @@ Not rebuilt: .htaccess tester (test on staging; online testers send your rules t
 - Claude workflow: `dist/seomena-core.min.js` → `SeoMenaStart({maxPages:30})` → `JSON.stringify(SeoMenaExport())` → `node report-from-export.mjs export.json --psi psi.json --name client` (see the bayyen-engine-audit skill). The old `bayyen-*` file and function names still work.
 
 ## Files
-`src/engine.js` audit core · `src/geo.js` GEO-16 / GEO / AutoGEO / manipulation scan · `src/visibility.js` AI visibility tracker · `src/report.js` bilingual reports · `src/tools.js` toolbox · `src/browser-runner.js` / `src/core-runner.js` in-page runners · `cli.mjs` · `build.mjs` · `report-from-export.mjs` · `test/run-test.mjs` (audit) · `test/tools-test.mjs` (toolbox) · `test/geo-test.mjs` (GEO module + visibility tracker with mocked APIs)
+`src/engine.js` audit core and rules · `src/scoring.js` points, weights, comparable scores · `src/decode.js` page encodings · `src/geo.js` content checklist and manipulation scan · `src/visibility.js` AI visibility tracker · `src/report.js` bilingual reports · `src/tools.js` toolbox · `src/browser-runner.js` / `src/core-runner.js` in-page runners · `cli.mjs` · `build.mjs` · `report-from-export.mjs` · `test/run-test.mjs` (audit) · `test/rules-test.mjs` (every corrected rule: when it fires and when not) · `test/accuracy-test.mjs` (encodings, robots.txt, comparable scores, browser build) · `test/tools-test.mjs` (toolbox) · `test/geo-test.mjs` (GEO module + visibility tracker with mocked APIs)
 
 ## Test results (12 Nov 2026)
 GEO tests: a well-built English page passes (G 0.98, 16/16) and follows every AutoGEO rule; a stuffed page with hidden instructions fails (G 0.10) with all five risk types caught; an Arabic page is read correctly (answer first, Arabic-Indic digits, quote, sources, freshness); accordions, responsive classes, sr-only labels, citations, prices and FAQ wording raise no false alarms; the visibility tracker parses all four APIs (mocked) and computes mention rate, Wilson interval, rank and share of voice. In-browser bundles tested in Chromium (audit, GEO check, compact export → report). Real run: seo-mena.com build 86/100 locally, GEO-16 average 0.91, 24/24 pages above the bar.

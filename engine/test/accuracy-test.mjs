@@ -8,7 +8,9 @@ import { robotsTest } from '../src/tools.js';
 import { comparable, scoreOn, finalize, SCORING, WEIGHTS } from '../src/scoring.js';
 import { renderReport } from '../src/report.js';
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const letters = new Map(Array.from({ length: 256 }, (_, i) => [new TextDecoder('windows-1256').decode(Uint8Array.of(i)), i]));
@@ -77,9 +79,14 @@ test('scores: results of another rule set, or without their parts, are never in 
   assert.deepEqual([comparable([old(null), old(50), imported])].map((c) => [c.rows.length, c.left, c.without.length]), [[1, 2, 0]], 'the weights of an old rule set are gone, so nothing is counted again');
   assert.equal(comparable([imported]).left, 1); assert.deepEqual(comparable([]), { rows: [], without: [], left: 0 });
 });
-test('scores: finalize names the rule set, and the weights add up to 100', () => {
+test('scores: finalize names the rule set, and a part without a weight has no score', () => {
   const R = finalize({ issues: [{ id: 'x', cat: 'tech', sev: 'high', scope: 'site', share: 1, count: 1, effort: 1 }], psi: { performance: 40 }, geo: { avg: 0.9 } });
-  assert.equal(R.scoring, SCORING); assert.equal(R.scores.tech, 82); assert.equal(R.scores.speed, 40); assert.equal(Object.values(WEIGHTS).reduce((a, b) => a + b), 100);
+  assert.equal(R.scoring, SCORING); assert.equal(R.scores.tech, 82); assert.equal(R.scores.speed, 40); assert.equal(WEIGHTS.content, 0); assert.equal(R.scores.content, null);
+});
+test('scores: a critical finding is not hidden behind the parts that are fine', () => {
+  const issue = (sev) => ({ id: 'x', cat: 'tech', sev, scope: 'site', share: 1, count: 1, effort: 1 }); const run = (sev) => finalize({ issues: [issue(sev)], psi: { performance: 90 }, geo: { pages: 1 } });
+  assert.deepEqual([run('high').critical, run('critical').critical], [false, true]); assert.ok(run('high').scores.overall > 90); assert.equal(run('critical').scores.overall, 40); assert.equal(run('critical').grade, 'D');
+  const item = (R, speed) => ({ scores: { ...R.scores, speed }, scoring: R.scoring, critical: R.critical }); assert.deepEqual(comparable([item(run('critical'), null), item(run('high'), 90)]).rows.map((r) => r.value).map((v) => v > 40), [false, true]);
 });
 test('report: says when speed is not in the score', async () => {
   const real = globalThis.fetch; const parse = (h) => new DOMParser().parseFromString(h, 'text/html');
@@ -98,5 +105,9 @@ test('browser build: the one-file engine starts and audits a page', async () => 
     new Function('window', 'location', 'DOMParser', 'fetch', 'document', 'console', readFileSync(`${dir}/dist/${file}`, 'utf8'))(window, { origin: 'https://clinic.example' }, Parser, site, {}, { log() {} });
     window.SeoMenaStart({ psi: false, delay: 0, overlay: false }); for (let i = 0; i < 200 && !/done|error/.test(window.__bs || window.__bayyenStatus); i++) await new Promise((r) => setTimeout(r, 20));
     const R = window.__bayyen; assert.ok(R, `${file}: ${window.__bs || window.__bayyenStatus}`); assert.ok(R.pages[0].words > 300, file); assert.ok(R.scores.overall > 0);
+    if (!window.SeoMenaExport) continue;
+    // The short export becomes the full report again.
+    const out = mkdtempSync(join(tmpdir(), 'seomena-export-')); writeFileSync(join(out, 'e.json'), JSON.stringify(window.SeoMenaExport())); execFileSync(process.execPath, ['report-from-export.mjs', join(out, 'e.json'), '--out', out, '--name', 'x'], { cwd: dir, stdio: 'ignore' });
+    const report = readFileSync(join(out, readdirSync(out).find((f) => f.endsWith('-report.html'))), 'utf8'); assert.ok(report.includes('No XML sitemap at the usual addresses') && !report.includes('undefined')); rmSync(out, { recursive: true, force: true });
   }
 });

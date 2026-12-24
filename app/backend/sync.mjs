@@ -130,7 +130,7 @@ export function auditMd(result, { client = '' } = {}) {
   const noSpeed = sc.speed == null;
   return { kind: 'audit', title: s.host, client, headline: `${sc.overall}/100 (grade ${s.grade}${noSpeed ? ', speed not measured' : ''})`, md: head(`Audit: ${s.host}`, [
     `- Date: ${new Date().toISOString().slice(0, 10)}${client ? ` · client: ${client}` : ''}`, `- Overall: **${sc.overall}/100**, grade ${s.grade}, ${s.pages} pages, rule set ${s.scoring || 'not saved'}${noSpeed ? '. Speed was not measured and is not in the score: do not compare it with a score that has speed' : ''}`, `- Categories: ${cats}`,
-    s.geo ? `- GEO-16 average ${s.geo.avg}, ${s.geo.pass} of ${s.geo.pages} pages above the bar` : '', s.psi && !s.psi.error ? `- PageSpeed mobile ${s.psi.performance ?? 'n/a'}` : '- PageSpeed not run',
+    s.geo ? `- Content checklist (GEO-16) average ${s.geo.avg}, ${s.geo.pass} of ${s.geo.pages} pages at 0.70 or more (not part of the score)` : '', s.psi && !s.psi.error ? `- PageSpeed mobile ${s.psi.performance ?? 'n/a'}` : '- PageSpeed not run',
     '', '## Top fixes', ...(s.top || []).slice(0, 8).map((i) => `- (${i.sev}) ${i.en}${i.pages ? ` (${i.pages} pages)` : ''}`)].filter((x) => x !== '')) };
 }
 export function visibilityMd(card, { client = '' } = {}) {
