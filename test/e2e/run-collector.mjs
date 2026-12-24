@@ -42,6 +42,7 @@ try {
   const S = json(join(d, 'summary.json')); const serps = json(join(d, 'serps.json')); const sites = json(join(d, 'sites.json')); const index = json(join(d, 'audits', 'index.json')); const later = json(join(d, 'later', 'index.json')); const ok = index.filter((r) => r.ok);
   check(serps.length === 45 && serps.every((s) => s.at && s.source && s.answer.organic.length === 10), '45 raw answers with date and source');
   check(json(join(d, 'strength.json')).rows.length > 5 && json(join(d, 'searchconsole.json')).length === 2, 'domain strength and Search Console saved');
+  const kept = text(join(d, 'log.txt')); check(/Step 1 of 7/.test(kept) && /  Finished\.\n/.test(kept) && /Not everything worked/.test(kept), 'what the window shows is also in log.txt');
   check(S.steps.pages.read > 10 && existsSync(join(d, 'pages.jsonl.gz')), `ranking pages saved (${S.steps.pages.read} of ${S.steps.pages.pages})`);
   check(ok.length >= 25 && ok.some((r) => r.level === 'high') && ok.some((r) => r.level === 'low'), `clinics audited in their own threads (${ok.length} of ${index.length})`);
   check(ok.every((r) => ['result.json.gz', 'answers.jsonl.gz', 'pagespeed.json.gz', 'rendered.jsonl.gz'].every((f) => existsSync(join(d, 'audits', `${r.host}.${f}`)))), 'each audit with its answers, the PageSpeed reply and the browser view');

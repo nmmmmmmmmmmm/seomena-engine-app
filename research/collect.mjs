@@ -27,6 +27,7 @@ import { createBrowser } from './lib/browser.mjs';
 import { collectSearchConsole } from './lib/searchconsole.mjs';
 import { aiCost, aiFile, collectAi, readAi, ENGINE_KEYS } from './lib/aivis.mjs';
 import { takeLock, isAlive } from './lib/lock.mjs';
+import { createLog } from './lib/log.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url)); process.noDeprecation = true; // Electron's notes for developers do not belong on this screen
 const OUT = process.env.SEOMENA_RESEARCH_OUT || join(here, 'data'); const WORK = process.env.SEOMENA_RESEARCH_WORK || join(OUT, 'work');
@@ -42,14 +43,14 @@ const args = process.argv.slice(1); const flag = (n) => args.find((a) => a === '
 const STEPS = ['serps', 'strength', 'searchconsole', 'pages', 'audits', 'later', 'rendered'];
 const only = flag('only') ? valueOf('only').split(',').map((s) => s.trim()) : STEPS; const budget = Number(valueOf('pay-up-to')) || 0; const NEEDED = 25;
 const fast = process.env.SEOMENA_RESEARCH_FAST === '1'; const pauses = fast ? { sleep: async () => {} } : {}; // tests only: no pauses
-const say = (s) => console.log(s); const line = (s) => say('  ' + s); const yes = (b) => (b ? 'yes' : 'no');
+const note = createLog(join(OUT, 'log.txt')); const say = (s) => { console.log(s); note(s); }; const line = (s) => say('  ' + s); const yes = (b) => (b ? 'yes' : 'no');
 /** The reason that is named most often. counts: { reason: how often } */
 const mostly = (counts) => { const [top] = Object.entries(counts).sort((a, b) => b[1] - a[1]); return top ? `mostly: ${top[0]}` : ''; };
 
 let unlock = () => {}; let hide = (s) => s; // hide removes the keys, once they are known
 // A short wait before the end: Windows prints the last lines late, and Electron cuts a program off that ends while it is still starting.
 const end = (code) => { unlock(); setTimeout(() => app.exit(code), 300); };
-const stopped = (e) => { console.error('Stopped by an error: ' + hide(String((e && e.message) || e)).slice(0, 300)); end(1); };
+const stopped = (e) => { const why = 'Stopped by an error: ' + hide(String((e && e.message) || e)).slice(0, 300); console.error(why); note(why); end(1); };
 process.on('uncaughtException', stopped);
 app.on('window-all-closed', () => {}); // hidden windows come and go; the program ends when the work is done
 // When the black window is closed, this program must not go on unseen. It watches the two programs that started it.

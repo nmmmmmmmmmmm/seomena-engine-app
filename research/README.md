@@ -11,7 +11,7 @@ or the installer.
 | `searches.json` | The 40 approved searches, with the 12 held out for the test |
 | `ai-questions.json` | The 10 questions for the paid AI visibility test |
 | `autocomplete-jo-2026-12-23.json` | The Google autocomplete lists for Jordan behind the search list |
-| `collect.cmd`, `start.mjs`, `collect.mjs`, `lib/` | The data collector |
+| `collect.cmd`, `collect-free.cmd`, `start.mjs`, `collect.mjs`, `lib/` | The data collector. `collect-free.cmd` runs the free part without asking anything |
 | `measure.mjs`, `measure/` | The measurements. They only read the saved data |
 | `measure/known-problems.mjs` | Five engine problems found while preparing, each one shown by running the engine |
 | `data/` | What the collector saved |
@@ -31,7 +31,7 @@ Console data.
 4. Leave the window open until it says "Finished". Estimate: an hour and a half, plus 20 minutes for the paid part. Do not
    click inside the window: Windows then pauses the program. You can stop it and start it again: it keeps what it has.
 
-`collect.cmd --status` shows which keys are saved (names only) and what is collected. `--only=serps,pages` runs some steps
+What the window shows is also kept in `data/log.txt`. `collect.cmd --status` shows which keys are saved (names only) and what is collected. `--only=serps,pages` runs some steps
 only (`serps`, `strength`, `searchconsole`, `pages`, `audits`, `later`, `rendered`).
 
 ## What it does
