@@ -19,22 +19,49 @@ const BY = {
   google: ['Google results page, through Serper', 'صفحة نتائج جوجل عبر Serper'], ai: ['our AI visibility run', 'فحصنا للظهور في إجابات الذكاء الاصطناعي'],
 };
 
-const norm = (s) => String(s || '').toLowerCase().normalize('NFKC').replace(/[\u064B-\u0652\u0670\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+// One spelling for the usual variants: أ إ آ ا, ة ه, ى ي, ؤ و, ئ ي, «عبد الرحمن» and «عبدالرحمن», «أبو ميزر» and «أبوميزر», "Al-Hayat" and "Alhayat".
+const norm = (s) => String(s || '').toLowerCase().normalize('NFKC').replace(/[\u064B-\u0652\u0670\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي').replace(/ء/g, '').replace(/&/g, ' and ').replace(/[^\p{L}\p{N}]+/gu, ' ')
+  .replace(/(?<!\p{L})(عبد|ابو|ابن|ام)\s+(?=\p{L}{2})/gu, '$1').replace(/(?<![a-z])(abdul|abdel|abd el|abd al|abu|al|el)\s+(?=[a-z]{3})/g, (m) => m.replace(/\s+/g, '')).replace(/\s+/g, ' ').trim();
 const wordsOf = (s) => norm(s).split(' ').filter(Boolean);
 const bare = (w) => (/^ال[\u0621-\u064A]{2,}$/.test(w) ? w.slice(2) : w);
 const isArabic = (s) => /[\u0621-\u064A]/.test(String(s || '')); const isLatin = (s) => /[a-z]/i.test(String(s || ''));
 /** Are all words of a in b? The Arabic "the" (ال) makes no difference. */
 const within = (a, b) => { const B = new Set(wordsOf(b).map(bare)); const A = wordsOf(a).map(bare); return A.length > 0 && A.every((x) => B.has(x)); };
 // Words that say what a business does or where it is, and titles. What is left is the name: «عيادة الدكتورة لينا حداد», «د. لينا حداد» and "Dr. Lina Haddad" are the same people.
-const COMMON = new Set(('the and of for in a al el dr drs doctor doctors prof professor clinic clinics center centre centers centres polyclinic medical dental dentist dentists dentistry orthodontics health healthcare care specialist specialists specialized specialty company co office shop store hospital group physiotherapy physio physical therapy rehabilitation dermatology skin laser cosmetic beauty aesthetic aesthetics eye eyes orthopedic orthopaedic pediatric surgery jordan amman '
-  + 'عياده عيادات مركز مراكز مجمع مستشفي طبي طبيه طب اسنان سن صحي صحه طبيب طبيبه اطباء دكتور دكتوره دكاتره د ا بروفيسور بروفيسوره اختصاصي اختصاصيه اخصائي اخصائيه استشاري استشاريه جلديه جلد ليزر تجميل تجميليه بشره عيون عظام مفاصل نسائيه اطفال جراحه علاج طبيعي تاهيل تقويم زراعه في و من عمان اردن شركه مكتب محل مؤسسه').split(' '));
+const COMMON = new Set(('the and of for in a al el dr drs doctor doctors prof professor clinic clinics center centre centers centres polyclinic medical dental dentist dentists dentistry orthodontics orthodontic implants implant braces veneers whitening health healthcare care specialist specialists specialized specialty company co office shop store hospital group physiotherapy physio physical therapy rehabilitation rehab dermatology dermatologist skin laser cosmetic beauty aesthetic aesthetics eye eyes optics optical orthopedic orthopaedic orthopedics pediatric surgery pharmacy lab laboratory jordan amman '
+  + 'عياده عيادات مركز مراكز مجمع مستشفي طبي طبيه طب اسنان سن صحي صحه طبيب طبيبه اطبا دكتور دكتوره دكاتره د ا بروفيسور بروفيسوره اختصاصي اختصاصيه اخصايي اخصاييه استشاري استشاريه جلديه جلد ليزر تجميل تجميليه بشره عيون بصريات عظام مفاصل نسايي نساييه نسا اطفال جراحه علاج طبيعي تاهيل تقويم زراعه تبييض صيدليه مختبر في و من عمان اردن شركه مكتب محل موسسه').split(' '));
 const plainWord = (w) => { const x = bare(w); if (COMMON.has(x)) return x; const y = x.replace(/^(?:وال|بال|لل|ل|و)(?=[\u0621-\u064A]{2})/, ''); return COMMON.has(y) ? y : /^al[a-z]{4,}$/.test(x) ? x.slice(2) : x; };
 /** The words that make a name, without the kind of business, titles and places. */
 const ownWords = (s) => [...new Set(wordsOf(s).map(plainWord).filter((w) => !COMMON.has(w)))];
-/** Two names of one business in the same script: the own words of one are all in the other. A name without own words ("Medical Center") must be the same as a whole. */
-const sameName = (a, b) => { const A = ownWords(a); const B = ownWords(b); if (!A.length || !B.length) return !A.length && !B.length && within(a, b) && within(b, a); return A.every((w) => B.includes(w)) || B.every((w) => A.includes(w)); };
-/** Does a text name this business? Every own word of one of its names must be there. */
-export const namesIt = (text, names) => { const T = new Set(wordsOf(text).map(plainWord)); return (names || []).some((n) => { const own = ownWords(n); return own.length ? own.every((w) => T.has(w)) : within(n, text); }); };
+// Two places with one name are still two places when their work differs: «مركز الحياة للعلاج الطبيعي» and «مستشفى الحياة».
+const KIND = [['dental', /^(dental|dentist|dentists|dentistry|orthodontics?|implants?|braces|veneers|اسنان|سن|تقويم)$/], ['skin', /^(dermatolog(y|ist)|skin|laser|جلديه|بشره|ليزر)$/], ['eye', /^(eyes?|عيون)$/], ['optics', /^(optics|optical|بصريات)$/], ['physio', /^(physio|physiotherapy|physical|rehab|rehabilitation|طبيعي|تاهيل)$/], ['bones', /^(orthopa?edics?|عظام|مفاصل)$/], ['hospital', /^(hospital|مستشفي)$/], ['pharmacy', /^(pharmacy|صيدليه)$/], ['lab', /^(lab|laboratory|مختبر)$/], ['women', /^(نسايي|نساييه|نسا)$/]];
+const kindsOf = (s) => { const W = wordsOf(s).map(plainWord); return KIND.filter(([, re]) => W.some((w) => re.test(w))).map(([k]) => k); };
+const HOUSE = ['optics', 'hospital', 'pharmacy', 'lab']; // a pharmacy is never the clinic of the same name
+const otherWork = (a, b) => { const x = kindsOf(a); const y = kindsOf(b); return HOUSE.some((k) => x.includes(k) !== y.includes(k)) || (x.length > 0 && y.length > 0 && !x.some((k) => y.includes(k))); };
+/** "Khateeb" and "Khatib", "Mohammad" and "Mohammed": the same letters without vowels, for long words of a name in Latin letters. */
+const bones = (w) => (/^[a-z]{5,}$/.test(w) ? w.replace(/ou|oo|ee|[aeiouy]/g, '').replace(/(.)\1+/g, '$1') : w); const sameWord = (x, y, loose) => x === y || (loose && bones(x).length >= 3 && bones(x) === bones(y));
+/** What a name says before the first stroke: "Ortho Sport Clinic - Dr. Asad Ahmad" → "Ortho Sport Clinic". */
+const heads = (s) => { const x = String(s || '').split(/\s[-–—|:·]\s|[|()،,]/)[0].trim(); return x && x !== String(s || '').trim() ? [s, x] : [s]; };
+function sameWhole(a, b) {
+  // A name in two languages is compared by the half the other name is written in.
+  const inOne = (list, other) => { const ar = other.every(isArabic); const la = !other.some(isArabic); const cut = list.filter((w) => (ar ? isArabic(w) : la ? !isArabic(w) : true)); return cut.length ? cut : list; };
+  const A0 = ownWords(a); const B0 = ownWords(b); const A = inOne(A0, B0); const B = inOne(B0, A0); if (!A.length || !B.length) return !A.length && !B.length && within(a, b) && within(b, a); // "Amman Dental Center" has no word of its own: the same as a whole, or not the same
+  const has = (list, w) => list.some((x) => sameWord(x, w, true)); const [few, many] = A.length <= B.length ? [A, B] : [B, A];
+  if (few.length >= 2) return few.every((w) => has(many, w)); // first name and family name
+  // One word of its own ("Smile", «النور») is in many names: then no other word may be left over, and the work must not differ.
+  return !otherWork(a, b) && (many.length === 1 ? few[0] === many[0] : many.join('') === few[0]);
+}
+/** Do two names in the same script belong to one business? */
+const sameName = (a, b) => heads(a).some((x) => heads(b).some((y) => sameWhole(x, y)));
+/** Does a text name this business? The words of its own stand close together, a single one beside the kind of business ("Smile Clinic", not "service with a smile. Clinic nearby"). */
+export const namesIt = (text, names) => {
+  const parts = String(text || '').split(/[.!?؟\n|•·]+/).map((x) => wordsOf(x).map(plainWord)).filter((x) => x.length);
+  return (names || []).some((n) => {
+    const own = ownWords(n); const all = wordsOf(n).map(plainWord); const near = (W, list, far) => W.some((w, i) => w === list[0] && list.every((x) => W.slice(Math.max(0, i - far), i + far + 1).includes(x)));
+    if (!own.length) return parts.some((W) => all.length > 1 && W.join(' ').includes(all.join(' '))); if (own.length >= 2) return parts.some((W) => near(W, own, 6)); const kind = all.filter((w) => COMMON.has(w) && w.length > 1);
+    return parts.some((W) => W.some((w, i) => w === own[0] && (!kind.length || kind.some((k) => W[i - 1] === k || W[i + 1] === k || W[i - 2] === k || W[i + 2] === k))));
+  });
+};
 export { phoneOf };
 const hostOf = (u) => { try { return new URL(/^https?:/i.test(u) ? u : 'https://' + u).hostname.toLowerCase().replace(/^www\./, ''); } catch { return ''; } };
 const SOCIAL = /(^|\.)(facebook|instagram|tiktok|linkedin|x|twitter|snapchat|youtube|linktr|wa|whatsapp)\.(com|me|ee|be)$/;
@@ -72,8 +99,9 @@ export function checkOffsite(data = {}, { host = '', phones = [], names = [] } =
     else {
       // Words that none of the saved names has. A name in both languages is fine when both halves are saved names.
       const saved = new Set(names.flatMap((n) => wordsOf(n).map(plainWord))); const extra = [...new Set(wordsOf(P.name).map(plainWord))].filter((w) => !saved.has(w) && !/^(dr|د|دكتور|دكتوره|clinics?|cent(er|re)s?|عياد(ه|ات)|مركز)$/.test(w)).length;
+      const services = new Set(wordsOf(P.name).map(plainWord).filter((w) => !saved.has(w) && /^(implants?|braces|veneers|whitening|laser|filler|botox|orthodontics|زراعه|تقويم|تبييض|ليزر|فيلر|بوتوكس|فينير)$/.test(w))).size;
       if (!comparable.some((n) => sameName(n, P.name))) profile('gbp_name', 'fix', [`The profile uses another name («${P.name}»)`, `الاسم في الملف مختلف («${P.name}»)`], { weight: 2, source: RULES, fix: ['Use the same real name on the sign, the website and the profile.', 'استخدم الاسم الحقيقي نفسه على اللافتة والموقع والملف.'] });
-      else if (extra >= 3) profile('gbp_name', 'fix', [`The name on the profile is longer than the business name («${P.name}»)`, `الاسم في الملف أطول من اسم النشاط («${P.name}»)`], { weight: 2, source: RULES, fix: ['Keep only what is on the sign. Google does not allow added services or places in the name and can suspend the profile for it.', 'اترك فقط ما هو مكتوب على اللافتة. لا تسمح جوجل بإضافة خدمات أو أماكن إلى الاسم، وقد توقف الملف بسبب ذلك.'] });
+      else if (extra >= 3 || services >= 2) profile('gbp_name', 'fix', [`The name on the profile is longer than the business name («${P.name}»)`, `الاسم في الملف أطول من اسم النشاط («${P.name}»)`], { weight: 2, source: RULES, fix: ['Keep only what is on the sign. Google does not allow added services or places in the name and can suspend the profile for it.', 'اترك فقط ما هو مكتوب على اللافتة. لا تسمح جوجل بإضافة خدمات أو أماكن إلى الاسم، وقد توقف الملف بسبب ذلك.'] });
       else profile('gbp_name', 'ok', ['The profile uses the real name', 'الملف يستخدم الاسم الحقيقي'], { source: RULES });
     }
     if (!P.category) profile('gbp_category', 'unknown', ['Main category', 'الفئة الرئيسية']);
@@ -116,7 +144,7 @@ export function checkOffsite(data = {}, { host = '', phones = [], names = [] } =
   else if (!names.length && !P.name) map('info', [`Google showed a map box for ${shown.length} of ${pack.rows.length} searches; no business name was given to look for`, `عرض جوجل صندوق خرائط في ${shown.length} من ${pack.rows.length} عمليات بحث، ولم يُحدَّد اسم النشاط للبحث عنه`]);
   else if (!shown.length) map('info', ['Google showed no map box for the main searches', 'لم يعرض جوجل صندوق خرائط لعمليات البحث الرئيسية']);
   else {
-    const all = [...names, P.name].filter(Boolean); const has = (r) => r.names.some((n) => ownWords(n).length > 0 && all.some((x) => sameName(n, x))); const out = shown.filter((r) => !has(r)); const others = [...new Set(out.flatMap((r) => r.names))].slice(0, 4);
+    const all = [...names, P.name].filter(Boolean); const has = (r) => r.names.some((n) => all.some((x) => sameName(n, x))); const out = shown.filter((r) => !has(r)); const others = [...new Set(out.flatMap((r) => r.names))].slice(0, 4);
     map(out.length ? 'fix' : 'ok', [`In Google’s map box for ${shown.length - out.length} of ${shown.length} main searches`, `يظهر في صندوق خرائط جوجل في ${shown.length - out.length} من ${shown.length} من عمليات البحث الرئيسية`], out.length ? { weight: 3, fix: [`Shown there: ${both(others).en}. Where the searcher stands changes this list.`, `يظهر هناك: ${both(others).ar}. تتغير هذه القائمة حسب مكان الباحث.`] } : {});
   }
 

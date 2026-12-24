@@ -75,6 +75,14 @@ test('reviews are compared with the middle of the competitors, and only when the
   const none = run({ reviews: { count: 0, rating: null, date: DAY }, rivals }); assert.equal(none.get('reviews_count').state, 'fix'); assert.equal(none.get('reviews_rating').state, 'unknown');
 });
 
+test('one business or two: a common word is not a name, a spelling is not another business', () => {
+  const box = (name, shown) => run({ pack: { date: DAY, rows: [{ q: 'q', names: shown }] } }, { names: [name] }).get('map_box').state;
+  for (const [name, shown] of [['Smile Dental Clinic', ['Hollywood Smile Dental Center', 'Perfect Smile Clinic']], ['عيادة النور لطب الأسنان', ['مركز نور الحياة الطبي', 'عيادات نور عمان للجلدية']], ['مركز الحياة للعلاج الطبيعي', ['مستشفى الحياة', 'عيادة طريق الحياة للأسنان']], ['Dr. Ahmad Clinic', ['Dr. Ahmad Zoubi Orthopedic', 'Ahmad Pharmacy']], ['Haddad Dental', ['Dr. Rami Haddad Dermatology', 'Haddad Sweets']], ['عيادة الأمل', ['جمعية الأمل الخيرية']], ['Amman Dental Center', ['Amman Dental Clinic Khalda']]]) assert.equal(box(name, shown), 'fix', name);
+  for (const [name, shown] of [['عيادة الدكتور عبد الرحمن الخطيب', 'عيادة د. عبدالرحمن الخطيب'], ['مركز د. أبو ميزر للأسنان', 'مركز أبوميزر لطب الأسنان'], ['Al-Hayat Physiotherapy Center', 'Alhayat Physio'], ['Dr. Mohammad Al Khateeb', 'Dr Mohammed Alkhatib Clinic'], ['Amman Dental Center', 'Amman Dental Center'], ['مركز الأردن لجراحة العظام', 'مركز الأردن لجراحة العظام'], ['عيادة لؤي الزعبي', 'عيادة لوي الزعبي'], ['Orthosport', 'Ortho Sport Clinic - Dr. Asad Ahmad'], ['عيادة الدكتورة هبة الله سلامة', 'د. هبه سلامه - جلدية وليزر']]) assert.equal(box(name, [shown]), 'ok', name);
+  const state = (name, own) => checkOffsite({ profile: { ...GOOD, name } }, { ...SITE, names: [own] }).items.find((i) => i.id === 'gbp_name'); assert.match(state('Yasmin Dental Clinic Implants Braces', 'Yasmin Dental Clinic').en, /longer than the business name/); assert.equal(state('Yasmin Dental Clinic - Dr. Lina Haddad', 'Yasmin Dental Clinic').state, 'ok');
+  assert.equal(namesIt('Restaurants in Amman. Service with a smile. Clinic nearby: Dr. Rami.', ['Smile Clinic']), false); assert.equal(namesIt('Smile Clinic, Mecca Street', ['Smile Clinic']), true); assert.equal(namesIt('Skin care, hair care. Health care directory.', ['Care Clinic']), false); assert.equal(namesIt('د. لينا أحمد حداد، تقويم', ['عيادة الدكتورة لينا حداد']), true);
+});
+
 test('the map box: found by any of its names, competitors only where it is absent', () => {
   const pack = (rows) => run({ pack: { date: DAY, rows } }).get('map_box');
   assert.equal(pack([{ q: 'a', names: ['مركز السن', 'عيادة الياسمين'] }, { q: 'b', names: ['Yasmin Dental Clinic - Amman'] }]).state, 'ok');
