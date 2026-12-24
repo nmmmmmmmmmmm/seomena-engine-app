@@ -5,7 +5,8 @@
 //   node research/measure.mjs false-alarms --label=baseline   counts the verdicts written into that file
 //   node research/measure.mjs replay --data=<folder> --to=<new folder>   plays the saved websites to the engine as it is now
 //   node research/measure.mjs compare --data=<folder> --with=<new folder>   both engines side by side, on the same websites
-// draw takes --reuse=<findings.json>: a verdict given before is kept when website, rule, text and the named pages are the same.
+// draw takes --reuse=<findings.json>: a verdict given before is kept when website, rule, text and the named pages are the same. Several files: with commas.
+// draw takes --seed=<number>: another random sample of the same findings, so that a repaired engine is not judged on the statements it was repaired with.
 // Results go to research/results/<label>.<part>.json and a readable .md next to it.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -103,8 +104,8 @@ export async function main(argv = process.argv.slice(2)) {
   const save = (name, value, md) => { writeFileSync(join(out, `${label}.${name}.json`), JSON.stringify(value, null, 1)); writeFileSync(join(out, `${label}.${name}.md`), md); console.log(md); };
   if (cmd === 'draw') {
     const file = join(checks, 'findings.json'); if (existsSync(file)) { console.log(`${file} is there already. It holds verdicts, so it is not drawn again.`); return 1; }
-    const old = opt('reuse', '') ? readJson(opt('reuse', '')) : []; const same = (f) => old.find((o) => o.verdict && o.host === f.host && o.rule === f.rule && o.says === f.says && JSON.stringify(o.examples) === JSON.stringify(f.examples));
-    const list = drawFindings(allFindings(data.results)); writeFileSync(file, JSON.stringify(list.map((f) => { const o = same(f); return { ...f, verdict: o ? o.verdict : null, why: o ? o.why : '', ...(o ? { page: o.page, reused: true } : {}) }; }), null, 1)); console.log(`${list.length} findings of ${new Set(list.map((f) => f.rule)).size} rules on ${new Set(list.map((f) => f.host)).size} websites: ${file}`); return 0;
+    const old = opt('reuse', '').split(',').filter(Boolean).flatMap(readJson); const seed = Number(opt('seed', '')) || undefined; const same = (f) => old.find((o) => o.verdict && o.host === f.host && o.rule === f.rule && o.says === f.says && JSON.stringify(o.examples) === JSON.stringify(f.examples));
+    const list = drawFindings(allFindings(data.results), seed ? { seed } : {}); writeFileSync(file, JSON.stringify(list.map((f) => { const o = same(f); return { ...f, verdict: o ? o.verdict : null, why: o ? o.why : '', ...(o ? { page: o.page, reused: true } : {}) }; }), null, 1)); console.log(`${list.length} findings of ${new Set(list.map((f) => f.rule)).size} rules on ${new Set(list.map((f) => f.host)).size} websites: ${file}`); return 0;
   }
   if (cmd === 'false-alarms') { const checked = readJson(join(checks, 'findings.json')); const F = falseAlarms(checked, allFindings(data.results)); save('false-alarms', F, falseAlarmReport({ label, F, date: opt('date', new Date().toISOString().slice(0, 10)), engine: [...new Set(data.rows.map((r) => r.engine).filter(Boolean))].join(', ') || ENGINE })); return 0; }
   if (cmd === 'compare') {

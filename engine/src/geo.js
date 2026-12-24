@@ -144,7 +144,9 @@ export const SeoGeo = (() => {
   // medicine counts only together with a word of a shop; in a hidden place it always does. Seen on 24 Dec 2026: three pages of a dental clinic in Amman, one hidden link each.
   const word = (list) => new RegExp(`(?<![a-z])(?:${list})(?![a-z])`, 'i'); const PILLS = 'viagra|cialis|levitra|sildenafil|tadalafil|tramadol|xanax|alprazolam|clonazepam|klonopin|diazepam|valium|ambien|zolpidem|lyrica|pregabalin|accutane|isotretinoin|modafinil|provigil|adderall|phentermine|oxycodone|hydrocodone|codeine';
   const PILL = word(PILLS); const SHOP = word('buy|cheap|cheapest|online|order|generic|shop|store|rx|pharmacy|prescription'); const BET = word('casinos?|gacor|togel|judi|slot-?online|online-?slots?|sportsbook|porn|porno|pornhub|xxx|escorts?|payday-?loans?');
-  const spamLink = (x, hidden) => { const s = x.toLowerCase().replace(/%20|[_+]/g, ' '); return BET.test(s) || (PILL.test(s) && (hidden || SHOP.test(s))); };
+  // Pages about medicines on the websites of authorities and medical reference works are what a doctor links to.
+  const MEDICAL = /(^|\.)(drugs\.com|rxlist\.com|webmd\.com|mayoclinic\.org|clevelandclinic\.org|medscape\.com|healthline\.com|medlineplus\.gov|wikipedia\.org|who\.int|nhs\.uk|ema\.europa\.eu|altibbi\.com|webteb\.com)$|\.(gov|edu)(\.[a-z]{2})?$/i;
+  const spamLink = (x, hidden) => { const s = x.toLowerCase().replace(/%20|[_+]/g, ' '); return BET.test(s) || (PILL.test(s) && !MEDICAL.test(s.split('/')[0].trim()) && (hidden || SHOP.test(s))); };
 
   // The pieces of text of an element, one for every block, with the tag they stand in: a phrase never runs from one list item into the next.
   const SILENT = new Set(['script', 'style', 'noscript', 'template', 'svg']); const EDGE = new Set(('p div li ul ol dl dt dd h1 h2 h3 h4 h5 h6 table thead tbody tr td th section article header footer nav main aside figure figcaption blockquote summary details form fieldset label button option address br hr').split(' '));
@@ -240,7 +242,7 @@ export const SeoGeo = (() => {
       // Off the screen or no size at all: no button shows it again. One link with hardly any other words is enough there.
       if (gone && out.length && (words <= 12 || linkW * 2 >= words)) add('links', [...new Set(out.map((x) => x.h))].slice(0, 5).join(', '), true);
       if (words < 9) continue;
-      const sites = new Set(out.map((x) => x.h)).size; const away = flat || gone || AWAY.test(css); // moved off the screen or made 0 px high: no button shows it again
+      const sites = new Set(out.map((x) => x.h)).size; const away = gone || AWAY.test(css); // moved off the screen or without any size: no button shows it again (height:0 alone is how accordions fold)
       // A closed menu is full of links, a list of search phrases is not. What is only closed (display:none) can be opened by a button this checker does not know: there only words of a search box count.
       const plain = words >= 30 ? piecesOf(el, PLAIN) : []; const lines = searchLines(plain); const row = away ? inRow(plain) : []; const rep = away ? repeated(plain) : null;
       if (lines.length || row.length) add('hidden', (lines.length ? lines : row).slice(0, 3).map((x) => x.trim()).join(' | '), true); else if (rep && stuffed(rep)) add('hidden', rep.phrase, true);

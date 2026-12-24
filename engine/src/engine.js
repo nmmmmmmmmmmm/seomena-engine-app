@@ -63,7 +63,7 @@ const SPAM_TITLE = /(?<![a-z])(viagra|cialis|levitra|casinos?|slot gacor|slot on
 // What a template or a plug-in leaves on a page nobody finished: sample text, sample phone numbers, a shortcode that is not replaced, an empty place for a value.
 const LEFTOVER = [/lorem ipsum|dolor sit amet|لوريم[\s-]*[إا]يبسوم|هذا النص هو مثال لنص يمكن/i, /(?<!\d)\(?123\)?[-. ]456[-. ]7890(?!\d)|(?<!\d)555[-. ]555[-. ]5555(?!\d)/,
   /\b(?:your blog post|your heading text here|add your (?:title|heading|heading text|text) here|heading goes here|add a (?:short )?description here|i am (?:a )?text block|click (?:the )?edit button to change this text|this is a sample page|just another wordpress site)\b/i,
-  /\[\/?[a-z][a-z0-9]*(?:[_-][a-z0-9]+)*\s+[a-z_-]+\s*=\s*["'“”″«][^\]]{0,200}\]|\[\/?(?:instagram-feed|contact-form(?:-7)?|elementor-template|rev_slider|metaslider|smartslider3|vc_\w+|et_pb_\w+|fusion_\w+|trustindex|woocommerce_\w+|wpforms|gravityform|ninja_form|formidable|forminator_form|fluentform|mc4wp_form|booknetic[\w-]*)\b[^\]]{0,200}\]/, /\{\{\s*[\w.$|'" ()-]{1,60}\s*\}\}|\{%\s*[^%{}\n]{1,60}%\}|%%[a-z_]{3,30}%%/i];
+  /\[\/?[a-z][a-z0-9]*(?:[_-][a-z0-9]+)*\s+[a-z_-]+\s*=\s*["'“”″«][^\]]{0,200}\]|\[\/?(?:instagram-feed|contact-form(?:-7)?|elementor-template|rev_slider|metaslider|smartslider3|vc_\w+|et_pb_\w+|fusion_\w+|trustindex|woocommerce_\w+|wpforms|gravityform|ninja_form|formidable|forminator_form|fluentform|mc4wp_form|booknetic[\w-]*)\b[^\]]{0,200}\]/, /\{%\s*[^%{}\n]{1,60}%\}|%%[a-z_]{3,30}%%/i]; // {{ name }} is left out: JavaScript fills it in after the page has arrived
 const FILE_LINK = /\.(pdf|docx?|xlsx?|pptx?|zip|jpe?g|png|gif|webp|avif|svg|mp4)$/i;
 const EAST = /[\u3040-\u30FF]{2}|[\u4E00-\u9FFF]{3}|[\uAC00-\uD7AF]{3}|[\u0E00-\u0E7F]{4}/; // Japanese, Chinese, Korean, Thai: what hackers fill a website with
 const DOCTOR = /(?<!\p{L})(?:(?:dr|prof)(?:\.\s*|\s+)|doctor\s+(?!appointments?|visits?|near|consult|on call|is|in|of|who|for|and|or)|أ\.\s?د\.?\s*|د\.\s*|(?:ال)?(?:دكتور|بروفيسور|بروفسور)[ةه]?\s+)\p{L}{2,}/iu;
@@ -121,14 +121,14 @@ async function unpacked(res) {
   for (;;) { const { done, value } = await reader.read(); if (done) break; parts.push(value); size += value.length; if (size > 60e6) { await reader.cancel(); break; } }
   return new Blob(parts).text();
 }
-async function fetchPage(url, env, { method = 'GET', timeout = 20000, manual = false, file = false } = {}) {
+async function fetchPage(url, env, { method = 'GET', timeout = 20000, manual = false, file = false, from = '' } = {}) {
   const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
   const timer = ctrl ? setTimeout(() => ctrl.abort(), timeout) : null;
   const onCancel = ctrl && env.signal ? () => ctrl.abort() : null;
   if (onCancel) { if (env.signal.aborted) ctrl.abort(); else env.signal.addEventListener('abort', onCancel, { once: true }); }
   const t0 = now();
   try {
-    const init = { method, redirect: manual ? 'manual' : 'follow', headers: env.headers || {} };
+    const init = { method, redirect: manual ? 'manual' : 'follow', headers: from ? { ...(env.headers || {}), referer: from } : env.headers || {} }; // from: the page that links there, as a browser says it
     if (ctrl) init.signal = ctrl.signal;
     if (env.runtime === 'browser') { init.credentials = 'omit'; init.cache = 'no-store'; }
     const res = await fetch(url, init);
@@ -563,13 +563,13 @@ export async function runAudit(opts, env) {
   log('Checking internal links');
   const status = new Map();
   for (const pg of pages) { status.set(pg.url, pg); if (!status.has(keyOf(pg.url))) status.set(keyOf(pg.url), pg); }
-  const targets = [];
+  const targets = []; const linkedFrom = new Map();
   collect: for (const pg of pages) for (const l of pg._internal || []) {
     if (targets.length >= o.linkCheck) break collect;
     const t = toSite(l);
     if (status.has(t) || status.has(keyOf(t)) || targets.includes(t)) continue;
     const x = new URL(t); if (SKIP_EXT.test(x.pathname) || SKIP_PATH.test(x.pathname) || !robotsAllowed(crawlRules, x.pathname + x.search)) continue;
-    targets.push(t);
+    targets.push(t); linkedFrom.set(t, pg.url);
   }
   const checked = [];
   for (let i = 0; i < targets.length; i += o.concurrency) {
@@ -577,7 +577,7 @@ export async function runAudit(opts, env) {
     const part = await Promise.all(targets.slice(i, i + o.concurrency).map(async (t) => {
       let r = await fetchPage(t, env, { method: 'HEAD', timeout: 12000 });
       // Some servers answer HEAD with an error although the page opens, so an error is asked again the way a browser asks.
-      if (r.status === 0 || r.status >= 400) { const g = await fetchPage(t, env, { timeout: 15000 }); if (g.status || !r.status) r = g; }
+      if (r.status === 0 || r.status >= 400) { const g = await fetchPage(t, env, { timeout: 15000, from: linkedFrom.get(t) }); if (g.status || !r.status) r = g; }
       return { url: t, status: r.status, redirected: r.redirected || (r.finalUrl && r.finalUrl !== t), final: r.finalUrl, error: r.error };
     }));
     part.forEach((c) => { checked.push(c); status.set(c.url, c); });
@@ -600,7 +600,7 @@ export async function runAudit(opts, env) {
   for (const pick of [(pg) => pg._files, (pg) => (pg === pages[0] ? pg._imgs : []), (pg) => pg._share, (pg) => pg._imgs]) for (const pg of pages) for (const u of pick(pg) || []) wantFile(u, pg);
   const goneFiles = []; const fileList = [...files]; if (fileList.length) log('Checking pictures and files');
   for (let i = 0; i < fileList.length; i += o.concurrency) {
-    stop(); await Promise.all(fileList.slice(i, i + o.concurrency).map(async ([t, from]) => { let r = await fetchPage(t, env, { method: 'HEAD', timeout: 12000 }); if (r.status >= 400) { const g = await fetchPage(t, env, { timeout: 15000 }); if (g.status) r = g; } if (isDead(r.status) || (r.status === 200 && r.isHtml && soft404)) goneFiles.push({ to: t, status: r.status, from }); }));
+    stop(); await Promise.all(fileList.slice(i, i + o.concurrency).map(async ([t, from]) => { let r = await fetchPage(t, env, { method: 'HEAD', timeout: 12000 }); if (r.status >= 400) { const g = await fetchPage(t, env, { timeout: 15000, from }); if (g.status) r = g; } if (isDead(r.status) || (r.status === 200 && r.isHtml && soft404)) goneFiles.push({ to: t, status: r.status, from }); }));
   }
 
   // speed
