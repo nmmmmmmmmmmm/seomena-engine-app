@@ -45,7 +45,7 @@ Every key has a **Test** button. Engines without a key are shown off on the AI v
 - A critical finding (the home page is hidden from Google, no HTTPS) holds the score at 40 or less. A serious one about the website itself, on a quarter of the pages or more, holds it at 74 or less, and small notes together take at most 15 points: ten cosmetic notes are not worse than one real problem.
 - A refusal or a time-out is "could not check", not an error of the website. A server error is asked a second time first.
 - **No score:** when most pages cannot be read (they are empty until JavaScript runs, or the website refuses our checker), the report shows what was seen, gives no number and does not call anything "missing". When the home page itself cannot be read, the audit stops and says why.
-- **Speed not measured** is written next to every score that has no speed part. Scores are only compared, and only drawn in one line on Home, when they come from the same rule set and the same parts (`engine/src/scoring.js`).
+- **Speed not measured** is written next to every score that has no speed part. Scores are only compared, and only drawn in one line on Home, when they come from the same rule set, the same parts and the same reach: 10 pages of a website and 40 are two different things (`engine/src/scoring.js`).
 - The 16-point content checklist (after the GEO-16 study) is shown, but it is not in the score and does not predict AI citations.
 
 ## Audit: off the website

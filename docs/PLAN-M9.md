@@ -1,0 +1,37 @@
+# M9: accuracy (app 0.7.0, engine 2.2.0)
+
+Goal (23 Dec 2026): no new features. Make the engine's answers correct, and prove it with real data.
+How it was measured, and what was not measured: [`../research/PHASE-2.md`](../research/PHASE-2.md) (the ranked table) and
+[`../research/PHASE-0.md`](../research/PHASE-0.md) (the starting point). Sources of every rule: [`../research/RULES-EVIDENCE.md`](../research/RULES-EVIDENCE.md).
+
+## What changed
+
+| Part | Before (0.6.0) | Now | Code |
+| --- | --- | --- | --- |
+| Rules of the audit | Levels and triggers by hand | 83 rules, each with a source; 26 are notes without points. Every trigger was run on 855 saved pages of 29 clinic websites | `engine/src/engine.js`, `geo.js` |
+| Websites that cannot be read | Judged and graded | The audit stops and says why (a refusal, a check for robots, a password, a parking page, a frame, "coming soon", only a Facebook page). Most pages unread: no score, nothing is called missing | `notTheSite()`, `coverage` |
+| Score | Weighted mean of seven parts; without a speed test it was spread over six | 100 minus the points of every finding; critical 40 at most, serious 74 at most, small notes 15 points together. Says when speed is missing. Only equal things are compared | `engine/src/scoring.js` |
+| Speed | One lab run | What real visitors had in 28 days decides where Google has it, else the lab run | `psiFindings` in `engine.js` |
+| Winnability | Word count and competitor topics | The real Google top 10, labelled `measured`; without a Serper key `estimate`. No GO when only strong websites rank | `strategy/score.mjs`, `serp.js`, `strategy/pipeline.mjs` |
+| Purpose of a search | Parts of words | Whole words, questions first, competitors by their own name | `strategy/score.mjs` |
+| AI visibility | Old models; any part of a name counted | Current models, the model is saved with every answer; whole names, titles and spellings; "I found nothing about X" does not count; "cited" is only what the answer cites | `engine/src/visibility.js`, `settings.mjs` |
+| Off the website | Nothing | A card for the Google profile, reviews, directories, the map box and the sites AI answers cite. Typed by a person or from an official answer, with a date; Google Maps is not scraped | `engine/src/offsite.js`, `backend/offsite.mjs` |
+| Search Console | On demand | A snapshot once a week while the app is open | `backend/gsc-weekly.mjs` |
+| Reading pages | UTF-8 only, no address with `?` | Older Arabic encodings, `<base>`, pages that forward, packed sitemaps, rules in HTTP headers, robots.txt in every spelling, the contact page first | `engine/src/decode.js`, `engine.js` |
+
+What stayed as it was: the stack, the security settings (`contextIsolation`, `sandbox`, the strict page policy, encrypted keys), the lead openers
+(`reference/lead-message.mjs`, still identical to `fixtures/lead-openers.json`) and the prices.
+
+## Tools of the measurement (not part of the app)
+
+`research/`: a collector that saves raw answers with date and source, a replay that plays saved websites to a changed engine, the blind check (two engines
+mixed, judged by people or agents who do not know which one spoke), the rank correlations and the calibration of the Content Score on 28 searches with a
+test on 12 others.
+
+## Limits
+
+- Points and grades are our own choice. The score counts problems on a website; it does not predict a place on Google.
+- The websites in the sample are clinics in Amman that were found by web search. Shops, restaurants and other cities were not looked at.
+- JavaScript websites are recognised, not read.
+- Rules find what stands in the code. Wrong medical claims, a photo of the wrong treatment, opening hours that differ from Google Maps or a menu that
+  does not open on a phone need a person: five reviewers found 30 problems on each of five websites, most of them of that kind.
