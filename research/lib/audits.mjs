@@ -49,8 +49,11 @@ export function notMeasured(answers, result) {
   if (shut.some((p) => /\.xml(\.gz)?$/i.test(p) || /sitemap/i.test(p))) out.push('sitemap_missing', 'sitemap_not_in_robots', 'orphan_pages');
   if (shut.some((p) => /^\/seomena-check-/.test(p))) out.push('soft_404');
   if (shut.includes('/llms.txt')) out.push('no_llms');
-  const never = new Set(answers.filter((a) => a.closed).map((a) => a.url)); if (result.pages.some((p) => !p.status && never.has(p.url))) out.push('pages_error'); // the crawl was led to a closed page
-  const own = new Map(answers.map((a) => [a.url, a.own || 0])); if (result.pages.some((p) => p.ms > 1500 && p.ms - (own.get(p.url) || 0) <= 1500)) out.push('slow_server');
+  const never = new Set(answers.filter((a) => a.closed).map((a) => a.url)); const fired = (id) => result.issues.find((i) => i.id === id);
+  if (result.pages.some((p) => !p.status && never.has(p.url))) out.push(fired('pages_unchecked') ? 'pages_unchecked' : 'pages_error'); // the crawl was led to a closed page
+  // Since engine 2.2.0 the rule looks at the middle one of at least 5 pages (1.8 seconds); before, it counted every page over 1.5 seconds.
+  const own = new Map(answers.map((a) => [a.url, a.own || 0])); const real = (p) => p.ms - (own.get(p.url) || 0); const slow = fired('slow_server');
+  if (slow && slow.scope === 'site') { const t = result.pages.filter((p) => p.status === 200).map(real).sort((a, b) => a - b); if (t[Math.floor(t.length / 2)] <= 1800) out.push('slow_server'); } else if (result.pages.some((p) => p.ms > 1500 && real(p) <= 1500)) out.push('slow_server');
   return out;
 }
 

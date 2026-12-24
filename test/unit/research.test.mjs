@@ -301,7 +301,7 @@ test('audits: findings that robots.txt or our own pause makes impossible to judg
   await audit(S, w.fetch, [site('https://' + w.clinicHost(4)), site('https://' + w.clinicHost(8))]);
   assert.deepEqual(S.readJson('audits/clinic04.example/row.json').notMeasured, ['sitemap_missing', 'sitemap_not_in_robots', 'orphan_pages', 'soft_404', 'no_llms']); assert.deepEqual(S.readJson('audits/clinic08.example/row.json').notMeasured, []);
   const move = async (u, i) => (/clinic10.*guide/.test(u) ? Object.defineProperty(new Response('', { status: 302, headers: { location: w.PRIVATE } }), 'url', { value: u }) : w.fetch(u, i)); await audit(S, move, [site('https://' + w.clinicHost(10))]);
-  assert.deepEqual(S.readJson('audits/clinic10.example/row.json').notMeasured, ['pages_error'], 'the crawl was led to a page that robots.txt closes');
+  assert.deepEqual(S.readJson('audits/clinic10.example/row.json').notMeasured, ['pages_unchecked'], 'the crawl was led to a page that robots.txt closes');
 });
 
 test('audits: our pause is never counted as a slow server', async () => {
