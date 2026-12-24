@@ -24,9 +24,11 @@ export function isUtilityPage(url, title = '') {
 }
 // Lists that WordPress, Blogger and others make by themselves. Keeping them out of Google is a normal choice.
 const ARCHIVE = /\/(tag|tags|category|categories|author|archives?|attachment|date|product-tag|product-category|وسم|تصنيف)\/|\/search(\/|\?|$)|\/page\/\d+|\/\d{4}\/\d{2}\/?$|[?&](s|tag|cat|author|replytocom|attachment_id)=|[?&]paged?=\d+/i;
+// The part of a website that belongs to patients, staff or the system. Closing it is right.
+const PRIVATE = /\/(patients?|patient-portal|portal|dashboard|admin\w*|panel|account|profile|members?|users?|auth|results?|lab-results|internal|private|staff|crm|api)\//i;
 // Parameters that only show the same page in another way: sorting, filters, search, calendars, sharing, sessions. Every other address with a "?" is a page of its own
 // (page.php?id=3, ?lang=ar, ?view=services). A few names say it only by their value: ?view=grid is the same page, ?view=services is another.
-const REPEATS = /^(s|q|search|sort\w*|order\w*|filter\w*|limit|per_?page|share|replytocom|add[-_]to[-_]\w+|remove_item|print|format|month|year|day|date|cal\w*|tribe\w*|ical|session\w*|sid|phpsessid|jsessionid|token|\w*nonce|preview\w*|redirect\w*|return\w*|referrer|amp|noamp|doing_wp_cron|variant|colou?r|size|min_price|max_price|rating|unapproved|moderation-hash)$/i;
+const REPEATS = /^(s|q|search|sort\w*|order\w*|filter\w*|limit|per_?page|share|replytocom|add[-_]to[-_]\w+|remove_item|print|format|lightbox|month|year|day|date|cal\w*|tribe\w*|ical|session\w*|sid|phpsessid|jsessionid|token|\w*nonce|preview\w*|redirect\w*|return\w*|referrer|amp|noamp|doing_wp_cron|variant|colou?r|size|min_price|max_price|rating|unapproved|moderation-hash)$/i;
 const BY_VALUE = /^(view|layout|action|do|ref|type|mode|v|ver|tab|display)$/i; const SAME_AGAIN = /^(grid|list|compact|print|pdf|login|logout|register|add|remove|delete|edit|update|search|asc|desc|\d[\d.]*|[0-9a-f]{8,}|)$/i;
 const ownPage = (x) => { const all = [...x.searchParams]; return all.length <= 5 && x.search.length < 250 && !all.some(([k, v]) => REPEATS.test(k) || (BY_VALUE.test(k) && SAME_AGAIN.test(v))); };
 const TRACKING = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'fbclid', 'gclid', 'msclkid'];
@@ -39,22 +41,31 @@ const ORG_TYPES = new Set(['Organization', 'Corporation', 'NGO', 'EducationalOrg
 const isLocalType = (t) => LOCAL_TYPES.has(t) || /(Business|Clinic|Store|Shop|Restaurant|Hotel|Agency)$/.test(t);
 const Q_EN = /^(what|how|why|when|where|which|who|can|do|does|is|are|should|will)\b/i;
 const Q_AR = /^(ما|ماذا|كيف|لماذا|لما|هل|متى|أين|اين|كم|بكم|أي|أيهما|ايش|شو|مين|من هو|من هي|ليش|وين|قديش)\s/;
-const FAQ_WORD = /(الأسئلة|أسئلة|اسئلة|الاسئلة|أسئلتكم|اسئلتكم)\s+(الشائعة|شائعة|المتكررة|متكررة|المتداولة|متداولة|الأكثر|يطرحها|تهمك|وأجوبة|واجوبة|و أجوبة|وإجابات|والإجابات)|سؤال وجواب|س و ?ج|\bfaqs?\b|frequently asked|(common|popular) questions|questions? (&|and) answers?|\bq ?& ?a\b/i;
+const FAQ_WORD = /(الأسئلة|أسئلة|اسئلة|الاسئلة|أسئلتكم|اسئلتكم)\s+(الشائعة|شائعة|المتكررة|متكررة|المتداولة|متداولة|الأكثر|أكثر|[تي]طرح\p{L}*|[تي]سأل\p{L}*|[تي]هم\p{L}*|المرضى|مرضانا|وأجوبة|واجوبة|و أجوبة|وإجابات|والإجابات)|سؤال وجواب|س و ?ج|\bfaqs?\b|frequently asked|(common|popular) questions|questions? (&|and) answers?|\bq ?& ?a\b/iu;
+const FAQ_PATH = /\/(faqs?|الأسئلة|اسئلة|أسئلة|الاسئلة)([/._-]|$)/i;
+const CONTACT_PATH = /\/(contact|اتصل|تواصل)/i;
 const GENERIC_TITLE = /^(home( ?page)?|index|untitled|new page|page|welcome|الرئيسية|الصفحة الرئيسية|رئيسية|صفحة|بدون عنوان|أهلا وسهلا)$/i;
 const BLOG_PATH = /\/(blogs?|articles?|news|insights|tips|health-tips|advice|(?:ال)?مقالات|(?:ال)?مقالة|(?:ال)?مقال|(?:ال)?مدونة|مدونتنا|(?:ال)?نصائح|(?:ال)?[أا]خبار)(?:\.(?:html?|php|aspx?))?(\/|$|\?)/i;
 const BLOG_NAME = /^\W*(our |the |health )?(blogs?|articles|(?:ال)?مدونة|مدونتنا|(?:ال)?مقالات)\W*$/i;
 const ARTICLE_TYPES = ['Article', 'BlogPosting', 'NewsArticle', 'MedicalScholarlyArticle'];
 const POST_TYPES = ['BlogPosting', 'NewsArticle', 'MedicalScholarlyArticle'];
 const LIST_TYPES = ['CollectionPage', 'ItemList', 'Blog', 'SearchResultsPage'];
+/** The part of an address after /blog/ that names a list of articles, not one of them. */
+const LIST_PART = /(^|\/)(categor(y|ies)|tags?|tagged|topics?|labels?|authors?|archives?|page|search|تصنيفات?|وسوم?|الأقسام|اقسام)(\/|\?|$)|^\/?\d{4}(\/\d{1,2})?\/?$|^\??(category|cat|tag|topic|label|author|paged?|year|month|search|q|s)=/i;
 const LIST_PAGE = /(?<!\p{L})(blogs?|articles|news|posts|مدونة|المدونة|مقالات|المقالات|أخبار|الأخبار|اخبار)(?!\p{L})/iu;
 const LANG_NAME = /^\W*(en|eng|english( version)?|ar|ara|arabic|عربي|عربى|العربية|اللغة العربية|النسخة العربية|[إا]نجليزي|[إا]نجليزية|ال[إا]نجليزية)\W*$/i;
 const PAGED = /\/page\/\d+\/?$|[?&](page|paged)=\d+/i;
 // Who is behind the website: a link to a page about the people or the clinic, or a doctor named in a title or heading.
 const ABOUT_LINK = /about|who-we-are|our-story|our-team|\/team|medical-team|doctors?|physicians?|surgeon|dentists?|staff|\/dr[.-]|من-نحن|من_نحن|عن-|نبذة|تعرف-على|فريق|طاقم|كادر|طبيب|أطباء|اطباء|أطباؤنا|الدكتور/i;
 const ABOUT_NAME = /^\W*(about( us| me| the clinic| the center| dr.*)?|who we are|our (team|doctors?|story|clinic)|meet .{2,40}|the team|من نحن|نبذة.{0,30}|عن (ال)?(مركز|عيادة|طبيب|طبيبة|دكتور|دكتورة).{0,40}|تعرف(وا)? علي?(نا|ى).{0,40}|(ال)?(فريق|طاقم|كادر)( الطبي| العمل)?|[أا]طبا(ء|ؤنا).{0,20})\W*$/i;
-const SPAM_TITLE = /(?<![a-z])(viagra|cialis|levitra|casinos?|slot gacor|togel|judi online|sportsbook|porn|escorts?|payday loans?)(?![a-z])/i;
-const DOCTOR = /(?<!\p{L})(dr\.?|doctor|prof\.?|د\.|(?:ال)?دكتور[ة]?|(?:ال)?بروفيسور[ة]?|أ\.د\.?)\s*\p{L}{2,}/iu;
-const isQuestion = (t) => /[?؟]\s*$/.test(t) || Q_EN.test(t) || Q_AR.test(t);
+const SPAM_TITLE = /(?<![a-z])(viagra|cialis|levitra|casinos?|slot gacor|slot online|situs judi|togel|judi online|1xbet|mostbet|melbet|bet365|plinko|free spins|sportsbook|porn|escorts?|payday loans?)(?![a-z])/i;
+const EAST = /[\u3040-\u30FF]{2}|[\u4E00-\u9FFF]{3}|[\uAC00-\uD7AF]{3}|[\u0E00-\u0E7F]{4}/; // Japanese, Chinese, Korean, Thai: what hackers fill a website with
+const DOCTOR = /(?<!\p{L})(?:(?:dr|prof)(?:\.\s*|\s+)|doctor\s+(?!appointments?|visits?|near|consult|on call|is|in|of|who|for|and|or)|أ\.\s?د\.?\s*|د\.\s*|(?:ال)?(?:دكتور|بروفيسور|بروفسور)[ةه]?\s+)\p{L}{2,}/iu;
+// "Who we are", "What we do", «ما يميزنا» and «ما نقدمه لكم» begin like a question and are none.
+const NO_QUESTION = /^(who|what|where|how|when|why|which)\s+(we|i|our|us|makes? (us|our)|sets? us|to (expect|bring|know)|you(('| wi)ll)? (get|receive|find))\b|^why (choose|us|dr)\b|^ما\s+(?:ي|ن\p{L}+(?:ه|ها)(?!\p{L}))/iu;
+const isQuestion = (t) => /[?؟]\s*$/.test(t) || ((Q_EN.test(t) || Q_AR.test(t)) && !NO_QUESTION.test(t.trim()));
+/** Questions with their answers in running text: "س: ... ج: ...", "Q: ... A: ...", or a list and paragraphs that begin with a question. */
+const askedIn = (list) => list.filter((x) => /^(س|سؤال|q|question)\s*\d*\s*[:.\-–)]\s*\S/i.test(x) || /^[^.!?؟]{8,150}[?؟]\s*(\S.*)?$/s.test(x)).map((x) => x.split(/[?؟]/)[0]);
 
 export function cleanUrl(href, base) {
   try {
@@ -215,11 +226,12 @@ const APP_ROOT = '#root,#app,#__next,#__nuxt,#react-root,#main-app,#svelte,#q-ap
 function needsAlt(i) {
   if (/^(presentation|none)$/i.test(attr(i, 'role')) || attr(i, 'aria-hidden') === 'true') return false;
   if (+attr(i, 'width') === 1 || +attr(i, 'height') === 1 || /facebook\.com\/tr\?|\/pixel[.?/]/i.test(attr(i, 'src'))) return false; // counting pixels
-  if (i.closest && i.closest('noscript')) return false; // the copy for browsers without JavaScript
+  if (i.closest && (i.closest('noscript') || i.closest('[aria-hidden="true"]'))) return false; // the copy for browsers without JavaScript, and what screen readers are told to pass over
   if (!i.hasAttribute('alt')) return true;
   if (attr(i, 'alt').trim()) return false;
   const a = i.closest ? i.closest('a[href]') : null;
-  return !!a && !textOf(a) && !attr(a, 'aria-label').trim() && !attr(a, 'title').trim() && !Array.from(a.querySelectorAll('img')).some((x) => attr(x, 'alt').trim());
+  const box = a && (a.closest('article,li,[class*=post],[class*=card],[class*=item]') || a.parentElement); const twin = !!box && Array.from(box.querySelectorAll('a[href]')).some((x) => x !== a && attr(x, 'href') === attr(a, 'href') && textOf(x)); // the title beside the picture links to the same page
+  return !!a && !twin && !textOf(a) && !attr(a, 'aria-label').trim() && !attr(a, 'title').trim() && !Array.from(a.querySelectorAll('img')).some((x) => attr(x, 'alt').trim());
 }
 /** The robots rules for Google in an X-Robots-Tag header, which can name the robot a rule is for ("otherbot: noindex"). */
 function headerRules(h) {
@@ -260,11 +272,12 @@ function extractPage(doc, pageUrl, res, site) {
   p.schema = sc.types; p.schemaErr = sc.errors.length; p._objs = sc.objs; p._top = sc.top; p._slips = sc.slips; p._foreign = sc.foreign; p._micro = sc.micro;
   // Questions are also written in accordions: buttons, tabs and toggles of page builders.
   const asked = Array.from(doc.querySelectorAll('h4,h5,h6,summary,dt,button,strong,b,[role=button],[role=tab],[class*=accordion],[class*=toggle-title],[class*=tab-title],[class*=question]')).map(textOf).filter((x) => x.length > 8 && x.length < 160 && isQuestion(x));
-  p.faq = sc.types.includes('FAQPage') || doc.querySelectorAll('details summary').length >= 2 || p.qHeads >= 3 || new Set(asked).size >= 2
+  const told = new Set(askedIn(Array.from(doc.querySelectorAll('li,p')).map(textOf).filter((x) => x.length > 10 && x.length < 1500))).size;
+  p.faq = sc.types.includes('FAQPage') || doc.querySelectorAll('details summary').length >= 2 || p.qHeads >= 3 || new Set(asked).size >= 2 || told >= 3
     || Array.from(doc.querySelectorAll('h1,h2,h3,h4,h5,h6')).some((h) => FAQ_WORD.test(textOf(h)));
   const imgs = Array.from(doc.querySelectorAll('img')).filter((i) => !(i.closest && i.closest('noscript')));
-  p.imgs = imgs.length;
-  const mute = imgs.filter(needsAlt); p.noAlt = mute.length; p._noAlt = mute.map((i) => cleanUrl(attr(i, 'data-src') || attr(i, 'data-lazy-src') || attr(i, 'src') || '', base) || attr(i, 'src').slice(0, 200)); // a logo on every page is one image
+  p.imgs = imgs.length; const fileOf = (i) => cleanUrl(attr(i, 'data-src') || attr(i, 'data-lazy-src') || attr(i, 'src') || '', base) || attr(i, 'src').slice(0, 200); p._imgs = imgs.map(fileOf);
+  const mute = imgs.filter(needsAlt); p.noAlt = mute.length; p._noAlt = mute.map(fileOf); // a logo on every page is one image
   p.noDims = imgs.filter((i) => !(i.getAttribute('width') && i.getAttribute('height'))).length;
   // links
   const internal = new Set(); const phones = new Set();
@@ -277,7 +290,7 @@ function extractPage(doc, pageUrl, res, site) {
     if (/wa\.me\/|wa\.link\/|(api|web|chat)\.whatsapp\.com|^whatsapp:/.test(low)) { // a link without a number only shares the page
       const m = low.match(/(?:wa\.me\/|phone=)(?:\+|%2b)?(\d{8,15})/); if (m || /wa\.link\/\w|wa\.me\/(message|qr)\/|chat\.whatsapp\.com\/\w/.test(low)) wa++; if (m) { const n = phoneOf('+' + m[1]); if (n) phones.add(n); } continue;
     }
-    if (/google\.[a-z.]+\/maps|maps\.google\.|goo\.gl\/maps|maps\.app\.goo\.gl|g\.page\//.test(low)) map++;
+    if (/google\.[a-z.]+\/maps|maps\.google\.|goo\.gl\/maps|maps\.app\.goo\.gl|g\.page\/|share\.google\//.test(low)) map++;
     const abs = cleanUrl(href, base); if (!abs) continue;
     const h = new URL(abs).host;
     if (sameSite(h, site.host)) { if (h.toLowerCase() !== site.host.toLowerCase()) hostMix++; if (site.https && /^http:/i.test(abs)) plain.add(abs); if (abs !== pageUrl) internal.add(abs); } else ext++;
@@ -299,6 +312,8 @@ function extractPage(doc, pageUrl, res, site) {
   p.about = ABOUT_LINK.test(safeDecode(u.pathname)) || Array.from(doc.querySelectorAll('a[href]')).some((a) => ABOUT_LINK.test(safeDecode(attr(a, 'href'))) || ABOUT_NAME.test(textOf(a)))
     || DOCTOR.test(p.title) || Array.from(doc.querySelectorAll('h1,h2,h3')).some((h) => ABOUT_NAME.test(textOf(h)) || DOCTOR.test(textOf(h)));
   p.blogLink = Array.from(doc.querySelectorAll('a[href]')).some((a) => BLOG_NAME.test(textOf(a)) || BLOG_PATH.test(safeDecode(attr(a, 'href')).replace(/^https?:\/\/[^/]*/i, '')));
+  p.faqLink = Array.from(doc.querySelectorAll('a[href]')).some((a) => FAQ_WORD.test(textOf(a)) || FAQ_PATH.test(safeDecode(attr(a, 'href')).replace(/^https?:\/\/[^/]*/i, '')));
+  p._contact = Array.from(doc.querySelectorAll('a[href]')).map((a) => cleanUrl(attr(a, 'href'), base)).filter((x) => x && sameSite(new URL(x).host, site.host) && CONTACT_PATH.test(safeDecode(new URL(x).pathname)));
   p.fixed = /\bpage-id-\d+/.test(attr(doc.body || html, 'class')); // WordPress: a page, not a post
   p._menu = Array.from(doc.querySelectorAll('nav a[href],header a[href],[role=navigation] a[href],[class*=menu] a[href]')).map((a) => cleanUrl(attr(a, 'href'), base)).filter(Boolean);
   p._switch = Array.from(doc.querySelectorAll('a[href]')).filter((a) => LANG_NAME.test(textOf(a) || attr(a, 'aria-label') || attr(a, 'title') || Array.from(a.querySelectorAll('img[alt]')).map((i) => attr(i, 'alt')).join(' '))).map((a) => cleanUrl(attr(a, 'href'), base)).filter(Boolean);
@@ -479,12 +494,13 @@ export async function runAudit(opts, env) {
 
   // crawl
   const toSite = (s) => { const x = new URL(s); if (sameSite(x.host, site.host)) { x.host = site.host; x.protocol = fu.protocol; } return x.toString(); };
-  const okToCrawl = (s, fromSitemap) => {
+  const closedToUs = new Set(); const okToCrawl = (s, fromSitemap) => {
     let x; try { x = new URL(s); } catch (e) { return false; }
     if (!sameSite(x.host, site.host)) return false;
     if (SKIP_EXT.test(x.pathname) || SKIP_PATH.test(x.pathname)) return false;
     if (!fromSitemap && x.search && !ownPage(x)) return false;
-    return robotsAllowed(crawlRules, x.pathname + x.search);
+    if (robotsAllowed(crawlRules, x.pathname + x.search)) return true;
+    if (robotsAllowed(googleRules, x.pathname + x.search)) closedToUs.add(x.toString()); return false;
   };
   const pages = []; const seen = new Set([keyOf(finalStart)]); const queue = [finalStart]; const depth = new Map([[finalStart, 0]]);
   let sitemapAdded = false; let skipped = 0; const finals = new Set();
@@ -567,7 +583,7 @@ export async function runAudit(opts, env) {
   const R = {
     engine: 'SEO MENA Engine', version: VERSION, runtime: env.runtime, startedAt: started.toISOString(), durationSec: Math.round((Date.now() - started.getTime()) / 1000),
     site, robots, sitemap: { found: sm.found, files: sm.files, urls: sm.urls.length, hreflang: sm.hreflang }, soft404, llms: llms.status === 200 && !llms.isHtml,
-    hostChecks, crawl: { maxPages: o.maxPages, fetched: pages.length, skipped, complete: queue.length === 0 }, linkCheck: { checked: checked.length, broken, redirectLinks: viaRedirect.size, all: targets.length < o.linkCheck }, psi,
+    hostChecks, crawl: { maxPages: o.maxPages, fetched: pages.length, skipped, complete: queue.length === 0, closedToUs: closedToUs.size }, closedToUs: [...closedToUs].slice(0, 50), linkCheck: { checked: checked.length, broken, redirectLinks: viaRedirect.size, all: targets.length < o.linkCheck }, psi,
   };
   // pages in the sitemap that no crawled page links to (only reliable when the whole site was crawled)
   const linked = new Set(pages.flatMap((pg) => (pg._internal || []).map((l) => keyOf(toSite(l)))));
@@ -579,16 +595,16 @@ export async function runAudit(opts, env) {
   // A blog overview that links to nothing but the menu fills its list with JavaScript: whether it links to a page with text of its own cannot be seen from here.
   const onHome = new Set([finalStart, ...((pages[0] || {})._internal || [])].map((l) => stemOf(keyOf(toSite(l))))); const byKey = new Map(pages.map((pg) => [keyOf(pg.url), pg]));
   if (R.orphans.length && pages.some((pg) => LIST_PAGE.test(safeDecode(pg.url) + ' ' + (pg.title || '')) && (pg._internal || []).every((l) => { const k = stemOf(keyOf(toSite(l))); return onHome.has(k) || k === stemOf(keyOf(pg.url)); }))) R.orphans = R.orphans.filter((u) => { const pg = byKey.get(keyOf(u)) || {}; return (pg.words || 0) < 120 && !(pg.schema || []).some((t) => ARTICLE_TYPES.includes(t)); });
-  R.orphans = R.orphans.slice(0, 50);
+  R.orphans = R.orphans.filter((u) => !ARCHIVE.test(safeDecode(u)) && !isUtilityPage(u, (byKey.get(keyOf(u)) || {}).title)).slice(0, 50); // lists a system makes by itself, legal pages, the page after a form
   // Pages the website links to or lists, and robots.txt closes to Google.
   const wanted = new Set([...sm.urls.map(toSite), ...pages.flatMap((pg) => (pg._internal || []).map(toSite))]); R.closedPages = [];
-  if (robotsTxt) for (const u of wanted) { const x = new URL(u); if (!sameSite(x.host, site.host) || SKIP_EXT.test(x.pathname) || SKIP_PATH.test(x.pathname) || (x.search && !ownPage(x)) || ARCHIVE.test(safeDecode(x.pathname) + x.search) || isUtilityPage(u)) continue; if (!robotsAllowed(googleRules, x.pathname + x.search)) R.closedPages.push(u); }
-  R.closedShare = wanted.size ? R.closedPages.length / wanted.size : 0; R.closedListed = R.closedPages.filter((u) => sm.urls.some((x) => keyOf(toSite(x)) === keyOf(u))).length; R.closedPages = R.closedPages.slice(0, 50);
+  if (robotsTxt) for (const u of wanted) { const x = new URL(u); if (!sameSite(x.host, site.host) || SKIP_EXT.test(x.pathname) || SKIP_PATH.test(x.pathname) || (x.search && !ownPage(x)) || ARCHIVE.test(safeDecode(x.pathname) + x.search) || PRIVATE.test(x.pathname) || isUtilityPage(u)) continue; if (!robotsAllowed(googleRules, x.pathname + x.search)) R.closedPages.push(u); }
+  const inMap = new Set(sm.urls.map((x) => keyOf(toSite(x)))); R.closedShare = wanted.size ? R.closedPages.length / wanted.size : 0; R.closedListed = R.closedPages.filter((u) => inMap.has(keyOf(u))).length; R.closedPages = R.closedPages.slice(0, 50);
   // scripts, styles and images that robots.txt hides from Google
   const blockedRes = new Set();
   for (const pg of pages) for (const r of pg._res || []) if (!robotsAllowed(googleRules, r)) blockedRes.add(r);
   R.blockedResources = [...blockedRes].slice(0, 30);
-  const listed = new Set(sm.urls.map((x) => keyOf(toSite(x)))); for (const pg of pages) pg.inSitemap = listed.has(keyOf(pg.url)) || listed.has(keyOf(pg.final || pg.url));
+  for (const pg of pages) pg.inSitemap = inMap.has(keyOf(pg.url)) || inMap.has(keyOf(pg.final || pg.url));
   R.entity = entityFrom(pages, site.host);
   R.pages = pages.map((pg) => Object.fromEntries(Object.entries(pg).filter(([k]) => k[0] !== '_')));
   analyze(R, pages);
@@ -636,7 +652,7 @@ function entityFrom(pages, siteHost = '') {
   const has = (k) => e[k] != null && e[k] !== '' && !(Array.isArray(e[k]) && !e[k].length);
   const sameAs = all.concat(pages.flatMap((p) => p._slips || [])).flatMap((o) => (Array.isArray(o.sameAs) ? o.sameAs : o.sameAs ? [o.sameAs] : [])).filter((u) => { try { return !sameSite(new URL(String(u)).host, siteHost); } catch (x) { return false; } }); // a link to the website itself is no profile
   return {
-    found: true, local: !!local, types: typesOf(e), named: has('name') || has('legalName'), name: typeof e.name === 'string' ? e.name.slice(0, 80) : '',
+    found: true, local: !!local || micro.some(isLocalType), types: [...new Set([...typesOf(e), ...micro.filter(isLocalType)])], named: has('name') || has('legalName'), name: typeof e.name === 'string' ? e.name.slice(0, 80) : '',
     telephone: has('telephone'), address: has('address'), geo: has('geo'), hours: has('openingHours') || has('openingHoursSpecification'),
     image: has('image') || has('logo'), url: has('url'), priceRange: has('priceRange'), sameAs: [...new Set(sameAs)].length,
   };
@@ -660,7 +676,7 @@ export const RULES = {
   soft_404: ['tech', 'low', 'site', 2, 'Missing pages return status 200 instead of 404 (soft 404)', 'الصفحات غير الموجودة تعطي حالة 200 بدل 404', 'Make the server return a real 404 status for unknown addresses. Until then, broken links on this site cannot be found reliably.', 'اجعل الخادم يعيد حالة 404 حقيقية للروابط غير الموجودة. وحتى ذلك الحين لا يمكن كشف الروابط المعطلة في هذا الموقع بدقة.'],
   js_only: ['tech', 'medium', 'page', 3, 'Pages that are empty until JavaScript runs', 'صفحات فارغة إلى أن يعمل جافاسكربت', 'Google runs JavaScript; in published tests the robots of ChatGPT, Claude and Perplexity did not, and saw an empty page. Ask the developer for server-side rendering or pre-rendering. Our checker reads what the server sends, so the content of these pages was not checked.', 'تشغّل جوجل جافاسكربت، أما زواحف ChatGPT وClaude وPerplexity فلم تشغّله في الاختبارات المنشورة ورأت صفحة فارغة. اطلب من المطور تجهيز الصفحة على الخادم (SSR أو pre-rendering). تقرأ أداتنا ما يرسله الخادم، لذلك لم يُفحص محتوى هذه الصفحات.'],
   pages_error: ['tech', 'high', 'page', 1, 'Pages that return errors (4xx/5xx)', 'صفحات تعطي أخطاء (4xx/5xx)', 'Fix or redirect these addresses and update links that point to them.', 'أصلح هذه الروابط أو حوّلها، وحدّث الروابط التي تشير إليها.'],
-  pages_unchecked: ['tech', 'info', 'page', 1, 'Pages we could not check: the site refused our checker or did not answer', 'صفحات لم نتمكن من فحصها: رفض الموقع أداة الفحص أو لم يستجب', 'This is not counted as a problem. Open them in a browser: if they work, there is nothing to fix.', 'لا تُحسب مشكلة. افتحها في المتصفح، فإذا كانت تعمل فلا شيء يحتاج إلى إصلاح.'],
+  pages_unchecked: ['tech', 'info', 'page', 1, 'Pages we could not check: the site refused our checker, closes them to it in robots.txt, or did not answer', 'صفحات لم نتمكن من فحصها: رفض الموقع أداة الفحص، أو أغلقها أمامها في ملف robots.txt، أو لم يستجب', 'This is not counted as a problem. Open them in a browser: if they work, there is nothing to fix.', 'لا تُحسب مشكلة. افتحها في المتصفح، فإذا كانت تعمل فلا شيء يحتاج إلى إصلاح.'],
   broken_links: ['tech', 'medium', 'site', 1, 'Internal links to broken pages ({x})', 'روابط داخلية تشير إلى صفحات معطلة ({x})', 'Update or remove the broken links.', 'حدّث الروابط المعطلة أو احذفها.'],
   redirect_links: ['tech', 'low', 'site', 1, 'Internal links that pass through redirects ({x})', 'روابط داخلية تمر عبر تحويلات ({x})', 'Link straight to the final address.', 'اربط مباشرة بالعنوان النهائي للصفحة.'],
   noindex: ['tech', 'info', 'page', 1, 'Pages hidden from Google with noindex: is that on purpose?', 'صفحات مخفية عن جوجل بوسم noindex: هل هذا مقصود؟', 'Nothing to do if they should stay hidden (thank-you, cart, login pages). Remove noindex from every page that customers should find.', 'لا حاجة لأي إجراء إذا كان إخفاؤها مقصوداً (صفحات الشكر والسلة وتسجيل الدخول). احذف noindex من كل صفحة يجب أن يجدها العملاء.'],
@@ -767,7 +783,7 @@ function analyze(R, rawPages) {
   // Pages that are empty until JavaScript runs, and pages that refused our checker, were not read. With most pages unread nothing is said about what the website lacks.
   // Some servers send an outline for robots (menu, heading, one sentence) and JavaScript builds the real page: what is not in the outline can still be on the page.
   const apps = opened.filter((p) => p.app && !p.shell); const outline = apps.length * 2 > opened.length && apps.filter((p) => p.seen < 120).length * 2 > apps.length; if (outline) for (const p of apps) p.outline = true;
-  const shells = opened.filter((p) => p.shell || p.outline); const pages = opened.filter((p) => !p.shell && !p.outline); const refused = rawPages.filter((p) => !p.offsite && REFUSED.has(p.status)).length;
+  const shells = opened.filter((p) => p.shell || p.outline); const pages = opened.filter((p) => !p.shell && !p.outline); const refused = rawPages.filter((p) => !p.offsite && REFUSED.has(p.status)).length + (R.crawl.closedToUs || 0);
   const known = pages.length > 0 && pages.length >= shells.length + refused; R.coverage = { read: pages.length, script: shells.length, refused, known };
   const N = Math.max(1, pages.length);
   // A finding about pages needs at least one page; it counts by the share of pages it touches.
@@ -783,6 +799,9 @@ function analyze(R, rawPages) {
   const home = rawPages[0] || {}; const pathOf = (p) => { try { const x = new URL(p.final || p.url); return safeDecode(x.pathname + x.search); } catch (e) { return ''; } };
   // Contact, legal and shop pages, by their address or by a title that says nothing else ("تواصل معنا" as a call at the end of a service title does not count).
   const isUtility = (p) => isUtilityPage(p.final || p.url, p.title);
+  // Pages that have nothing to do with the business: a casino in the title, or pages in Japanese: one that does not say so (lang), or several the home page does not link to. The home page itself, when its title was replaced.
+  const spamWord = (t) => SPAM_TITLE.test(t || '') && !SPAM_TITLE.test(R.site.host.replace(/[-.]/g, ' ')); const linkedHome = new Set((home._internal || []).map(keyOf)); const east = EAST.test(home.title || '') ? [] : pages.filter((p) => p !== home && EAST.test(p.title || '')); const owned = (p) => /^(ja|zh|ko|th)/i.test(p.lang || ''); const unlinked = east.filter((p) => owned(p) && !linkedHome.has(keyOf(p.url)));
+  const odd = [...pages.filter((p) => spamWord(p.title) && (p === home || !spamWord(home.title))), ...east.filter((p) => !owned(p)), ...(unlinked.length >= 3 ? unlinked : [])]; const strange = new Set(odd.flatMap((p) => [keyOf(p.url), keyOf(p.final || p.url)]));
   // technical
   if (!R.site.https) add(hc && hc.httpsWorks ? 'http_no_redirect' : 'not_https');
   if (hc && R.site.https && hc.httpOpens) add('http_no_redirect');
@@ -797,9 +816,10 @@ function analyze(R, rawPages) {
   const more = R.linkCheck.all === false ? '+' : ''; // not every link was asked: the number is the least there is
   const broken = R.linkCheck.broken; const gone = [...new Set([...rawPages.filter((p) => !p.offsite && isDead(p.status)).map((p) => p.url), ...broken.map((b) => b.to)])]; const asked = Math.max(1, rawPages.length + R.linkCheck.checked);
   const linkedDead = new Set(broken.map((b) => b.to)); const many = gone.length >= 3 && gone.length * 4 >= asked;
-  add('pages_error', many ? gone : gone.filter((u) => !linkedDead.has(u)), {}, many && gone.length * 2 > asked ? 'critical' : 'high', many && gone.length * 2 > asked ? 'most' : undefined);
+  const inLinks = new Set([...linkedDead].map((u) => stemOf(keyOf(u)))); const only = gone.filter((u) => !inLinks.has(stemOf(keyOf(u)))); // the rest is told with the link that leads there
+  add('pages_error', many ? gone : only, {}, many && gone.length * 2 > asked ? 'critical' : many ? 'high' : only.length < 3 ? 'low' : 'medium', many && gone.length * 2 > asked ? 'most' : undefined);
   if (broken.length && !many) addCount('broken_links', broken.length, { x: broken.length + more }, broken.map((b) => b.to + '  ←  ' + b.from), broken.length < 3 ? 'low' : undefined);
-  add('pages_unchecked', rawPages.filter((p) => !p.offsite && REFUSED.has(p.status)).map((p) => p.url));
+  add('pages_unchecked', [...rawPages.filter((p) => !p.offsite && REFUSED.has(p.status)).map((p) => p.url), ...(R.closedToUs || [])]);
   const hops = R.linkCheck.redirectLinks + (hc && hc.httpRedirects ? new Set(pages.flatMap((p) => p._plain || [])).size : 0); if (hops >= 2) addCount('redirect_links', hops, { x: hops + more });
   if (R.closedPages.length && !R.robots.blocksAll) { const all = R.closedShare > 0.6 && (R.closedPages.length >= 3 || R.robots.blocksRest); if (all || R.closedListed || R.closedPages.length >= 3) add('robots_blocks_pages', R.closedPages, { x: R.closedPages.length }, all ? 'critical' : R.closedListed ? 'high' : 'medium'); }
   // noindex: closing legal pages and tag lists is normal. It is the main finding when the home page or most of the other pages are closed.
@@ -852,7 +872,8 @@ function analyze(R, rawPages) {
   const times = pages.map((p) => p.ms).filter((x) => x != null).sort((x, y) => x - y); const middle = times[Math.floor(times.length / 2)];
   if (times.length >= 5 && middle > 1800) addCount('slow_server', times.length, { x: (middle / 1000).toFixed(1), n: times.length });
   const active = pick((p) => p.mixedActive > 0); if (active.length) add('mixed_content', active); else add('mixed_content', pick((p) => p.mixed > 0), {}, 'low', 'media');
-  add('no_viewport', pick((p) => !p.viewport)); if (!issues.some((i) => i.id === 'no_viewport')) add('no_viewport', pick((p) => p.fixedWidth), {}, 'high', 'fixed');
+  const wide = (list, sev = 'high') => (list.length < 3 && list.length * 10 < N ? 'low' : list.length * 4 < N ? 'medium' : sev); // a page or two of many are a small repair
+  const deskOnly = pick((p) => !p.viewport); add('no_viewport', deskOnly, {}, wide(deskOnly)); if (!issues.some((i) => i.id === 'no_viewport')) add('no_viewport', pick((p) => p.fixedWidth), {}, 'high', 'fixed');
   add('lang_missing', pick((p) => !p.lang));
   add('lang_mismatch', pick((p) => p.lang && p.words > 80 && ((/^en/i.test(p.lang) && p.ar > 0.6) || (/^ar/i.test(p.lang) && p.ar < 0.2))));
   const inArabic = pages.filter((p) => p.words > 80 && p.ar > 0.6); const inEnglish = pages.filter((p) => p.words > 80 && p.ar < 0.2); const arPages = inArabic.length; const enPages = inEnglish.length;
@@ -864,10 +885,10 @@ function analyze(R, rawPages) {
   if (!R.sitemap.hreflang && inArabic.some((p) => { const o = partner(p); return o && !tagged(p) && !tagged(o); })) add('no_hreflang');
   if (!issues.some((i) => i.id === 'host_duplicate')) add('host_mixed_links', pick((p) => p.hostMix > 0)); // the same cause is told once
   add('deep_pages', pick((p) => p.depth != null && p.depth > 3));
-  if (R.orphans && R.orphans.length) addCount('orphan_pages', R.orphans.length, { x: R.orphans.length }, R.orphans, R.orphans.length < 3 ? 'low' : undefined);
+  if (R.orphans) R.orphans = R.orphans.filter((u) => !strange.has(keyOf(u))); if (R.orphans && R.orphans.length) addCount('orphan_pages', R.orphans.length, { x: R.orphans.length }, R.orphans, R.orphans.length < 3 ? 'low' : undefined);
   if (R.blockedResources && R.blockedResources.length) addCount('resources_blocked', R.blockedResources.length, { x: R.blockedResources.length }, R.blockedResources.map((r) => R.site.origin + r));
   // on-page
-  add('title_missing', pick((p) => !p.title));
+  const untitled = pick((p) => !p.title); add('title_missing', untitled, {}, wide(untitled));
   // Pages that Google is told to skip or to read as a copy, and page 2 of a list, may repeat a title.
   // A second address of the same page is told as such (address_twice).
   const copies = new Set(wrong); const own = pages.filter((p) => !p.noindex && !PAGED.test(p.url) && !second.has(p) && (!p.canonical || copies.has(p) || stemOf(keyOf(p.canonical)) === stemOf(me(p))));
@@ -892,11 +913,15 @@ function analyze(R, rawPages) {
   const articleData = (p) => [...(p._top || [])].filter((o) => typesOf(o).some((t) => ARTICLE_TYPES.includes(t))); // markup of the page itself, not of an article it mentions
   // An article: a page inside a blog folder, or with the data of a post. Some plug-ins put "Article" on every page, the home page too: then it proves nothing.
   const isRoot = (p) => /^\/((ar|en|arabic|english)([-_][a-z]{2})?\/?)?(index\.\w+)?(\?|$)/i.test(pathOf(p)); const everywhere = isRoot(home) && articleData(home).length > 0; const menu = new Set((home._menu || []).map(keyOf));
+  const parents = new Set(); // addresses with other pages below them: /blogs/news with /blogs/news/one-post
+  for (const u of new Set(rawPages.flatMap((p) => [p.url, ...(p._internal || [])]))) { const k = stemOf(keyOf(u)).split('?')[0]; const cut = k.lastIndexOf('/'); if (cut > k.indexOf('/') && !/^(feed|amp|embed|trackback|print|attachment|page|comment-page-\d+|\d+)$/.test(k.slice(cut + 1))) parents.add(k.slice(0, cut)); }
+  const afterBlog = (p) => { const path = pathOf(p); const m = BLOG_PATH.exec(path); return m ? path.slice(m.index + m[0].length) : ''; };
   const isArticle = (p) => {
-    if (isRoot(p) || p.list || PAGED.test(p.url) || [...(p._top || [])].some((o) => typesOf(o).some((t) => LIST_TYPES.includes(t)))) return false; const data = articleData(p); if (data.length > 1) return false;
+    const rest = afterBlog(p); if (isRoot(p) || p.list || PAGED.test(p.url) || LIST_PART.test(rest) || parents.has(stemOf(me(p))) || [...(p._top || [])].some((o) => typesOf(o).some((t) => LIST_TYPES.includes(t)))) return false;
+    const data = articleData(p); if (data.length > 1) return false;
     // "Article" alone also stands on pages: then it counts only outside the main menu, and not where WordPress says it is a page.
     if (data.length === 1 && (typesOf(data[0]).some((t) => POST_TYPES.includes(t)) || !(everywhere || p.fixed || menu.has(keyOf(p.url)) || menu.has(me(p))))) return true;
-    const path = pathOf(p); const m = BLOG_PATH.exec(path); return !!m && path.length > m.index + m[0].length && !/^(category|tag|author|page|تصنيف|وسم)(\/|$)/i.test(path.slice(m.index + m[0].length));
+    return rest.length > 0;
   };
   if (!pages.some((p) => isArticle(p) || p.blogLink || BLOG_PATH.test(pathOf(p)))) siteWide('no_blog');
   // business details on the site
@@ -910,14 +935,14 @@ function analyze(R, rawPages) {
     if (miss.length) siteWide('schema_incomplete', { x: miss.join(', ') }, small ? 'info' : 'low'); if (!E.sameAs) siteWide('no_sameas');
   }
   add('schema_errors', pick((p) => p.schemaErr > 0));
-  if (!pages.some((p) => p.tel > 0)) siteWide('no_tel');
-  if (!pages.some((p) => p.wa > 0)) siteWide('no_whatsapp');
-  if (!pages.some((p) => p.map > 0)) siteWide('no_map');
+  // The contact page can hold all three. Was it not read, nothing is called missing.
+  const contactUnread = pages.some((p) => (p._contact || []).some((u) => !at.has(keyOf(u)) && rawPages.every((q) => keyOf(q.url) !== keyOf(u) || REFUSED.has(q.status))));
+  if (!contactUnread) { if (!pages.some((p) => p.tel > 0)) siteWide('no_tel'); if (!pages.some((p) => p.wa > 0)) siteWide('no_whatsapp'); if (!pages.some((p) => p.map > 0)) siteWide('no_map'); }
   const phones = new Set(pages.flatMap((p) => p.phones || []));
   if (phones.size > 3) add('phones_many', null, { x: phones.size });
   // AI readiness. The search crawlers decide whether a site can be found; the "-user" ones only open a page someone asked about.
   if (R.robots.aiBlocked.length) add('ai_bots_blocked', null, { x: R.robots.aiBlocked.join(', ') }, R.robots.aiBlocked.some((b) => !/-user$/.test(b)) ? 'high' : 'medium');
-  if (!pages.some((p) => p.faq)) siteWide('no_faq');
+  if (!pages.some((p) => p.faq || p.faqLink)) siteWide('no_faq');
   const subs = pages.reduce((n, p) => n + (p.subHeads || 0), 0); const qs = pages.reduce((n, p) => n + (p.qHeads || 0), 0);
   if (subs >= 10 && qs / subs < 0.1) add('few_questions');
   if (!R.llms) add('no_llms');
@@ -944,7 +969,7 @@ function analyze(R, rawPages) {
   add('geo_garbage', risky(['garbage'], (r) => !r.hidden).map((p) => p.url));
   add('geo_hidden_text', risky(['hidden']).map((p) => p.url)); add('geo_hidden_links', risky(['links']).map((p) => p.url));
   // A hacker's links, and pages that have nothing to do with the business: a casino in the title, or Japanese on a website without a Japanese page.
-  const planted = risky(['hack']); const odd = pages.filter((p) => p !== home && ((SPAM_TITLE.test(p.title) && !SPAM_TITLE.test(home.title || '')) || (/[\u3040-\u30FF]{2}/.test(p.title) && !/^ja/i.test(p.lang || '') && !/[\u3040-\u30FF]/.test(home.title || ''))));
+  const planted = risky(['hack']);
   if (planted.length || odd.length) add('hacked', [...new Set([...planted, ...odd])].map((p) => p.url), { x: planted.length ? planted[0].geo.risks.find((r) => r.type === 'hack').sample : odd[0].title.slice(0, 60) });
   const pillarAvg = {};
   for (const pl of SeoGeo.PILLARS) pillarAvg[pl.id] = gp.length ? Math.round((gp.reduce((s, p) => s + p.geo.bands[pl.id], 0) / gp.length) * 10) / 10 : null;
@@ -956,7 +981,8 @@ function analyze(R, rawPages) {
   finalize(R);
   const avg = (f) => Math.round(pages.reduce((s, p) => s + (f(p) || 0), 0) / N);
   R.stats = {
-    pagesOk: opened.length, pagesRead: pages.length, avgWords: avg((p) => p.words), avgMs: avg((p) => p.ms), images: pages.reduce((s, p) => s + (p.imgs || 0), 0), imagesNoAlt: noAlt,
+    pagesOk: opened.length, pagesRead: pages.length, avgWords: avg((p) => p.words), avgMs: avg((p) => p.ms), images: new Set(pages.flatMap((p) => p._imgs || [])).size, imagesNoAlt: noAlt, // different images, not every place they stand in
+   
     schemaTypes: [...new Set(pages.flatMap((p) => p.schema || []))].slice(0, 20), phones: [...phones].slice(0, 40),
     whatsapp: pages.some((p) => p.wa > 0), clickToCall: pages.some((p) => p.tel > 0), map: pages.some((p) => p.map > 0), faq: pages.some((p) => p.faq),
     arabicPages: pages.filter((p) => p.words >= 15 && p.ar > 0.5).length, englishPages: pages.filter((p) => p.words >= 15 && p.ar <= 0.5).length,
