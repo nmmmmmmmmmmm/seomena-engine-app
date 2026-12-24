@@ -137,6 +137,7 @@ async function fetchPage(url, env, { method = 'GET', timeout = 20000, manual = f
     let body = '';
     if (method === 'GET' && file && res.status === 200 && !isHtml) body = await unpacked(res); // a sitemap counts whatever type the server gives it
     else if (method === 'GET' && (isHtml || ct.includes('xml') || ct.includes('text/plain'))) body = await bodyText(res);
+    else if (res.body && !res.bodyUsed) { try { await res.body.cancel(); } catch (e) { /* already closed */ } } // a picture or a PDF is asked for its answer only, not downloaded
     const head = (n) => res.headers.get(n) || '';
     return { url, finalUrl: res.url || url, status: res.status, redirected: !!res.redirected, ct, isHtml, body, ms: Math.round(now() - t0), bytes: body.length, xrobots: head('x-robots-tag'), location: head('location'), link: head('link'), csp: head('content-security-policy'), auth: head('www-authenticate') };
   } catch (e) {
