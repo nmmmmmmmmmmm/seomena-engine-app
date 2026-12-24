@@ -61,12 +61,12 @@ function metaContent(doc, key, by = 'name') {
   return null;
 }
 
-// Why an address does not open, in plain words. A browser fetches a missing link of the certificate chain by itself, other programs do not.
-const CHAIN = 'the server does not send its full security certificate chain: most browsers repair that, our checker and some other programs cannot open the site';
+// Why an address does not open, in plain words. An unknown authority has two causes that look the same from here: the server left out a part of its
+// certificate chain, or a filter on this internet connection answers in place of the website (the app looks which one, app/backend/certificate.mjs).
+const UNKNOWN_CA = 'its security certificate cannot be checked: the server does not send the whole chain, or a filter on this internet connection answers in its place';
 const WHY = {
-  UNABLE_TO_VERIFY_LEAF_SIGNATURE: CHAIN, UNABLE_TO_GET_ISSUER_CERT_LOCALLY: CHAIN, UNABLE_TO_GET_ISSUER_CERT: CHAIN,
+  UNABLE_TO_VERIFY_LEAF_SIGNATURE: UNKNOWN_CA, UNABLE_TO_GET_ISSUER_CERT_LOCALLY: UNKNOWN_CA, UNABLE_TO_GET_ISSUER_CERT: UNKNOWN_CA, DEPTH_ZERO_SELF_SIGNED_CERT: UNKNOWN_CA, SELF_SIGNED_CERT_IN_CHAIN: UNKNOWN_CA,
   CERT_HAS_EXPIRED: 'the security certificate has expired, so browsers show a warning instead of the site', ERR_TLS_CERT_ALTNAME_INVALID: 'the security certificate belongs to another address, so browsers show a warning instead of the site',
-  DEPTH_ZERO_SELF_SIGNED_CERT: 'the security certificate is self-made, so browsers show a warning instead of the site', SELF_SIGNED_CERT_IN_CHAIN: 'the security certificate is self-made, so browsers show a warning instead of the site',
   ENOTFOUND: 'no website exists at this address, or there is no internet connection', EAI_AGAIN: 'no internet connection, or the name server does not answer', ECONNREFUSED: 'the server refuses the connection', ECONNRESET: 'the server closed the connection', UND_ERR_CONNECT_TIMEOUT: 'the server does not answer',
 };
 const codeOf = (e) => (e && e.cause && e.cause.code) || (e && WHY[e.message] ? e.message : '');
@@ -325,8 +325,8 @@ export async function runAudit(opts, env) {
     again--; stop(); if (o.delay) await sleep(1500); const second = await fetchPage(url, env); return second.status ? second : r;
   };
   let home = await getPage(startUrl);
-  // A website without https is a finding, not a reason to give up. (An incomplete certificate chain is something else: browsers do open that site.)
-  if (!home.status && /^https:/i.test(startUrl) && WHY[home.code] !== CHAIN && !['ENOTFOUND', 'EAI_AGAIN'].includes(home.code)) { stop(); const plain = await getPage(startUrl.replace(/^https:/i, 'http:')); if (plain.status) home = plain; }
+  // A website without https is a finding, not a reason to give up. With an unknown authority it is not: http could then show the page of a filter.
+  if (!home.status && /^https:/i.test(startUrl) && WHY[home.code] !== UNKNOWN_CA && !['ENOTFOUND', 'EAI_AGAIN'].includes(home.code)) { stop(); const plain = await getPage(startUrl.replace(/^https:/i, 'http:')); if (plain.status) home = plain; }
   stop();
   if (!home.status) throw new Error('Could not open ' + startUrl + ': ' + (home.error || 'no response'));
   const finalStart = home.finalUrl || startUrl;

@@ -4,6 +4,7 @@ import { writeFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { runAudit, summarize, VERSION } from '../../engine/src/engine.js';
 import { renderReport } from '../../engine/src/report.js';
+import { explainOpenError } from './certificate.mjs';
 
 export { VERSION as ENGINE_VERSION };
 
@@ -43,7 +44,7 @@ export async function runAuditJob(o) {
     log: (m) => { const p = progressFromLog(m, o.maxPages); onProgress({ line: String(m), ...(p || {}) }); },
   };
   const psi = !!o.psi && !!o.psiKey;
-  const R = await runAudit({ url: o.url, maxPages: o.maxPages, psi, psiKey: psi ? o.psiKey : '', signal: o.signal, ...(o.engineOpts || {}) }, env);
+  const R = await runAudit({ url: o.url, maxPages: o.maxPages, psi, psiKey: psi ? o.psiKey : '', signal: o.signal, ...(o.engineOpts || {}) }, env).catch(async (e) => { if (e && e.name === 'AbortError') throw e; throw new Error(await explainOpenError(e && e.message, o.url)); });
   if (o.offsite) { try { R.offsite = o.offsite(R); } catch (e) { onProgress({ line: `The facts from outside the website could not be read: ${String((e && e.message) || e).slice(0, 160)}` }); } }
   return writeAudit(R, fileBase(R, o.outDir), { whatsapp: o.whatsapp || '' });
 }
