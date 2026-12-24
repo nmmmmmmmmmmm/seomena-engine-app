@@ -4,32 +4,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DOMParser } from 'linkedom';
 import { runAudit, applyPsi, psiFromJson, RULES } from '../src/engine.js';
+import { O, words, page, ld, html, auditOf, of, level } from './made-up-site.mjs';
 import { SeoGeo } from '../src/geo.js';
 import { renderReport } from '../src/report.js';
-
-const O = 'https://clinic.example';
-const words = (n, w = 'العلاج') => Array.from({ length: n }, (_, i) => `${w}${'ابتثجحخدذرزسشصضطظعغفقكلمنهوي'[i % 28]}${'ابتثجحخدذرزسشصضطظعغفقكلمنهوي'[Math.floor(i / 28) % 28]}`).join(' ');
-const page = ({ lang = 'ar', title = 'عيادة النور لطب الأسنان في عمّان', head = '', body = '', canonical = null } = {}) => `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${title}</title><meta name="description" content="وصف خاص ${title}">${canonical ? `<link rel="canonical" href="${canonical}">` : ''}${head}</head><body><nav><a href="/">الرئيسية</a> <a href="/a/">أ</a> <a href="/b/">ب</a> <a href="/c/">ج</a></nav><main><h1>${title}</h1>${body}</main></body></html>`;
-const ld = (o) => `<script type="application/ld+json">${JSON.stringify(o)}</script>`;
-const html = (h, status = 200, headers = {}) => ({ h, status, headers: { 'content-type': 'text/html; charset=utf-8', ...headers } });
-
-/** Audit a made-up website. routes: path → html text, { h, status, headers } or a function (method, count) that gives one of them. hosts: the same for whole addresses. */
-async function auditOf(routes, { hosts = {}, start = O + '/', maxPages = 20, ...opts } = {}) {
-  const real = globalThis.fetch; const seen = new Map(); const base = { '/': page(), '/a/': page({ title: 'زراعة الأسنان في عيادة النور' }), '/b/': page({ title: 'تقويم الأسنان في عيادة النور' }), '/c/': page({ title: 'تبييض الأسنان في عيادة النور' }) };
-  const all = { ...base, ...routes };
-  globalThis.fetch = async (input, init = {}) => {
-    const u = new URL(String(input)); const method = init.method || 'GET'; const id = method + ' ' + u.href; seen.set(id, (seen.get(id) || 0) + 1);
-    const key = decodeURIComponent(u.pathname) + u.search; let r = hosts[u.origin + key] !== undefined ? hosts[u.origin + key] : u.origin === O ? all[key] : undefined;
-    if (r === undefined && u.origin === O.replace('https:', 'http:')) r = { h: '', status: 301, headers: { location: O + '/' } };
-    if (typeof r === 'function') r = r(method, seen.get(id)); if (typeof r === 'string') r = html(r);
-    if (!r) r = u.origin === O || hosts[u.origin + key] !== undefined ? html('<h1>404</h1>', 404) : null; if (!r) throw new TypeError('fetch failed');
-    if (r.to) { const t = all[r.to]; const res = new Response(method === 'HEAD' ? null : t, { headers: { 'content-type': 'text/html; charset=utf-8' } }); Object.defineProperty(res, 'url', { value: O + encodeURI(r.to) }); Object.defineProperty(res, 'redirected', { value: true }); return res; }
-    const res = new Response(method === 'HEAD' || r.status === 301 ? null : r.h, { status: r.status || 200, headers: r.headers || {} }); Object.defineProperty(res, 'url', { value: u.href }); return res;
-  };
-  try { return await runAudit({ url: start, psi: false, delay: 0, maxPages, ...opts }, { runtime: 'node', parse: (h) => new DOMParser().parseFromString(h, 'text/html') }); } finally { globalThis.fetch = real; }
-}
-const of = (R, id) => R.issues.find((i) => i.id === id);
-const level = (R, id) => (of(R, id) || {}).sev;
 
 test('noindex: critical on the home page, high when the sitemap lists the page, else only a question', async () => {
   const no = '<meta name="robots" content="noindex">'; const map = (list) => ({ h: `<?xml version="1.0"?><urlset>${list.map((p) => `<url><loc>${O}${p}</loc></url>`).join('')}</urlset>`, headers: { 'content-type': 'application/xml' } });
@@ -165,10 +142,11 @@ test('slow pages: judged by the middle page of five or more, not by one slow ans
   assert.equal(of(await run(Array(40).fill(100)), 'slow_server'), undefined); const slow = of(await run(Array(40).fill(2500)), 'slow_server'); assert.equal(slow.sev, 'low'); assert.match(slow.en, /2\.5 seconds for the middle one of 5/);
 });
 
-test('speed: a lab run weighs less than what real visitors had', () => {
-  const R = () => ({ issues: [], geo: { pages: 1, avg: 1 } }); const audits = (lcp, cls, tbt) => ({ 'largest-contentful-paint': { numericValue: lcp }, 'cumulative-layout-shift': { numericValue: cls }, 'total-blocking-time': { numericValue: tbt } }); const psi = (a, field) => psiFromJson({ lighthouseResult: { categories: { performance: { score: 0.5 } }, audits: a }, ...(field ? { loadingExperience: { metrics: { LARGEST_CONTENTFUL_PAINT_MS: { percentile: field[0] }, CUMULATIVE_LAYOUT_SHIFT_SCORE: { percentile: field[1] } } } } : {}) });
+test('speed: what real visitors had decides, a lab run weighs less', () => {
+  const R = () => ({ issues: [], geo: { pages: 1, avg: 1 } }); const audits = (lcp, cls, tbt) => ({ 'largest-contentful-paint': { numericValue: lcp }, 'cumulative-layout-shift': { numericValue: cls }, 'total-blocking-time': { numericValue: tbt } }); const psi = (a, field) => psiFromJson({ lighthouseResult: { categories: { performance: { score: 0.5 } }, audits: a }, ...(field ? { loadingExperience: { metrics: { LARGEST_CONTENTFUL_PAINT_MS: { percentile: field[0] }, CUMULATIVE_LAYOUT_SHIFT_SCORE: { percentile: field[1] }, ...(field[2] ? { INTERACTION_TO_NEXT_PAINT: { percentile: field[2] } } : {}) } } } : {}) });
   const lv = (r) => Object.fromEntries(r.issues.map((i) => [i.id, i.sev])); assert.deepEqual(lv(applyPsi(R(), psi(audits(5000, 0.3, 700)))), { lcp_slow: 'medium', cls_high: 'medium', tbt_high: 'low' }); assert.deepEqual(lv(applyPsi(R(), psi(audits(3000, 0.15, 300)))), { lcp_slow: 'low', cls_high: 'low', tbt_high: 'info' }); assert.deepEqual(lv(applyPsi(R(), psi(audits(2000, 0.05, 100)))), {});
   const field = applyPsi(R(), psi(audits(2000, 0.05, 100), [5200, 30])); assert.deepEqual(lv(field), { lcp_slow: 'high', cls_high: 'high' }); assert.match(field.issues[0].en, /real visitors/);
+  assert.deepEqual(lv(applyPsi(R(), psi(audits(6000, 0.3, 900), [1800, 2, 120]))), {}, 'fast for real visitors: the slow lab run is no finding'); assert.deepEqual(lv(applyPsi(R(), psi(audits(2000, 0.02, 150), [3900, 2, 900]))), { lcp_slow: 'medium', tbt_high: 'high' }, 'slow taps are told although the lab run is fine'); assert.deepEqual(lv(applyPsi(R(), psi(audits(6000, 0.02, 900), [1800, 2]))), { tbt_high: 'low' }, 'no taps measured: the lab run speaks');
 });
 
 test('score: content is shown without points, and our own checklist does not cap the score', async () => {

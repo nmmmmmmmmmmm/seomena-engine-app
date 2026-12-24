@@ -176,6 +176,10 @@ test('Search Console overview: totals vs the period before, quick wins, strategy
   assert.equal(Gsc.pickSite(sites, { host: 'seo-mena.com' }), 'sc-domain:seo-mena.com');
   assert.equal(Gsc.pickSite(sites, { host: 'trackjo.com' }), 'https://trackjo.com/');
   assert.equal(Gsc.pickSite(sites, { host: 'nobody.com' }), '');
+  // The same website as four properties: https first, then the form of the address the client has. One nobody verified gives no data.
+  const four = ['http://clinic.example/', 'http://www.clinic.example/', 'https://clinic.example/', 'https://www.clinic.example/', 'https://clinic.example/blog/'].map((siteUrl) => ({ siteUrl, permission: 'siteOwner' }));
+  assert.equal(Gsc.pickSite(four, { host: 'clinic.example' }), 'https://clinic.example/'); assert.equal(Gsc.pickSite(four, { host: 'clinic.example', website: 'https://www.clinic.example' }), 'https://www.clinic.example/'); assert.deepEqual(Gsc.sitesFor(four, { host: 'clinic.example' }).length, 5);
+  assert.equal(Gsc.pickSite([{ siteUrl: 'https://clinic.example/', permission: 'siteUnverifiedUser' }, four[0]], { host: 'clinic.example' }), 'http://clinic.example/');
   const o = await Gsc.overview(c, { siteUrl: 'sc-domain:seo-mena.com', days: 28, country: 'JO', now: new Date('2026-12-20T10:00:00Z') });
   assert.deepEqual(o.range, { start: '2026-11-20', end: '2026-12-17', prevStart: '2026-10-23', prevEnd: '2026-11-19' });
   assert.equal(o.totals.cur.impressions, 28 * 20); assert.equal(o.totals.prev.impressions, 28 * 10); assert.equal(o.daily.length, 28);
@@ -205,5 +209,9 @@ test('weekly snapshot: saves what is 7 days old, one file a week, and a client t
     writeFileSync(join(dir, 'search-console', 'SEO_MENA', '2027-01-30.json'), '{ damaged'); assert.equal(Weekly.lastSnapshot(dir, 'SEO_MENA').date, '2026-12-28');
     const broken = { sites: async () => [{ siteUrl: 'sc-domain:a.example' }, { siteUrl: 'sc-domain:seo-mena.com' }], query: async (site, body) => { if (site.includes('a.example')) throw new Error('quota'); return api.query(site, body); } };
     const two = await Weekly.runWeekly({ clients: [{ id: 'a', name: 'A', website: 'https://a.example' }, clients[0]], api: broken, reportsDir: join(dir, 'x'), loadWs: (id) => WS.loadWs(dir, id), saveWs: () => {}, now: () => NOW }); assert.deepEqual([two.failed.map((f) => f.name), two.saved.map((s) => s.id)], [['A'], ['SEO_MENA']]);
+    // Several properties for one website: the one with impressions is saved, and all its searches are counted.
+    const rows = (body) => (body.scope ? [] : body.dimensions.length > 1 ? [] : body.dimensions[0] === 'date' ? [{ keys: ['2026-12-20'], clicks: 3, impressions: 90, ctr: 0.03, position: 8 }] : body.dimensions[0] === 'query' ? Array.from({ length: Math.min(body.rowLimit, 900) }, (_, i) => ({ keys: ['q' + i], clicks: 0, impressions: 1, ctr: 0, position: 9 })) : []);
+    const split = { sites: async () => ['https://clinic.example/', 'https://www.clinic.example/'].map((siteUrl) => ({ siteUrl, permission: 'siteOwner' })), query: async (site, body) => (site.includes('www.') ? rows(body) : []) }; const third = await Weekly.runWeekly({ clients: [{ id: 'c', name: 'C', website: 'https://clinic.example' }], api: split, reportsDir: join(dir, 'y'), loadWs: (id) => WS.loadWs(dir, id), saveWs: () => {}, now: () => NOW }); assert.equal(third.saved.length, 1);
+    const kept = JSON.parse(readFileSync(join(dir, 'y', 'search-console', 'c', '2026-12-21.json'), 'utf8')); assert.deepEqual([kept.siteUrl, kept.totals.cur.impressions, kept.queryCount, kept.queries.length], ['https://www.clinic.example/', 90, 900, 250]);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });

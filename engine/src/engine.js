@@ -312,7 +312,7 @@ function extractPage(doc, pageUrl, res, site) {
   const heads = Array.from(root.querySelectorAll('h2,h3,h4')); p.cards = heads.filter((h) => h.querySelector('a[href]') || (h.closest && h.closest('a[href]'))).length; p.list = p.cards >= 4 && p.cards * 5 >= heads.length * 3; // a list of articles or services, not one of them
   p._grams = gramsOf(text);
   // Empty until JavaScript runs: this checker reads what the server sends, so it can say nothing about the content.
-  p.shell = !!(p.geo && p.geo.m.bodyWords < 25) && !p.imgs && doc.querySelectorAll('script').length > 0 && Array.from((doc.body || html).children).some((e) => /^(div|main|section)$|-/i.test(e.tagName) && !textOf(e) && !e.querySelector('h1,p,a'));
+  p.shell = !!(p.geo && p.geo.m.bodyWords < 25) && !p.imgs && /<script\b/i.test(res.body || '') && Array.from((doc.body || html).children).some((e) => /^(div|main|section)$|-/i.test(e.tagName) && !textOf(e) && !e.querySelector('h1,p,a'));
   return p;
 }
 

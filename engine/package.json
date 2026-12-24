@@ -9,7 +9,7 @@
   "scripts": {
     "audit": "node cli.mjs audit",
     "build": "node build.mjs",
-    "test": "node test/run-test.mjs && node test/tools-test.mjs && node test/geo-test.mjs && node test/signal-test.mjs && node --test test/content-test.mjs test/serp-test.mjs test/accuracy-test.mjs test/rules-test.mjs test/offsite-test.mjs"
+    "test": "node test/run-test.mjs && node test/tools-test.mjs && node test/geo-test.mjs && node test/signal-test.mjs && node --test test/content-test.mjs test/serp-test.mjs test/accuracy-test.mjs test/rules-test.mjs test/offsite-test.mjs test/site-test.mjs test/visibility-test.mjs"
   },
   "dependencies": {
     "linkedom": "^0.18.4"
