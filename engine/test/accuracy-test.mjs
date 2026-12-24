@@ -57,6 +57,16 @@ test('audit: a page in windows-1256 gives the same findings as in UTF-8', async 
   assert.equal(b.pages[0].words, a.pages[0].words); assert.deepEqual(b.issues.map((i) => i.id), a.issues.map((i) => i.id)); assert.deepEqual(b.scores, a.scores);
 });
 
+test('a website that does not open: the reason in plain words, and no https is a finding', async () => {
+  const parse = (h) => new DOMParser().parseFromString(h, 'text/html'); const real = globalThis.fetch; const fail = (code) => Object.assign(new TypeError('fetch failed'), { cause: { code } });
+  const html = `<!doctype html><html lang="ar"><head><title>${AR}</title><meta name="viewport" content="width=device-width"></head><body><h1>${AR}</h1><p>${(AR + ' ').repeat(80)}</p></body></html>`;
+  const run = async (answer) => { globalThis.fetch = async (u) => answer(new URL(u)); try { return await runAudit({ url: 'https://clinic.example/', psi: false, delay: 0, maxPages: 3 }, { runtime: 'node', parse }); } finally { globalThis.fetch = real; } };
+  await assert.rejects(run(() => { throw fail('UNABLE_TO_GET_ISSUER_CERT_LOCALLY'); }), /does not send its full security certificate chain.*UNABLE_TO_GET_ISSUER_CERT_LOCALLY/);
+  await assert.rejects(run(() => { throw fail('CERT_HAS_EXPIRED'); }), /certificate has expired/); await assert.rejects(run(() => { throw fail('ENOTFOUND'); }), /no website exists at this address/);
+  const R = await run((u) => { if (u.protocol === 'https:') throw fail('ECONNREFUSED'); return u.pathname === '/' ? Object.defineProperty(new Response(html, { headers: { 'content-type': 'text/html' } }), 'url', { value: u.href }) : new Response('no', { status: 404 }); });
+  assert.equal(R.site.https, false); assert.ok(R.issues.some((i) => i.id === 'not_https' && i.sev === 'critical')); assert.ok(R.scores.overall <= 40);
+});
+
 test('robots.txt: a rule about an Arabic address holds in every spelling', async () => {
   const path = new URL('https://clinic.example/عروض/1').pathname; const other = new URL('https://clinic.example/خدمات/').pathname;
   for (const rule of ['/عروض/', encodeURI('/عروض/'), encodeURI('/عروض/').toLowerCase()]) { const rules = rulesFor(parseRobots(`User-agent: *\nDisallow: ${rule}`), 'seomenaengine'); assert.equal(robotsAllowed(rules, path), false, rule); assert.equal(robotsAllowed(rules, other), true, rule); }

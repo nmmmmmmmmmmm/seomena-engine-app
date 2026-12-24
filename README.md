@@ -1,11 +1,11 @@
 # SEO MENA Engine (desktop)
 
-Windows desktop app for SEO MENA. It wraps our own SEO MENA Engine v2.1. The sidebar is grouped Research, Write, Check, Sell and Library; the top bar picks the client you are working on, and every screen fills its empty fields from that client.
+Windows desktop app for SEO MENA. It wraps our own SEO MENA Engine v2.2. The sidebar is grouped Research, Write, Check, Sell and Library; the top bar picks the client you are working on, and every screen fills its empty fields from that client.
 
 - **Home**: where the active client stands (site health, Search Console impressions and position, keyword plan, content), the next steps, the page plan with statuses, history charts, saved content, the lead pipeline, and files Claude left to import.
 - **Search Console** (read-only, your own Google sign-in): clicks, impressions, click rate and position against the period before, daily charts, quick wins (positions 4 to 20, and page-1 results with a low click rate), top queries and pages, each with Write, GEO Lab and Top 10 buttons.
 - **Keyword research**: top 10 check (difficulty estimate, intent, SERP features, weak spots, clusters; Wikipedia interest; domain strength), keyword ideas (autocomplete) and trending now (Google Trends).
-- **Audit**: crawl a site, score it, write the full and mini bilingual reports.
+- **Audit**: crawl a site, score it, write the full and mini bilingual reports. Under the result, **Off the website** adds what a crawl cannot see: the Google profile, reviews, directories, Google's map box and the sites AI answers cite.
 - **Client strategy**: one Run button turns the client intake into keyword research with a quality score, pillars and clusters (topical map), a content gap against competitors, zero-day topics, a third-party and expert plan, a content calendar and page briefs.
 - **Content editor**: Surfer-style guidelines from the pages that rank (terms with count ranges, structure, headings, questions, facts) and a live Content Score while you write (SEO half and AI search half), competitor scores, query fan-out coverage and AI answer facts. Arabic and English.
 - **GEO Lab**: a simulated AI answer engine (Claude) over your page and the competitor pages, run several times with the source order moved around; measures how much of the answer cites you and tests an edited draft against the live page (paired A/B with intervals).
@@ -27,16 +27,27 @@ Which key does what:
 
 | Key | Used by |
 | --- | --- |
-| PageSpeed Insights | Audit (optional PageSpeed mobile scores) |
+| PageSpeed Insights | Audit: mobile speed. Without it speed is "not measured" and the score leaves it out |
 | Places | Toolbox, Review link: search by business name (a Place ID works without it) |
 | Knowledge Graph | Toolbox, Knowledge Graph |
 | OpenAI, Gemini, Perplexity, Anthropic | AI visibility (one engine each; Claude uses the Anthropic key) |
 | Anthropic | Client strategy (topical map, keyword checks, off-site plan, briefs). Model in Settings, default `claude-sonnet-5-5`. Content editor: AI answer facts and AI sub-queries (same model). GEO Lab: the simulated answer engine (`claude-haiku-5-5`). |
-| Serper (optional, 2,500 free searches) | Content editor "Get Google top 10", Keyword research top 10 check |
-| Open PageRank (optional, free) | Keyword research: domain strength and the difficulty estimate |
+| Serper (optional, 2,500 free searches) | Content editor "Get Google top 10", Keyword research top 10 check, Client strategy (up to 20 searches a run: winnability from the real top 10), Audit: Google's map box (1 search each) |
+| Open PageRank (optional, free) | Keyword research and Client strategy: how strong the ranking sites are |
 | Google OAuth client ID (Settings, Google Search Console card) and client secret (optional, under API keys) | Search Console. Created once by you in Google Cloud, see below. |
 
 Every key has a **Test** button. Engines without a key are shown off on the AI visibility screen.
+
+## Audit: what the score says and what it does not
+- The score is about the website only: 100 means we found nothing to fix, not that the website ranks. Google decides local results by relevance, distance and prominence ([Google](https://support.google.com/business/answer/7091)), so a clean website can stand low and a weak one high.
+- 72 rules (`engine/src/engine.js`), each with a verdict and its sources in [`research/RULES-EVIDENCE.md`](research/RULES-EVIDENCE.md). 24 of them are notes: they are shown and take no points, because no source shows that they matter (for example `llms.txt`, a blog, quotes, statistics, the length of a title).
+- A critical finding (the home page is hidden from Google, no HTTPS) holds the score at 40 or less, whatever the other parts say.
+- A refusal or a time-out is "could not check", not an error of the website. A server error is asked a second time first.
+- **Speed not measured** is written next to every score that has no speed part. Scores are only compared, and only drawn in one line on Home, when they come from the same rule set and the same parts (`engine/src/scoring.js`).
+- The 16-point content checklist (after the GEO-16 study) is shown, but it is not in the score and does not predict AI citations.
+
+## Audit: off the website
+Open the card under an audit, or press **Off the website** next to a full report in Reports. Look at the public Google profile and write what it shows; the app never reads Google Maps. **Read the directory pages** opens the listing pages you named (robots.txt is followed) and compares name and phone. **Read the map box** asks Serper for up to 5 main searches. Every line in the report has a date and says where the fact comes from; a field you leave empty is "not measured". Nothing here changes the website score.
 
 ## Home, clients and the Claude sync folder
 - Pick the client in the top bar. Add one with **New client** and **Save client** in Client strategy, or import it from Claude. Audit, AI visibility, Keyword research, the Content editor and the GEO Lab fill their empty fields from it (site, brand, other names, competitors, country); they never overwrite what you typed.
@@ -55,6 +66,8 @@ Every key has a **Test** button. Engines without a key are shown off on the AI v
 
 The app reads only (scope `webmasters.readonly`). Google's data runs about 3 days behind, so the periods end 3 days ago. A 28-day load of the active client's property is added to its history on Home (one point a day).
 
+**Weekly snapshot** (since 0.7.0, on by default, switch in Settings): while the app is open it saves the last 28 days of every client with a property once a week (queries, pages, countries and devices), so months can be compared later. It runs only when the app is open: nothing is installed on Windows.
+
 ## Client strategy: data and honesty
 The strategy run uses free sources only, checked on 9 Dec 2026:
 - Keyword ideas: Google, YouTube and Bing autocomplete (real queries people type, most popular first). Answers are cached for 7 days in the app's data folder and asked at a gentle rate. Each query ends with a space so the sources suggest the next word instead of completing the last one, and a suggestion is kept only when it contains the seed's words ("شركة سيو" keeps "شركة سيو في عمان" and drops "شركة سيولة").
@@ -62,7 +75,7 @@ The strategy run uses free sources only, checked on 9 Dec 2026:
 - Competitors and the client: their sitemaps and pages (robots.txt is followed).
 - Optional real data: the client's Search Console Queries export (CSV), and the latest AI visibility run for the same brand.
 
-Free sources give no search volumes, no difficulty index and no competitor rankings. So demand and winnability are estimates, labelled as such, and the "gap" compares the topics each site publishes, not rankings. Score = (0.30 value + 0.25 demand + 0.25 winnability + 0.10 click safety + 0.10 relevance) / 5 x 100; GO from 70, MAYBE 50 to 69. Google News RSS is not used (its terms allow personal readers only). A typical run costs about $0.5 to $2 of Anthropic API and takes 5 to 20 minutes; the app shows the estimate before running.
+Free sources give no search volumes. So demand is an estimate, labelled as such, and the "gap" compares the topics each site publishes, not rankings. Winnability is **measured** for up to 20 main keywords when a Serper key is saved: it then comes from the websites that really stand in Google's top 10 (with Open PageRank for their strength; without that key their strength is assumed from the kind of site, and the label says so). Every other keyword keeps the **estimate**, and every row says which of the two it is. Score = (0.30 value + 0.25 demand + 0.25 winnability + 0.10 click safety + 0.10 relevance) / 5 x 100; GO from 70, MAYBE 50 to 69. Google News RSS is not used (its terms allow personal readers only). A typical run costs about $0.5 to $2 of Anthropic API and takes 5 to 20 minutes; the app shows the estimate before running.
 
 ## Content editor, GEO Lab and keyword data: method and honesty
 Full method, formulas and tests: [`docs/PLAN-M7.md`](docs/PLAN-M7.md). Research and sources: [`docs/RESEARCH-2026-12.md`](docs/RESEARCH-2026-12.md).
@@ -82,6 +95,8 @@ Since 0.5.0 the shortcuts follow the sidebar: Ctrl+1 to Ctrl+9 open Home, Client
   - Saved AI visibility clients: `visibility-configs\<brand>.json` (the engine's config format, so `node engine/cli.mjs visibility <file>` reads it too).
   - Client strategy: `<client>-strategy-<YYYY-MM-DD>.html` and `.json`, `<client>-keywords-<date>.csv` and `<client>-content-plan-<date>.csv` (open in Excel with Arabic intact). Saved client intakes: `clients\<client>.json` (and `<client>.gsc.json` for imported Search Console rows).
   - Lead log: `leads.csv` (opens in Excel with Arabic intact).
+  - Off the website: `offsite\<host>.json` (what you typed about the Google profile, reviews and directories, with dates; phone numbers stay here).
+  - Search Console, weekly: `search-console\<client>\<last day>.json`.
   - Client workspaces: `workspace\<client>.json` (keyword plan, page plan with statuses, audits and figures over time, the last Search Console snapshot; no keys, no phone numbers).
   - Content editor projects: `content\<keyword>-<YYYY-MM-DD>.json` (guidelines, draft, AI facts and sub-queries). **Export HTML** saves the draft as a clean article where you choose.
   - GEO Lab: `<query>-geolab-<YYYY-MM-DD>.html` and `.json`.
@@ -111,10 +126,10 @@ The GitHub Actions workflow `windows-build.yml` runs on every push: `npm test`, 
 ## Layout
 - `app/main.mjs`: window, menu, IPC handlers (all network and file work happens here). Every IPC input is validated; file paths come only from open and save dialogs.
 - `app/preload.cjs`: the narrow `window.api` bridge.
-- `app/backend/`: plain Node modules used by the handlers, unit-tested without Electron: `audit`, `lead`, `leadlog`, `reports`, `settings`, `validate`, `geo`, `tools`, `visibility`, `content` (Content editor: fetch, guidelines, score, fan-out, AI helpers, projects), `geolab`, `serp` (keyword top 10 check), `workspace` (client workspace, Home overview), `sync` (Claude sync folder: import and summaries), `gsc` (Search Console sign-in and analysis), and `strategy/` (intake, autocomplete, trends, site sampler, Anthropic client, score, off-site places, pipeline, report, `wiki` for Wikipedia and Open PageRank).
+- `app/backend/`: plain Node modules used by the handlers, unit-tested without Electron: `audit`, `lead`, `leadlog`, `reports`, `settings`, `validate`, `geo`, `tools`, `visibility`, `content` (Content editor: fetch, guidelines, score, fan-out, AI helpers, projects), `geolab`, `serp` (keyword top 10 check), `workspace` (client workspace, Home overview), `sync` (Claude sync folder: import and summaries), `gsc` (Search Console sign-in and analysis), `gsc-weekly` (one snapshot a week), `offsite` (facts from outside the website), and `strategy/` (intake, autocomplete, trends, site sampler, Anthropic client, score, off-site places, pipeline, report, `wiki` for Wikipedia and Open PageRank).
 - `app/config/prices.mjs`: price list v3.1, frozen until 14 Jan 2027. Change prices only here.
-- `app/renderer/`: HTML, CSS and JS for the screens (`app.js`, `strategy.js`, `geo.js`, `toolbox.js`, `visibility.js`, `content.js`, `geolab-ui.js`, `kwdata.js`, `clients.js` (top bar and active client), `home.js`, `gsc.js`; strict Content-Security-Policy, no framework). The scripts share one global scope: `test/unit/renderer.test.mjs` fails if two of them declare the same top-level name or an element id repeats.
-- `engine/`: SEO MENA Engine v2.1. The app calls the audit exactly like `engine/cli.mjs`. Additions: `runAudit` and `trackVisibility` / `askEngine` accept an optional `signal` to cancel (`engine/test/signal-test.mjs`); new modules for 2.1, each with its method in the file header: `text.js` (Arabic/English normalisation, light stemming, n-grams), `page.js` (main content and draft reader), `terms.js` (content model), `score.js` (Content Score), `fanout.js` (query fan-out coverage), `geolab.js` (GEO Lab simulation and statistics), `serp.js` (top 10 analysis and clusters), tested in `engine/test/content-test.mjs` and `engine/test/serp-test.mjs`.
+- `app/renderer/`: HTML, CSS and JS for the screens (`app.js`, `offsite.js` (the card under an audit), `strategy.js`, `geo.js`, `toolbox.js`, `visibility.js`, `content.js`, `geolab-ui.js`, `kwdata.js`, `clients.js` (top bar and active client), `home.js`, `gsc.js`; strict Content-Security-Policy, no framework). The scripts share one global scope: `test/unit/renderer.test.mjs` fails if two of them declare the same top-level name or an element id repeats.
+- `engine/`: SEO MENA Engine v2.2. The app calls the audit exactly like `engine/cli.mjs`. Additions: `runAudit` and `trackVisibility` / `askEngine` accept an optional `signal` to cancel (`engine/test/signal-test.mjs`); new modules for 2.1, each with its method in the file header: `text.js` (Arabic/English normalisation, light stemming, n-grams), `page.js` (main content and draft reader), `terms.js` (content model), `score.js` (Content Score), `fanout.js` (query fan-out coverage), `geolab.js` (GEO Lab simulation and statistics), `serp.js` (top 10 analysis and clusters), tested in `engine/test/content-test.mjs` and `engine/test/serp-test.mjs`. New in 2.2: `scoring.js` (weights, the critical cap, which scores may be compared), `decode.js` (older Arabic encodings, pages without html or body tags), `offsite.js` (findings from outside the website), tested in `engine/test/accuracy-test.mjs`, `rules-test.mjs` and `offsite-test.mjs`.
 - `reference/lead-message.mjs`: the opener. The app imports it unchanged, so the text stays byte-identical to `fixtures/lead-openers.json`.
 - `test/unit/`: opener fixtures, Maps parser, lead log, settings and key encryption, audit job, GEO check, toolbox, AI visibility (mocked AI APIs), workspace, Claude import and Search Console (`workspace.test.mjs`, fake Google).
 - `test/fixtures/tools-site/`: small site for the toolbox tests (robots rules, hreflang pages, RSS feed).
@@ -125,7 +140,7 @@ The GitHub Actions workflow `windows-build.yml` runs on every push: `npm test`, 
 ## Notes
 - Reports open in a viewer window with JavaScript off. The Arabic/English switch in the reports works without JavaScript; use **Open in browser** in the viewer's menu for printing.
 - The Toolbox does not include "fetch and render" (it needs Playwright and a browser download).
-- AI visibility shows the number of calls before you run (questions × engines × runs). Each call is one answer with web search, billed by the provider; start small.
+- AI visibility shows the number of calls before you run (questions × engines × runs). Each call is one answer with web search, billed by the provider; start small. The model and the time are saved with every answer; two runs with different models are not the same measurement.
 
 ## Lead check notes
 - **Notes page** (since 0.6.0): after the owner says yes, tick what is missing on his Google page and press "Copy for the bot". Paste the line to our Telegram bot; it answers with his own page (seo-mena.com/g/CODE: each note, how to fix it, "do it for me" for 39 JOD) and a button that opens WhatsApp with the message. Only what the form shows or what you ticked goes in, because each note is a statement about his page. Three notes are enough for a first message.

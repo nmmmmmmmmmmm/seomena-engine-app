@@ -61,6 +61,16 @@ function metaContent(doc, key, by = 'name') {
   return null;
 }
 
+// Why an address does not open, in plain words. A browser fetches a missing link of the certificate chain by itself, other programs do not.
+const CHAIN = 'the server does not send its full security certificate chain: most browsers repair that, our checker and some other programs cannot open the site';
+const WHY = {
+  UNABLE_TO_VERIFY_LEAF_SIGNATURE: CHAIN, UNABLE_TO_GET_ISSUER_CERT_LOCALLY: CHAIN, UNABLE_TO_GET_ISSUER_CERT: CHAIN,
+  CERT_HAS_EXPIRED: 'the security certificate has expired, so browsers show a warning instead of the site', ERR_TLS_CERT_ALTNAME_INVALID: 'the security certificate belongs to another address, so browsers show a warning instead of the site',
+  DEPTH_ZERO_SELF_SIGNED_CERT: 'the security certificate is self-made, so browsers show a warning instead of the site', SELF_SIGNED_CERT_IN_CHAIN: 'the security certificate is self-made, so browsers show a warning instead of the site',
+  ENOTFOUND: 'no website exists at this address, or there is no internet connection', EAI_AGAIN: 'no internet connection, or the name server does not answer', ECONNREFUSED: 'the server refuses the connection', ECONNRESET: 'the server closed the connection', UND_ERR_CONNECT_TIMEOUT: 'the server does not answer',
+};
+const codeOf = (e) => (e && e.cause && e.cause.code) || (e && WHY[e.message] ? e.message : '');
+const whyNot = (e) => { if (e && e.name === 'AbortError') return 'timeout'; const m = String((e && e.message) || e); const code = codeOf(e); return (WHY[code] ? `${WHY[code]} (${code})` : code ? `${m}: ${code}` : m).slice(0, 260); };
 async function fetchPage(url, env, { method = 'GET', timeout = 20000, manual = false } = {}) {
   const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
   const timer = ctrl ? setTimeout(() => ctrl.abort(), timeout) : null;
@@ -78,7 +88,7 @@ async function fetchPage(url, env, { method = 'GET', timeout = 20000, manual = f
     if (method === 'GET' && (isHtml || ct.includes('xml') || ct.includes('text/plain'))) body = await bodyText(res);
     return { url, finalUrl: res.url || url, status: res.status, redirected: !!res.redirected, ct, isHtml, body, ms: Math.round(now() - t0), bytes: body.length, xrobots: res.headers.get('x-robots-tag') || '', location: res.headers.get('location') || '' };
   } catch (e) {
-    return { url, finalUrl: url, status: 0, redirected: false, ct: '', isHtml: false, body: '', ms: Math.round(now() - t0), error: e && e.name === 'AbortError' ? 'timeout' : String((e && e.message) || e).slice(0, 120) };
+    return { url, finalUrl: url, status: 0, redirected: false, ct: '', isHtml: false, body: '', ms: Math.round(now() - t0), error: whyNot(e), code: codeOf(e) };
   } finally { if (timer) clearTimeout(timer); if (onCancel) env.signal.removeEventListener('abort', onCancel); }
 }
 
@@ -314,9 +324,11 @@ export async function runAudit(opts, env) {
     const r = await fetchPage(url, env); if ((r.status && r.status < 500) || again <= 0) return r;
     again--; stop(); if (o.delay) await sleep(1500); const second = await fetchPage(url, env); return second.status ? second : r;
   };
-  const home = await getPage(startUrl);
+  let home = await getPage(startUrl);
+  // A website without https is a finding, not a reason to give up. (An incomplete certificate chain is something else: browsers do open that site.)
+  if (!home.status && /^https:/i.test(startUrl) && WHY[home.code] !== CHAIN && !['ENOTFOUND', 'EAI_AGAIN'].includes(home.code)) { stop(); const plain = await getPage(startUrl.replace(/^https:/i, 'http:')); if (plain.status && /^http:/i.test(plain.finalUrl)) home = plain; }
   stop();
-  if (!home.status) throw new Error('Could not open ' + startUrl + ' (' + (home.error || 'no response') + ')');
+  if (!home.status) throw new Error('Could not open ' + startUrl + ': ' + (home.error || 'no response'));
   const finalStart = home.finalUrl || startUrl;
   const fu = new URL(finalStart);
   const site = { start: startUrl, final: finalStart, origin: fu.origin, host: fu.host, https: fu.protocol === 'https:' };
