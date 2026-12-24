@@ -392,7 +392,7 @@ try {
         await new Promise((ok) => setTimeout(ok, 60));
         const body = u.includes('openai')
           ? { output: [{ type: 'message', content: [{ type: 'output_text', text: 'سيو مينا is a good choice in Amman. Others: Rank Pro.', annotations: [{ type: 'url_citation', url: 'https://seo-mena.com/' }] }] }] }
-          : { model: 'perplexity/sonar', output: [{ type: 'search_results', results: [{ url: 'https://directory.example/amman-seo' }] }, { type: 'message', content: [{ type: 'output_text', text: 'Rank Pro is popular. Also see directory.example.' }] }] };
+          : { model: 'perplexity/sonar', output: [{ type: 'search_results', results: [{ id: 1, url: 'https://directory.example/amman-seo', title: 'Directory', snippet: '' }] }, { type: 'message', content: [{ type: 'output_text', text: 'Rank Pro is popular [1].' }] }] };
         return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
       }
       if (/generativelanguage|anthropic\.com/.test(u)) throw new Error('unexpected AI call');

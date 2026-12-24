@@ -66,4 +66,8 @@ test('WhatsApp summary lists three fixes', () => {
   const t = whatsappSummary(72, [{ ar: 'أ' }, { ar: 'ب' }, { ar: 'ج' }, { ar: 'د' }]);
   assert.ok(t.includes('1. أ\n2. ب\n3. ج'));
   assert.ok(!t.includes('د'));
+  // It speaks of Google only when Google's own pages say so for all three; without a score or a finding there is nothing to send.
+  const google = [{ id: 'title_missing', ar: 'أ' }, { id: 'noindex', ar: 'ب' }, { id: 'lcp_slow', ar: 'ج' }]; const other = [...google.slice(0, 2), { id: 'no_entity_schema', ar: 'ج' }];
+  assert.match(whatsappSummary(60, google), /أهم 3 أشياء بتحسّن ظهوركم على جوجل:/); assert.ok(!/جوجل/.test(whatsappSummary(60, other))); assert.match(whatsappSummary(60, other), /أهم الملاحظات على الموقع:/); assert.match(whatsappSummary(90, other.slice(2)), /أهم ملاحظة على الموقع:/);
+  assert.equal(whatsappSummary(null, google), ''); assert.equal(whatsappSummary(100, []), '');
 });

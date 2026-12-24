@@ -42,6 +42,6 @@ test('cited is what the answer cites; what the search only found is kept apart',
     const f = async () => new Response(JSON.stringify(answer)); const a = await askEngine(engine, 'q', { keys: { [engine]: 'k' }, fetch: f }); assert.deepEqual([a.urls, a.read], [[rose], [nour]], engine);
     const V = await trackVisibility({ brand: { name: 'Nour Clinic', domain: 'nour.example' }, competitors: [{ name: 'Rose Clinic' }], prompts: ['q'], engines: [engine], runs: 1 }, { keys: { [engine]: 'k' }, fetch: f, delay: 0 }); assert.deepEqual([V.overall.citedRate, V.overall.mentionRate, V.gapSources.map((x) => x.host)], [0, 0, ['rose.example']], engine);
   }
-  // Perplexity can write the number of the source into the text instead.
-  const numbered = { output: [{ type: 'search_results', results: found }, { type: 'message', content: [{ type: 'output_text', text: 'Rose Clinic [2] is a good choice.' }] }] }; assert.deepEqual((await askEngine('perplexity', 'q', { keys: { perplexity: 'k' }, fetch: async () => new Response(JSON.stringify(numbered)) })).urls, [rose]);
+  // Perplexity writes the number of the source into the text: [2], or [web:2] at higher effort.
+  for (const [mark, results] of [['[2]', found.map((x, i) => ({ id: i + 1, ...x }))], ['[web:7]', found.map((x, i) => ({ id: i + 6, ...x }))], ['[2]', found]]) { const numbered = { output: [{ type: 'search_results', results }, { type: 'message', content: [{ type: 'output_text', text: `Rose Clinic ${mark} is a good choice.` }] }] }; const a = await askEngine('perplexity', 'q', { keys: { perplexity: 'k' }, fetch: async () => new Response(JSON.stringify(numbered)) }); assert.deepEqual([a.urls, a.read], [[rose], [nour]], mark); }
 });

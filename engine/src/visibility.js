@@ -68,7 +68,9 @@ export async function askEngine(engine, prompt, { keys = {}, models = {}, fetch:
     const texts = []; const urls = []; const read = []; const link = (x) => x && (x.url || x.uri);
     if (engine === 'perplexity') {
       const out = Array.isArray(j.output) ? j.output : []; collect(out.filter((o) => o.type === 'message'), texts, urls); collect(out.filter((o) => o.type !== 'message'), [], read);
-      if (!urls.length) { const results = out.filter((o) => Array.isArray(o.results)).flatMap((o) => o.results); for (const m of texts.join('\n').matchAll(/\[(\d{1,2})\]/g)) { const r = results[Number(m[1]) - 1]; if (link(r)) urls.push(link(r)); } } // [2] in the text is the second result
+      // [2] or [web:2] in the text means the search result with id 2 (docs.perplexity.ai, "Migrate from Sonar", read 25 Dec 2026).
+      const results = out.filter((o) => Array.isArray(o.results)).flatMap((o) => o.results).filter(Boolean); const byId = new Map(results.filter((r) => r.id != null).map((r) => [String(r.id), r]));
+      for (const m of texts.join('\n').matchAll(/\[(?:[a-z]+:)?(\d{1,3})\]/gi)) { const r = byId.size ? byId.get(m[1]) : results[Number(m[1]) - 1]; if (link(r)) urls.push(link(r)); }
     } else if (engine === 'gemini') {
       const c = (j.candidates || [])[0] || {}; const G = c.groundingMetadata || {}; ((c.content || {}).parts || []).forEach((p) => p.text && texts.push(p.text));
       const used = new Set((G.groundingSupports || []).flatMap((s) => s.groundingChunkIndices || [])); // the sources behind a sentence of the answer

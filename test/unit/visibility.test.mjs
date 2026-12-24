@@ -16,7 +16,7 @@ function fakeAI(calls, { fail = null } = {}) {
     calls.push({ url, headers: init.headers, body: JSON.parse(init.body) });
     if (fail && url.includes(fail.host)) return json(fail.status, { error: { message: fail.message } });
     if (url.startsWith('https://api.openai.com/')) return json(200, { output: [{ type: 'message', content: [{ type: 'output_text', text: 'سيو مينا is a good choice in Amman. Others: Rank Pro.', annotations: [{ type: 'url_citation', url: 'https://www.seo-mena.com/services/' }] }] }] });
-    if (url.startsWith('https://api.perplexity.ai/')) return json(200, { model: 'perplexity/sonar', output: [{ type: 'search_results', results: [{ url: 'https://directory.example/amman-seo' }, { url: 'https://news.example/agencies' }] }, { type: 'message', content: [{ type: 'output_text', text: 'Rank Pro is popular. SEO MENA also works in Amman.' }] }] });
+    if (url.startsWith('https://api.perplexity.ai/')) return json(200, { model: 'perplexity/sonar', output: [{ type: 'search_results', results: [{ id: 1, url: 'https://directory.example/amman-seo', title: 'Directory', snippet: '' }, { id: 2, url: 'https://news.example/agencies', title: 'News', snippet: '' }] }, { type: 'message', content: [{ type: 'output_text', text: 'Rank Pro is popular [1]. SEO MENA also works in Amman.' }] }] });
     return json(500, { error: { message: 'unexpected ' + url } });
   };
 }
