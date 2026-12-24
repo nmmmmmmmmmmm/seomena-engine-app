@@ -102,7 +102,8 @@ test('hreflang: only for the same page in two languages', async () => {
 test('orphans: not when addresses differ only in spelling, and not when the menu is made by JavaScript', async () => {
   const map = (list) => ({ h: `<urlset>${list.map((p) => `<url><loc>${O}${p}</loc></url>`).join('')}</urlset>`, headers: { 'content-type': 'application/xml' } });
   const spelled = await auditOf({ '/': page({ body: '<a href="/خدمات/">خدمات</a>' }), '/خدمات/': page({ title: 'خدماتنا الكاملة لطب الأسنان' }), '/sitemap.xml': map(['/', '/a/', '/%d8%ae%d8%af%d9%85%d8%a7%d8%aa/']) }); assert.equal(of(spelled, 'orphan_pages'), undefined);
-  assert.equal(level(await auditOf({ '/x/': page({ title: 'صفحة لا يربط إليها أحد' }), '/sitemap.xml': map(['/', '/x/']) }), 'orphan_pages'), 'medium');
+  assert.equal(level(await auditOf({ '/x/': page({ title: 'صفحة لا يربط إليها أحد' }), '/sitemap.xml': map(['/', '/x/']) }), 'orphan_pages'), 'low'); const three = Object.fromEntries([1, 2, 3].map((n) => [`/x${n}/`, page({ title: 'صفحة لا يربط إليها أحد ' + n, body: `<p>${words(80)} رقم ${n}</p>` })]));
+  assert.equal(level(await auditOf({ ...three, '/sitemap.xml': map(['/', ...Object.keys(three)]) }), 'orphan_pages'), 'medium', 'three and more');
   const bare = page().replace(/<nav>.*<\/nav>/, '<div id="app"></div>'); const app = await auditOf({ '/': bare, '/a/': bare, '/b/': bare, '/sitemap.xml': map(['/', '/a/', '/b/']) }); assert.equal(of(app, 'orphan_pages'), undefined);
 });
 

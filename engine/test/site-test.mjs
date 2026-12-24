@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { gzipSync } from 'node:zlib';
-import { notTheSite, forwardOf, finalize } from '../src/engine.js';
+import { notTheSite, forwardOf, finalize, isUtilityPage } from '../src/engine.js';
 import { renderReport } from '../src/report.js';
 import { O, words, page, ld, html, auditOf, of, level } from './made-up-site.mjs';
 
@@ -21,6 +21,27 @@ test('a website that cannot be read: the reason in plain words, no findings and 
   // A short page of the owner, and a page that is one big picture, are websites.
   for (const own of ['<h1>عيادة النور</h1><p>0791234567</p>', '<img src="/home.jpg">']) assert.equal(notTheSite({ status: 200, isHtml: true, body: own }), null);
   assert.equal(notTheSite({ status: 200, isHtml: true, body: `<title>Access denied: what to do</title><p>${words(200)}</p>` }), null, 'an article about it is no refusal');
+});
+
+test('an address that leads to something else than a website: said as it is, no score', async () => {
+  const at = (h, u = O + '/') => notTheSite({ status: 200, isHtml: true, body: h, finalUrl: u }) || '';
+  assert.match(at('<h1>عيادة النور</h1>', 'https://www.facebook.com/nour'), /a page on facebook\.com, not to a website of its own/); assert.match(notTheSite({ status: 400, isHtml: true, body: 'x', finalUrl: 'https://www.instagram.com/nour/' }), /instagram\.com/); assert.match(at('<h1>x</h1>', 'https://www.google.com/maps/place/nour'), /google\.com/);
+  assert.equal(at('<h1>عيادة النور</h1><p>زراعة الأسنان</p>', 'https://sites.google.com/view/nour'), ''); assert.equal(at('<h1>عيادة النور</h1>', 'https://notfacebook.com/'), '');
+  for (const t of ['Welcome to nginx!', 'Apache2 Ubuntu Default Page: It works', 'Index of /', 'IIS Windows Server', 'Default Web Site Page']) assert.match(at(`<title>${t}</title><h1>${t}</h1><p>${words(300)}</p>`), /the server shows its own first page/, t);
+  assert.match(at('<title>nour.example is for sale</title><p>This domain is for sale. Make an offer.</p>'), /domain seller/); assert.equal(at('<title>شقق للبيع في عمّان</title><h1>This villa is for sale</h1>'), '');
+  for (const t of ['<title>Nour</title><h1>Coming Soon</h1>', '<title>عيادة النور | قريباً</title><p>انتظرونا</p>', '<title>x</title><h1>الموقع قيد الإنشاء</h1>']) assert.match(at(t), /not open yet/, t);
+  assert.equal(at('<title>عيادة النور</title><h2>Coming soon</h2><p>فرع جديد</p><a href="/a/">1</a><a href="/b/">2</a><a href="/c/">3</a>'), '', 'a website that announces a new branch');
+  assert.match(at('<html><head><title>عيادة النور</title></head><frameset rows="100%,*"><frame src="https://nour.wixsite.example/home"><frame></frameset></html>'), /only shows https:\/\/nour\.wixsite\.example\/home in a frame/); assert.match(at('<body><iframe src="https://sites.google.com/view/nour"></iframe></body>'), /in a frame/);
+  assert.equal(at('<body><noscript><iframe src="https://www.googletagmanager.com/ns.html?id=1"></iframe></noscript><div id="root"></div><script src="/app.js"></script></body>'), '', 'a program, not a frame'); assert.equal(at('<h1>عيادة النور</h1><iframe src="https://maps.google.com/maps?q=nour"></iframe>'), '');
+  // A circle of redirects, as the fetch of Node reports it.
+  const real = globalThis.fetch; globalThis.fetch = async () => { throw Object.assign(new TypeError('fetch failed'), { cause: new Error('redirect count exceeded') }); }; const { runAudit } = await import('../src/engine.js');
+  try { await assert.rejects(runAudit({ url: O + '/', psi: false, delay: 0 }, { runtime: 'node', parse: null }), /around in a circle/); } finally { globalThis.fetch = real; }
+});
+
+test('pages nobody needs to find: known by the end of the address or by the title, not by a word in a topic', () => {
+  for (const u of ['/contact/', '/contact-us', '/en/contact.html', '/privacy-policy/', '/terms-and-conditions', '/cart/', '/my-account/', '/thank-you-2/', '/اتصل-بنا/', '/سياسة-الخصوصية/', '/index.php?page=contact', '/?page=terms']) assert.equal(isUtilityPage(O + u), true, u);
+  for (const u of ['/contact-lenses/', '/services/terms-of-pregnancy', '/شروط-زراعة-الأسنان/', '/policy-holders-insurance/x', '/register-of-doctors/list', '/index.php?page=implants', '/about/']) assert.equal(isUtilityPage(O + u), false, u);
+  assert.equal(isUtilityPage(O + '/x', 'اتصل بنا | عيادة النور'), true); assert.equal(isUtilityPage(O + '/x', 'شروط زراعة الأسنان - عيادة النور'), false); assert.equal(isUtilityPage(O + '/x', 'Contact lenses'), false);
 });
 
 test('a page that sends the visitor on is followed: meta refresh and a script on an empty page', async () => {
@@ -66,6 +87,26 @@ test('canonical: pages that name another page as the original, and copies that r
 test('canonical: a tag with the www address that redirects back is a small slip', async () => {
   const w = 'https://www.clinic.example/'; const hosts = { [w]: { h: '', status: 301, headers: { location: O + '/' } } };
   const R = await auditOf({ '/': page({ canonical: w }), '/a/': page({ title: 'زراعة', canonical: w + 'a/' }) }, { hosts }); assert.deepEqual([level(R, 'canonical_redirect'), of(R, 'canonical_redirect').count], ['low', 2]); assert.match(of(R, 'canonical_redirect').en, /www\.clinic\.example, which redirects to clinic\.example/); assert.equal(of(R, 'canonical_cross'), undefined);
+});
+
+test('canonical: a copy for tests, http, an address that is gone, two tags, and one frame around all pages', async () => {
+  const four = (canon, more = {}) => Object.fromEntries([['/', 'عيادة النور', 'نور'], ['/a/', 'زراعة الأسنان', 'زرع'], ['/b/', 'تقويم الأسنان', 'قوم'], ['/c/', 'تبييض الأسنان', 'بيض']].map(([p, t, w]) => [p, page({ title: t, body: text(60, w), canonical: canon(p), ...more })]));
+  const test1 = await auditOf(four((p) => 'https://staging.clinic.example' + p)); assert.deepEqual([level(test1, 'canonical_cross'), of(test1, 'canonical_cross').variant, of(test1, 'canonical_cross').count], ['high', 'sub', 4]); assert.match(of(test1, 'canonical_cross').en, /stand at staging\.clinic\.example, not at clinic\.example/); assert.equal(of(test1, 'canonical_redirect'), undefined);
+  assert.equal(level(await auditOf(four((p) => 'https://web.clinic.example' + p)), 'canonical_cross'), 'medium', 'every page, another part of the address'); assert.equal(of(await auditOf(four((p) => (p === '/a/' ? 'https://ar.clinic.example/a/' : O + p))), 'canonical_cross'), undefined, 'one page');
+  const plain = await auditOf(four((p) => 'http://clinic.example' + p)); assert.deepEqual([level(plain, 'canonical_redirect'), of(plain, 'canonical_redirect').vars.x], ['low', 'http://clinic.example']);
+  const gone = await auditOf(four((p) => O + '/old' + p)); assert.deepEqual([level(gone, 'canonical_other'), of(gone, 'canonical_other').variant, of(gone, 'canonical_other').count], ['medium', 'dead', 4]); assert.match(of(gone, 'canonical_other').en, /does not open \(https:\/\/clinic\.example\/old\/\)/);
+  const two = await auditOf(four((p) => O + p, { head: '<link rel="canonical" href="https://old-domain.example/x">' })); assert.deepEqual([level(two, 'canonical_missing'), of(two, 'canonical_missing').variant], ['low', 'two']); const same = await auditOf(four((p) => O + p, { head: '' })); assert.equal(of(same, 'canonical_missing'), undefined);
+  // header.php of a hand-written website: one title, one tag for all pages, and more text around a page than on it.
+  const around = text(200, 'اطار'); const frame = await auditOf(Object.fromEntries([['/', 'نور'], ['/a/', 'زرع'], ['/b/', 'قوم'], ['/c/', 'بيض']].map(([p, w]) => [p, page({ body: around + text(30, w), canonical: O + '/' })]))); assert.deepEqual([level(frame, 'canonical_other'), of(frame, 'canonical_other').count, level(frame, 'title_duplicate')], ['high', 3, 'high']);
+  assert.equal(of(frame, 'address_twice'), undefined);
+});
+
+test('one page at two addresses: not a renamed page, not photos and videos with one title, not a translation that is missing, not what the canonical tag settles', async () => {
+  const renamed = await auditOf({ '/': page({ body: '<a href="/old/">x</a> <a href="/new/">y</a>' }), '/old/': { to: '/new/' }, '/new/': page({ title: 'زراعة الأسنان بالتفصيل', body: text(80, 'زرع') }) }); assert.equal(of(renamed, 'address_twice'), undefined); assert.equal(renamed.pages.filter((p) => p.title === 'زراعة الأسنان بالتفصيل').length, 1);
+  const pics = (k) => Array.from({ length: 6 }, (_, i) => `<img src="/${k}/${i}.jpg" alt="" width="9" height="9">`).join(''); const bar = text(90, 'عنوان'); const shot = (k) => page({ body: bar + pics(k) });
+  const photos = await auditOf({ '/': page({ body: bar + text(60, 'نور') }), '/a/': shot('a'), '/b/': shot('b'), '/c/': shot('c') }); assert.equal(of(photos, 'address_twice'), undefined); const twice = await auditOf({ '/': page({ body: bar + text(60, 'نور') }), '/a/': shot('a'), '/b/': shot('a'), '/c/': page({ title: 'من نحن', body: bar + text(60, 'نحن') }) }); assert.equal(of(twice, 'address_twice').count, 1, 'the same photos at two addresses');
+  const en = english(90); const library = await auditOf({ '/': page({ body: '<a href="/library/">1</a> <a href="/library-ar/">2</a>' }), '/library/': page({ title: 'Library', lang: 'en', body: en }), '/library-ar/': page({ title: 'Library', lang: 'en', body: en }) }); assert.equal(of(library, 'address_twice'), undefined);
+  const home = page({ body: '<a href="/?lang=ar">العربية</a>' + text(80), canonical: O + '/' }); const button = await auditOf({ '/': home, '/?lang=ar': home }); assert.deepEqual([of(button, 'address_twice'), of(button, 'title_duplicate')], [undefined, undefined]);
 });
 
 test('one page at two addresses: told once, not as copied titles or unlinked pages', async () => {

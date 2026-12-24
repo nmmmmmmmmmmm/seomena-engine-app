@@ -117,18 +117,25 @@ test('scores: results of another rule set, or without their parts, are never in 
 });
 test('scores: finalize names the rule set, and a part without a weight has no score', () => {
   const R = finalize({ issues: [{ id: 'x', cat: 'tech', sev: 'high', scope: 'site', share: 1, count: 1, effort: 1 }], psi: { performance: 40 }, geo: { avg: 0.9 } });
-  assert.equal(R.scoring, SCORING); assert.equal(R.scores.tech, 82); assert.equal(R.scores.speed, 40); assert.equal(R.scores.content, null); assert.deepEqual([R.points.tech, R.points.speed, R.scores.overall, R.grade], [18, 0, 82, 'B']);
+  assert.equal(R.scoring, SCORING); assert.equal(R.scores.tech, 82); assert.equal(R.scores.speed, 40); assert.equal(R.scores.content, null); assert.deepEqual([R.points.tech, R.points.speed, R.scores.overall, R.cap, R.grade], [18, 0, 74, 74, 'C']);
 });
 test('scores: every finding takes its points from the whole, and an unread website has no score', () => {
   const issue = (cat, sev, share = 1, scope = 'page') => ({ id: cat + sev, cat, sev, scope, share, count: 1, effort: 1 }); const run = (issues, more = {}) => finalize({ issues, psi: null, geo: { pages: 1 }, ...more });
-  assert.equal(run([]).scores.overall, 100); assert.equal(run([issue('geo', 'high')]).scores.overall, 82, 'hidden links to casinos on every page'); assert.equal(run([issue('geo', 'high', 0.01)]).scores.overall, 94, 'on one page of a hundred');
+  assert.equal(run([]).scores.overall, 100); assert.equal(run([issue('geo', 'high')]).scores.overall, 74, 'a serious problem on every page'); assert.equal(run([issue('geo', 'high', 0.01)]).scores.overall, 94, 'on one page of a hundred');
   assert.equal(run([issue('tech', 'low', 1, 'site'), issue('onpage', 'low', 1, 'site'), issue('ai', 'info', 1, 'site')]).scores.overall, 92); assert.equal(run(Array.from({ length: 9 }, () => issue('tech', 'high'))).scores.overall, 0);
   const dark = run([issue('tech', 'high')], { coverage: { known: false } }); assert.deepEqual([dark.scores.overall, dark.grade, dark.scores.onpage, dark.scores.tech], [null, null, null, 82]); assert.deepEqual([90, 75, 60, 40, 39, null].map(gradeOf), ['A', 'B', 'C', 'D', 'F', null]);
 });
 test('scores: a critical finding is not hidden behind the parts that are fine', () => {
   const issue = (sev) => ({ id: 'x', cat: 'tech', sev, scope: 'site', share: 1, count: 1, effort: 1 }); const run = (sev) => finalize({ issues: [issue(sev)], psi: { performance: 90 }, geo: { pages: 1 } });
-  assert.deepEqual([run('high').critical, run('critical').critical], [false, true]); assert.equal(run('high').scores.overall, 82); assert.equal(run('critical').scores.overall, 40); assert.equal(run('critical').grade, 'D');
-  const item = (R, speed) => ({ scores: { ...R.scores, speed }, points: { ...R.points, speed: speed == null ? null : 0 }, scoring: R.scoring, critical: R.critical }); assert.deepEqual(comparable([item(run('critical'), null), item(run('high'), 90)]).rows.map((r) => r.value).map((v) => v > 40), [false, true]);
+  assert.deepEqual([run('high').critical, run('critical').critical], [false, true]); assert.equal(run('high').scores.overall, 74); assert.equal(run('critical').scores.overall, 40); assert.equal(run('critical').grade, 'D');
+  const item = (R, speed) => ({ scores: { ...R.scores, speed }, points: { ...R.points, speed: speed == null ? null : 0 }, small: R.small, cap: R.cap, scoring: R.scoring }); assert.deepEqual(comparable([item(run('critical'), null), item(run('high'), 90)]).rows.map((r) => r.value).map((v) => v > 40), [false, true]);
+});
+test('scores: a heap of small notes is never worse than one serious problem, and a slow home page takes points only', () => {
+  const issue = (id, cat, sev, share = 1, scope = 'page') => ({ id, cat, sev, scope, share, count: 1, effort: 1 }); const run = (issues) => finalize({ issues, psi: { performance: 30 }, geo: { pages: 1 } }).scores.overall;
+  const notes = run(Array.from({ length: 12 }, (_, i) => issue('n' + i, i % 2 ? 'tech' : 'onpage', 'low'))); assert.equal(notes, 85); for (const share of [1, 0.25]) assert.ok(run([issue('no_viewport', 'tech', 'high', share)]) <= 74 && notes > 74, 'a quarter of the pages or more');
+  assert.equal(run([issue('pages_error', 'tech', 'high', 0.1)]), 92, 'on a few pages it takes its points and no more'); assert.equal(run([issue('lcp_slow', 'speed', 'high', 1, 'site')]), 82);
+  const at = (speed, more) => { const R = finalize({ issues: [issue('x', 'tech', 'high'), ...more], psi: speed == null ? null : { performance: speed }, geo: { pages: 1 } }); return { scores: R.scores, points: R.points, small: R.small, cap: R.cap, scoring: R.scoring }; };
+  assert.deepEqual(comparable([at(20, [issue('lcp_slow', 'speed', 'high', 1, 'site')]), at(null, [])]).rows.map((r) => r.value), [74, 74], 'counted again without speed, the limit stays');
 });
 test('report: says when speed is not in the score', async () => {
   const real = globalThis.fetch; const parse = (h) => new DOMParser().parseFromString(h, 'text/html');

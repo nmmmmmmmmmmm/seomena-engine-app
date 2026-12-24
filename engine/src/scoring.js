@@ -7,7 +7,9 @@
 //    an A (86 to 100, recorded on 24 Dec 2026): a website that hides links to casinos would have lost 3 points.
 //  · Speed: the part shows Google's own Lighthouse performance score for phones, one lab run of the home page. The overall score loses the
 //    points of the speed findings. When speed was not measured it is left out, and comparable() decides which scores may be compared.
-//  · A critical finding (no HTTPS, Google shut out, hidden orders to AI tools) holds the overall score at 40 or less.
+//  · A critical finding (no HTTPS, Google shut out, a hacked page) holds the overall score at 40 or less. A high finding about the website itself, on a
+//    quarter of the pages or more (no title, not made for phones, another page named as the original), holds it at 74 or less: such a website is no B.
+//    Low findings together take at most 15 points: ten cosmetic notes are not worse than one serious problem.
 //  · Points and grades are set by hand. The score counts problems on the website; it does not predict a place on Google.
 /** The rule set that made a score. It changes whenever rules or points change: scores of two rule sets are not compared. */
 export const SCORING = '2.2.0';
@@ -15,26 +17,31 @@ export const SEV_POINTS = { critical: 35, high: 18, medium: 9, low: 4, info: 0 }
 export const PARTS = ['tech', 'onpage', 'content', 'local', 'ai', 'geo', 'speed'];
 const UNSCORED = ['content']; const ON_PAGES = ['onpage', 'local', 'ai', 'geo'];
 export const CRITICAL_CAP = 40;
+export const SERIOUS_CAP = 74;
+export const SMALL_MAX = 15;
 
 export const penalty = (i) => SEV_POINTS[i.sev] * (i.scope === 'page' ? 0.35 + 0.65 * Math.min(1, i.share * 1.5) : 1);
 /** Half of the 22 websites of the sample stand below 88: a B is the middle of the field, an A means that few problems were found. */
 export const gradeOf = (n) => (n == null ? null : n >= 90 ? 'A' : n >= 75 ? 'B' : n >= 60 ? 'C' : n >= 40 ? 'D' : 'F');
 
-/** 100 minus the points of the parts that were measured, without the parts named in `without`. */
-export function overallOf(points, { without = [], critical = false } = {}) {
-  const lost = PARTS.reduce((sum, c) => sum + (without.includes(c) || points[c] == null ? 0 : points[c]), 0); return Math.min(Math.max(0, Math.round(100 - lost)), critical ? CRITICAL_CAP : 100);
+/** 100 minus the points of the parts that were measured, without the parts named in `without`. small: the points of the low findings of each part, cap: the most the score can be. */
+export function overallOf(points, { without = [], small = {}, cap = 100 } = {}) {
+  const parts = PARTS.filter((c) => !without.includes(c) && points[c] != null); const few = parts.reduce((t, c) => t + (small[c] || 0), 0);
+  return Math.min(Math.max(0, Math.round(100 - (parts.reduce((t, c) => t + points[c], 0) - few + Math.min(SMALL_MAX, few)))), cap);
 }
+/** The most a score can be with these findings. Speed takes points only: it is one run of one page. */
+const capOf = (issues) => (issues.some((i) => i.sev === 'critical') ? CRITICAL_CAP : issues.some((i) => i.sev === 'high' && i.cat !== 'speed' && (i.scope !== 'page' || i.share >= 0.25)) ? SERIOUS_CAP : 100);
 
 /** Scores, order, grade and quick wins from R.issues and R.psi. */
 export function finalize(R) {
-  const ps = R.psi; const scores = {}; const points = {}; const timed = !!ps && !ps.error && ps.performance != null;
-  for (const c of PARTS) { points[c] = Math.round(R.issues.filter((i) => i.cat === c).reduce((t, i) => t + penalty(i), 0) * 10) / 10; scores[c] = Math.max(0, Math.round(100 - points[c])); }
+  const ps = R.psi; const scores = {}; const points = {}; const small = {}; const timed = !!ps && !ps.error && ps.performance != null; const sum = (list) => Math.round(list.reduce((t, i) => t + penalty(i), 0) * 10) / 10;
+  for (const c of PARTS) { const list = R.issues.filter((i) => i.cat === c); points[c] = sum(list); small[c] = sum(list.filter((i) => i.sev === 'low')); scores[c] = Math.max(0, Math.round(100 - points[c])); }
   scores.speed = timed ? ps.performance : null; if (!timed) points.speed = null; for (const c of UNSCORED) scores[c] = null;
   // Without a content page there is nothing to say about content for AI answers. The GEO-16 average is shown beside the score, not in it.
   if (!(R.geo && R.geo.pages) && !R.issues.some((i) => i.cat === 'geo')) scores.geo = null;
   // Most pages could not be read (they need JavaScript, or refused our checker): nothing is known about what stands on them, so there is no overall score.
   const read = !R.coverage || R.coverage.known; if (!read) for (const c of ON_PAGES) { scores[c] = null; points[c] = null; }
-  R.critical = R.issues.some((i) => i.sev === 'critical'); scores.overall = read ? overallOf(points, { critical: R.critical }) : null;
+  R.critical = R.issues.some((i) => i.sev === 'critical'); R.cap = capOf(R.issues); R.small = small; scores.overall = read ? overallOf(points, { small, cap: R.cap }) : null;
   const order = { critical: 0, high: 1, medium: 2, low: 3, info: 4 };
   R.issues.sort((a, b) => order[a.sev] - order[b.sev] || b.share - a.share || b.count - a.count);
   R.scores = scores; R.points = points; R.scoring = SCORING; R.grade = gradeOf(scores.overall);
@@ -46,7 +53,7 @@ export function finalize(R) {
 export const scoringOf = (R) => R.scoring || (R.version ? String(R.version) : null);
 
 /**
- * The scores of a list that may be compared. list: [{ scores, points, scoring, critical, ... }], oldest first; the last one decides.
+ * The scores of a list that may be compared. list: [{ scores, points, small, cap, scoring, ... }], oldest first; the last one decides.
  * A score of another rule set is left out. If some lack a part (speed was not measured), every score is counted again without it.
  * → { rows: [{ ...item, value }], without: [parts left out of every value], left: how many results are not in rows }
  */
@@ -56,5 +63,5 @@ export function comparable(list) {
   if (same.some((x) => (x.scores.speed == null) !== (last.scores.speed == null))) {
     if (same.every((x) => x.points)) without = ['speed']; else same = same.filter((x) => (x.scores.speed == null) === (last.scores.speed == null)); // older results do not say how many points each part took
   }
-  return { rows: same.map((x) => ({ ...x, value: without.length ? overallOf(x.points, { without, critical: x.critical }) : x.scores.overall })), without, left: list.length - same.length };
+  return { rows: same.map((x) => ({ ...x, value: without.length ? overallOf(x.points, { without, small: x.small, cap: x.cap }) : x.scores.overall })), without, left: list.length - same.length };
 }

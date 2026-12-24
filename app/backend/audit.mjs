@@ -70,7 +70,7 @@ export function resultCard(R) {
   const top = s.quickWins.map((id) => R.issues.find((x) => x.id === id)).filter(Boolean).slice(0, 5)
     .map((i) => ({ id: i.id, sev: i.sev, en: i.en, ar: i.ar, pages: i.scope === 'page' ? i.count : null }));
   return {
-    site: s.site, host: R.site.host, grade: s.grade, scores: s.scores, points: s.points, scoring: s.scoring, critical: s.critical, coverage: s.coverage || null, pages: s.pages, durationSec: s.durationSec,
+    site: s.site, host: R.site.host, grade: s.grade, scores: s.scores, points: s.points, small: s.small, cap: s.cap, scoring: s.scoring, critical: s.critical, coverage: s.coverage || null, pages: s.pages, durationSec: s.durationSec,
     geo: R.geo && R.geo.pages ? { avg: R.geo.avg, pass: R.geo.pass, pages: R.geo.pages } : null,
     psi: R.psi ? (R.psi.error ? { error: R.psi.error } : { performance: R.psi.performance, lcp: R.psi.lcp, cls: R.psi.cls, tbt: R.psi.tbt, seo: R.psi.seo }) : null,
     offsite: R.offsite ? { measured: R.offsite.measured, fix: R.offsite.fix, ok: R.offsite.ok, info: R.offsite.info, unknown: R.offsite.unknown, items: R.offsite.items.map(({ id, part, state, weight, en, fixEn, date, byEn }) => ({ id, part, state, weight, en, fixEn, date, byEn })) } : null,

@@ -12,13 +12,23 @@ const now = () => (typeof performance !== 'undefined' && performance.now ? perfo
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const SKIP_EXT = /\.(jpe?g|png|gif|webp|avif|svg|ico|bmp|tiff?|pdf|zip|rar|7z|gz|mp4|mov|avi|webm|mp3|wav|ogg|css|js|mjs|json|xml|txt|rss|atom|woff2?|ttf|otf|eot|docx?|xlsx?|pptx?|csv|apk|exe|dmg)$/i;
 const SKIP_PATH = /\/(wp-admin|wp-login\.php|wp-json|xmlrpc\.php|feed|cart|checkout|my-account|cdn-cgi|wp-content|wp-includes)(\/|$)/i;
-// Pages nobody needs to find on Google: contact, legal, shop and login pages. Whole words only: "cart" is not in "cartilage".
-const UTILITY = /(?<!\p{L})(contact([ -]?us)?|privacy|policy|policies|terms|cookies?|cart|checkout|(my-)?account|log-?in|register|sign-?up|thank-?s?(-?you)?|sitemap|disclaimer|اتصل|تواصل|سياسة|الشروط|شروط|شكرا)(?!\p{L})/iu;
-// Lists that WordPress and others make by themselves. Keeping them out of Google is a normal choice.
-const ARCHIVE = /\/(tag|tags|category|categories|author|archives?|attachment|date|page|product-tag|product-category|وسم|تصنيف)\/|\/\d{4}\/\d{2}\/?$|[?&](s|tag|cat|author|paged?|replytocom|attachment_id)=/i;
-// Parameters that only show the same page in another way: sorting, filters, search, calendars, sharing, sessions. Every other address with a "?" is a page of its own (page.php?id=3, ?lang=ar).
-const REPEATS = /^(s|q|search|sort\w*|order\w*|filter\w*|view|layout|limit|per_?page|share|replytocom|add[-_]to[-_]\w+|remove_item|print|format|month|year|day|date|cal\w*|tribe\w*|ical|session\w*|sid|phpsessid|jsessionid|token|\w*nonce|preview\w*|redirect\w*|return\w*|ref|referrer|amp|noamp|action|doing_wp_cron|variant|colou?r|size|min_price|max_price|rating|unapproved|moderation-hash|v|ver)$/i;
-const ownPage = (x) => { const k = [...x.searchParams.keys()]; return k.length <= 2 && x.search.length < 200 && !k.some((n) => REPEATS.test(n)); };
+// Pages nobody needs to find on Google: contact, legal, shop and login pages. The last part of the address says it, or a title that says nothing
+// else: "contact-lenses" and «شروط زراعة الأسنان» are topics.
+const UTIL_PATH = /^(contacts?|contact-?us(-.*)?|get-in-touch|reach-us|privacy|privacy-?(policy|notice|statement)(-.*)?|polic(y|ies)|terms|terms-?(and|of|&)?-?(conditions|service|use)(-.*)?|conditions|cookies?(-?policy)?|cart|checkout|basket|(my-?)?account|log-?in|sign-?in|register|sign-?up|thank-?s?(-?you)?(-.*)?|sitemap|disclaimer|legal|refund(-.*)?|اتصل-?بنا(-.*)?|تواصل(-?معنا)?(-.*)?|سياسة-.*|الشروط(-.*)?|شروط-?(الاستخدام|الخدمة|و-?ا?ل?[أا]حكام).*|شكرا.*)$/i;
+const UTIL_TITLE = /^(contact( us)?|get in touch|privacy( policy| notice| statement)?|terms( (and|&) conditions| of (use|service))?|cookies?( policy)?|cart|checkout|(my )?account|log ?in|sign (in|up)|register|thank you.*|sitemap|disclaimer|اتصل بنا|تواصل( معنا)?|سياسة .{3,25}|الشروط( و ?ال[أا]حكام)?|شروط (و ?[أا]حكام|و ?ال[أا]حكام|الاستخدام|الخدمة)|شكرا.*|سلة (المشتريات|التسوق)|خريطة الموقع)$/i;
+export function isUtilityPage(url, title = '') {
+  let x; try { x = new URL(url); } catch (e) { return false; }
+  const plain = (v) => safeDecode(String(v || '')).replace(/\.(html?|php\d?|aspx?)$/i, '').trim().replace(/[\s_+]+/g, '-').replace(/-\d+$/, ''); if (UTIL_PATH.test(plain(x.pathname.split('/').filter(Boolean).pop()))) return true;
+  if (['page', 'p', 'view', 'route', 't', 'action'].some((k) => x.searchParams.has(k) && UTIL_PATH.test(plain(x.searchParams.get(k).split('/').pop())))) return true;
+  return UTIL_TITLE.test(String(title || '').split(/\s[|–—:·-]\s/)[0].trim());
+}
+// Lists that WordPress, Blogger and others make by themselves. Keeping them out of Google is a normal choice.
+const ARCHIVE = /\/(tag|tags|category|categories|author|archives?|attachment|date|product-tag|product-category|وسم|تصنيف)\/|\/search(\/|\?|$)|\/page\/\d+|\/\d{4}\/\d{2}\/?$|[?&](s|tag|cat|author|replytocom|attachment_id)=|[?&]paged?=\d+/i;
+// Parameters that only show the same page in another way: sorting, filters, search, calendars, sharing, sessions. Every other address with a "?" is a page of its own
+// (page.php?id=3, ?lang=ar, ?view=services). A few names say it only by their value: ?view=grid is the same page, ?view=services is another.
+const REPEATS = /^(s|q|search|sort\w*|order\w*|filter\w*|limit|per_?page|share|replytocom|add[-_]to[-_]\w+|remove_item|print|format|month|year|day|date|cal\w*|tribe\w*|ical|session\w*|sid|phpsessid|jsessionid|token|\w*nonce|preview\w*|redirect\w*|return\w*|referrer|amp|noamp|doing_wp_cron|variant|colou?r|size|min_price|max_price|rating|unapproved|moderation-hash)$/i;
+const BY_VALUE = /^(view|layout|action|do|ref|type|mode|v|ver|tab|display)$/i; const SAME_AGAIN = /^(grid|list|compact|print|pdf|login|logout|register|add|remove|delete|edit|update|search|asc|desc|\d[\d.]*|[0-9a-f]{8,}|)$/i;
+const ownPage = (x) => { const all = [...x.searchParams]; return all.length <= 5 && x.search.length < 250 && !all.some(([k, v]) => REPEATS.test(k) || (BY_VALUE.test(k) && SAME_AGAIN.test(v))); };
 const TRACKING = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'fbclid', 'gclid', 'msclkid'];
 // AI search / answer crawlers: blocking these keeps a site out of AI answers.
 const AI_SEARCH_BOTS = ['oai-searchbot', 'chatgpt-user', 'perplexitybot', 'perplexity-user', 'claude-searchbot', 'claude-user', 'bingbot'];
@@ -57,7 +67,7 @@ export function cleanUrl(href, base) {
 }
 // One key per address: www, a slash at the end and the spelling of Arabic letters (%d8 or %D8) make no difference.
 const keyOf = (s) => {
-  try { const x = new URL(s); return x.host.replace(/^www\./, '').toLowerCase() + samePath((x.pathname.replace(/\/+$/, '') || '/') + x.search); } catch (e) { return s; }
+  try { const x = new URL(s); const q = x.search.length > 1 ? '?' + [...x.searchParams].map(([k, v]) => (v ? `${k}=${v}` : k)).sort().join('&') : ''; return x.host.replace(/^www\./, '').toLowerCase() + samePath(x.pathname.replace(/\/+$/, '') || '/') + q; } catch (e) { return s; }
 };
 /** One name for the usual spellings of an address: /about, /about/, /about.html and /about/index.php. */
 const stemOf = (k) => k.toLowerCase().replace(/\/(index|default|home)\.(html?|php\d?|aspx?)(?=$|\?)/, '/').replace(/\.(html?|php\d?|aspx?)(?=$|\?)/, '').replace(/\/(?=$|\?)/, '');
@@ -82,9 +92,10 @@ const UNKNOWN_CA = 'its security certificate cannot be checked: the server does 
 const WHY = {
   UNABLE_TO_VERIFY_LEAF_SIGNATURE: UNKNOWN_CA, UNABLE_TO_GET_ISSUER_CERT_LOCALLY: UNKNOWN_CA, UNABLE_TO_GET_ISSUER_CERT: UNKNOWN_CA, DEPTH_ZERO_SELF_SIGNED_CERT: UNKNOWN_CA, SELF_SIGNED_CERT_IN_CHAIN: UNKNOWN_CA,
   CERT_HAS_EXPIRED: 'the security certificate has expired, so browsers show a warning instead of the site', ERR_TLS_CERT_ALTNAME_INVALID: 'the security certificate belongs to another address, so browsers show a warning instead of the site',
+  REDIRECT_LOOP: 'it sends every visitor around in a circle (redirect loop), so no page opens. A browser that keeps cookies may still show the website; Google reads without cookies',
   ENOTFOUND: 'no website exists at this address, or there is no internet connection', EAI_AGAIN: 'no internet connection, or the name server does not answer', ECONNREFUSED: 'the server refuses the connection', ECONNRESET: 'the server closed the connection', UND_ERR_CONNECT_TIMEOUT: 'the server does not answer',
 };
-const codeOf = (e) => (e && e.cause && e.cause.code) || (e && WHY[e.message] ? e.message : '');
+const codeOf = (e) => (e && e.cause && /redirect count exceeded/i.test(e.cause.message) ? 'REDIRECT_LOOP' : (e && e.cause && e.cause.code) || (e && WHY[e.message] ? e.message : ''));
 const whyNot = (e) => { if (e && e.name === 'AbortError') return 'timeout'; const m = String((e && e.message) || e); const code = codeOf(e); return (WHY[code] ? `${WHY[code]} (${code})` : code ? `${m}: ${code}` : m).slice(0, 260); };
 /** Text of a packed file (sitemap.xml.gz), at most 60 MB. */
 async function unpacked(res) {
@@ -238,6 +249,7 @@ function extractPage(doc, pageUrl, res, site) {
   const canon = links.find((l) => relHas(l, 'canonical'));
   const inHeader = /<([^>]+)>\s*;[^,]*rel\s*=\s*"?canonical/i.exec(res.link || '');
   p.canonical = canon && attr(canon, 'href').trim() ? cleanUrl(attr(canon, 'href'), base) : inHeader ? cleanUrl(inHeader[1], pageUrl) : null;
+  p.canonicals = new Set(links.filter((l) => relHas(l, 'canonical') && attr(l, 'href').trim()).map((l) => cleanUrl(attr(l, 'href'), base)).filter(Boolean).map(keyOf)).size;
   p.hreflang = links.filter((l) => relHas(l, 'alternate') && l.getAttribute('hreflang')).map((l) => (l.getAttribute('hreflang') || '').toLowerCase());
   const headText = (h) => textOf(h) || Array.from(h.querySelectorAll('img[alt]')).map((i) => attr(i, 'alt').trim()).join(' ').trim(); // a logo with alt text is a heading with text
   const h1 = Array.from(doc.querySelectorAll('h1')).map(headText).filter(Boolean);
@@ -303,7 +315,7 @@ function extractPage(doc, pageUrl, res, site) {
     for (const s of Array.from(doc.querySelectorAll('style'))) if (/@import\s+(url\(\s*)?["']?http:\/\//i.test(s.textContent || '')) { p.mixed++; p.mixedActive++; }
   }
   // GEO (AI-citation readiness) on the untouched document
-  try { p.geo = SeoGeo.page(doc, pageUrl, { html: res.body || '', schema: sc.errors.length ? sc.objs.concat([{ '@type': '__error' }]) : sc.objs, utility: UTILITY.test(safeDecode(pageUrl) + ' ' + (p.title || '')) }); } catch (e) { p.geoError = String(e.message || e).slice(0, 100); }
+  try { p.geo = SeoGeo.page(doc, pageUrl, { html: res.body || '', schema: sc.errors.length ? sc.objs.concat([{ '@type': '__error' }]) : sc.objs, utility: isUtilityPage(pageUrl, p.title) }); } catch (e) { p.geoError = String(e.message || e).slice(0, 100); }
   // phone numbers a visitor can read or tap, and those of the business markup. Numbers inside scripts are no phone numbers.
   for (const el of Array.from(doc.querySelectorAll('script,style,template,noscript'))) el.remove();
   for (const n of phonesInText(textOf(doc.body || html))) phones.add(n);
@@ -324,10 +336,11 @@ function extractPage(doc, pageUrl, res, site) {
   p.lists = root.querySelectorAll('ul,ol').length; p.tables = root.querySelectorAll('table').length;
   const heads = Array.from(root.querySelectorAll('h2,h3,h4')); p.cards = heads.filter((h) => h.querySelector('a[href]') || (h.closest && h.closest('a[href]'))).length; p.list = p.cards >= 4 && p.cards * 5 >= heads.length * 3; // a list of articles or services, not one of them
   p._grams = gramsOf(text);
+  p._media = new Set(Array.from(root.querySelectorAll('img,iframe,video,source')).map((e) => cleanUrl(attr(e, 'data-src') || attr(e, 'data-lazy-src') || attr(e, 'src') || '', base)).filter(Boolean));
   // An app: the page has an empty place for a program, and the program. Its server may send all of the page, an outline of it, or nothing.
   p.app = !!doc.querySelector(APP_ROOT) && /<script\b[^>]*(type\s*=\s*["']?module|src\s*=\s*["'][^"']*(main|app|index|bundle|chunk|runtime|vendor)[^"'\/]*\.m?js)/i.test(res.body || ''); p.seen = visibleWords(res.body || '');
   // Empty until JavaScript runs: this checker reads what the server sends, so it can say nothing about the content.
-  p.shell = !!(p.geo && p.geo.m.bodyWords < 25) && !p.imgs && /<script\b/i.test(res.body || '') && Array.from((doc.body || html).children).some((e) => /^(div|main|section)$|-/i.test(e.tagName) && !textOf(e) && !e.querySelector('h1,p,a'));
+  p.shell = !!(p.geo && p.geo.m.bodyWords < 25) && !p.imgs && /<script\b/i.test(res.body || '') && (!(doc.body || html).querySelector('h1,h2,p,a,form,table,ul') || Array.from((doc.body || html).children).some((e) => /^(div|main|section)$|-/i.test(e.tagName) && !textOf(e) && !e.querySelector('h1,p,a')));
   return p;
 }
 
@@ -366,16 +379,36 @@ export async function pageSpeed(url, key, strategy = 'mobile') {
 
 // ---------- can the website be read at all? ----------
 const CHECK_PAGE = /_cf_chl_opt|sgcaptcha|imunify360|_incapsula_resource|captcha-delivery\.com|px-captcha|sucuri_cloudproxy|<title>\s*(just a moment|attention required|checking your browser|one moment, please|access denied|security check|ddos-guard|robot challenge|bot verification|verifying)/i;
-const HOST_PAGE = /cgi-sys\/(suspendedpage|defaultwebpage)\.cgi|<title>\s*(account suspended|account has been suspended|this account has been suspended|website suspended|site suspended|bandwidth limit exceeded)/i;
-const visibleWords = (html) => (String(html).replace(/<!--[\s\S]*?-->/g, ' ').replace(/<(script|style|noscript|template|svg|title)\b[\s\S]*?<\/\1\s*>/gi, ' ').replace(/<[^<>]*>/g, ' ').match(/[\p{L}\p{N}]+/gu) || []).length;
+const HOST_PAGE = /cgi-sys\/suspendedpage\.cgi|<title>\s*(account suspended|account has been suspended|this account has been suspended|website suspended|site suspended|bandwidth limit exceeded)/i;
+const SERVER_PAGE = /cgi-sys\/defaultwebpage\.cgi|<title>\s*(welcome to (nginx|openresty|centos)|apache2? .{0,24}default page|(apache )?http server test page|test page for the (apache|nginx|http)|iis windows|iis\d|index of \/|default web ?site page|domain default page|web server'?s default page|it works!?\s*<)/i;
+const FOR_SALE = /\b(domain( name)?|\S+\.[a-z]{2,}) (is|may be) (now )?for sale\b|\bbuy this domain\b|\b(domain|website|page) is parked\b|\bparked (free|domain)\b|\bget this domain\b|\bthis domain( name)? (has )?expired\b|(?:النطاق|الدومين)\s+(?:معروض\s+)?للبيع/i;
+const SOON = /^\W*(launching soon|coming soon|we are coming soon|(site |website )?under (construction|maintenance)|maintenance( mode)?|opening soon|قريباً?|(الموقع )?(قيد|تحت) (الإنشاء|الانشاء|التطوير|الصيانة|التحديث)|الموقع قريباً?)\W*$/i;
+/** Places where many small businesses have a page. The place is not a website of theirs. */
+const PLATFORM = /(^|\.)(facebook\.com|fb\.com|fb\.me|instagram\.com|twitter\.com|x\.com|tiktok\.com|youtube\.com|youtu\.be|linkedin\.com|snapchat\.com|wa\.me|whatsapp\.com|t\.me|linktr\.ee|g\.page|goo\.gl)$|^((www|maps|search|share)\.)?google\.[a-z.]+$/i;
+const visibleText = (html) => String(html).replace(/<!--[\s\S]*?-->/g, ' ').replace(/<(script|style|noscript|template|svg|title)\b[\s\S]*?<\/\1\s*>/gi, ' ').replace(/<[^<>]*>/g, ' ').replace(/\s+/g, ' ');
+const visibleWords = (html) => (visibleText(html).match(/[\p{L}\p{N}]+/gu) || []).length;
+/** The other address a page without text of its own shows in a frame: frames of a frameset, or one iframe and nothing else. */
+function framedPage(html, url) {
+  const x = String(html).replace(/<!--[\s\S]*?-->/g, '').replace(/<(noscript|script|style|template)\b[\s\S]*?<\/\1\s*>/gi, ''); const src = (tag) => [...x.matchAll(new RegExp(`<${tag}\\b[^>]*?\\bsrc\\s*=\\s*["']?([^"'\\s>]+)`, 'gi'))].map((m) => cleanUrl(m[1].replace(/&amp;/g, '&'), url)).filter(Boolean);
+  if (visibleWords(html) >= 25) return null; const f = /<frameset\b/i.test(x) ? src('frame') : []; if (f.length) return f[0];
+  const i = src('iframe'); return i.length === 1 && !/<(img|h1|form|table|video)\b|\bid\s*=\s*["']?(root|app|__next|__nuxt)\b/i.test(x) ? i[0] : null;
+}
 /** Why an answer is not the website: a refusal, an error, a check for robots, a page of the hosting company, nothing at all. null = it can be read. */
 export function notTheSite(r) {
+  const at = r.finalUrl || r.url; if (at && PLATFORM.test(new URL(at).host)) return `the address leads to a page on ${new URL(at).host.replace(/^www\./, '')}, not to a website of its own`;
   if (r.status === 202 || (REFUSED.has(r.status) && r.status)) return `it refused our checker (answer ${r.status}). A firewall often does that to every robot it does not know, so this says nothing about visitors: open the website in a browser`;
   if (isDead(r.status)) return `its home page answers with an error (${r.status}). Open it in a browser: if visitors see the error too, this is the first thing to repair`;
   if (r.status !== 200) return `it answers with status ${r.status}`;
   if (!r.isHtml) return `its home page is not a web page (${r.ct || 'no content type'})`;
-  if (visibleWords(r.body) >= 120) return null;
+  if (SERVER_PAGE.test(r.body) && (visibleWords(r.body) < 700)) return 'the server shows its own first page in place of the website: the hosting is there, but no website has been put on it, or the domain is not connected to it';
+  if (visibleWords(r.body) >= 250) return null;
   if (HOST_PAGE.test(r.body)) return 'the hosting company shows a page of its own in place of the website (account suspended)';
+  const title = ((/<title[^>]*>([\s\S]*?)<\/title>/i.exec(r.body) || [])[1] || '').replace(/\s+/g, ' ').trim(); const heads = [...r.body.matchAll(/<h[12]\b[^>]*>([\s\S]*?)<\/h[12]>/gi)].map((m) => m[1].replace(/<[^<>]*>/g, ' ').replace(/\s+/g, ' ').trim());
+  if (FOR_SALE.test(title + ' ' + visibleText(r.body))) return 'a page of a domain seller stands there: the domain is for sale or parked. If it is the address of the business, its registration may have ended';
+  const inside = new Set([...r.body.matchAll(/<a\b[^>]*?\bhref\s*=\s*["']?([^"'\s>#]+)/gi)].map((m) => cleanUrl(m[1], at)).filter((u) => u && at && sameSite(new URL(u).host, new URL(at).host) && keyOf(u) !== keyOf(at)).map(keyOf));
+  if (inside.size < 3 && [...title.split(/\s[|–—:·-]\s/), ...heads].some((x) => SOON.test(x))) return 'its home page says that the website is not open yet ("coming soon", "under construction")';
+  const frame = at ? framedPage(r.body, at) : null; if (frame) return `its home page has no text of its own, it only shows ${frame} in a frame. Google reads that page at its own address, so the domain itself has nothing to show`;
+  if (visibleWords(r.body) >= 120) return null;
   if (CHECK_PAGE.test(r.body)) return 'a check for robots stands in front of it ("Just a moment ..."), and our checker does not try to pass it. Open the website in a browser';
   return visibleWords(r.body) || /<(script|img|iframe|frame|video|object|embed)\b/i.test(r.body) ? null : 'its home page is empty';
 }
@@ -466,7 +499,7 @@ export async function runAudit(opts, env) {
       if (r.error) pg.error = r.error;
       if (!sameSite(new URL(r.finalUrl).host, site.host)) pg.offsite = true;
       const fk = keyOf(r.finalUrl);
-      if (pg.redirected && finals.has(fk)) pg.dupOf = r.finalUrl; // redirect to a page we already have
+      if (finals.has(fk)) pg.dupOf = r.finalUrl; // a page we already have, also when a redirect led to it first
       else if (r.status === 200 && r.isHtml && CHECK_PAGE.test(r.body) && visibleWords(r.body) < 120) { pg.status = 403; pg.isHtml = false; } // a check for robots in place of the page
       else if (r.isHtml && r.body && r.status < 400 && !pg.offsite) {
         finals.add(fk); seen.add(fk);
@@ -513,6 +546,10 @@ export async function runAudit(opts, env) {
     }));
     part.forEach((c) => { checked.push(c); status.set(c.url, c); });
   }
+  // An address that only canonical tags name: is there a page at all?
+  const unread = [...new Set(pages.filter((pg) => pg.canonical && sameSite(new URL(pg.canonical).host, site.host)).map((pg) => toSite(pg.canonical)))].filter((t) => !status.has(t) && !status.has(keyOf(t)) && okToCrawl(t, true)).slice(0, 10);
+  for (let i = 0; i < unread.length; i += o.concurrency) { stop(); await Promise.all(unread.slice(i, i + o.concurrency).map(async (t) => { const g = await fetchPage(t, env, { timeout: 15000 }); status.set(t, { url: t, status: g.status, final: g.finalUrl }); })); }
+  for (const pg of pages) if (pg.canonical && sameSite(new URL(pg.canonical).host, site.host)) { const t = toSite(pg.canonical); const s = status.get(t) || status.get(keyOf(t)); if (s && isDead(s.status)) pg.canonicalDead = true; }
   const broken = []; const brokenSeen = new Set(); const viaRedirect = new Set(); const slashless = (x) => x.replace(/\/+(?=$|\?)/, '');
   for (const pg of pages) for (const l of pg._internal || []) {
     const t = toSite(l); const s = status.get(t) || status.get(keyOf(t));
@@ -545,7 +582,7 @@ export async function runAudit(opts, env) {
   R.orphans = R.orphans.slice(0, 50);
   // Pages the website links to or lists, and robots.txt closes to Google.
   const wanted = new Set([...sm.urls.map(toSite), ...pages.flatMap((pg) => (pg._internal || []).map(toSite))]); R.closedPages = [];
-  if (robotsTxt) for (const u of wanted) { const x = new URL(u); if (!sameSite(x.host, site.host) || SKIP_EXT.test(x.pathname) || SKIP_PATH.test(x.pathname) || (x.search && !ownPage(x)) || ARCHIVE.test(x.pathname + x.search) || UTILITY.test(safeDecode(x.pathname))) continue; if (!robotsAllowed(googleRules, x.pathname + x.search)) R.closedPages.push(u); }
+  if (robotsTxt) for (const u of wanted) { const x = new URL(u); if (!sameSite(x.host, site.host) || SKIP_EXT.test(x.pathname) || SKIP_PATH.test(x.pathname) || (x.search && !ownPage(x)) || ARCHIVE.test(safeDecode(x.pathname) + x.search) || isUtilityPage(u)) continue; if (!robotsAllowed(googleRules, x.pathname + x.search)) R.closedPages.push(u); }
   R.closedShare = wanted.size ? R.closedPages.length / wanted.size : 0; R.closedListed = R.closedPages.filter((u) => sm.urls.some((x) => keyOf(toSite(x)) === keyOf(u))).length; R.closedPages = R.closedPages.slice(0, 50);
   // scripts, styles and images that robots.txt hides from Google
   const blockedRes = new Set();
@@ -707,6 +744,9 @@ const VARIANTS = {
   'noindex:listed': ['Pages in the sitemap that are hidden from Google (noindex)', 'صفحات مذكورة في خريطة الموقع لكنها مخفية عن جوجل (noindex)', 'The sitemap asks Google to show them and noindex forbids it. Remove noindex, or take them out of the sitemap.', 'خريطة الموقع تطلب إظهارها ووسم noindex يمنع ذلك. احذف noindex، أو احذف الصفحات من الخريطة.'],
   'js_only:outline': ['Pages that JavaScript builds: the server sends only an outline (menu, heading, a sentence)', 'صفحات يبنيها جافاسكربت: يرسل الخادم مخططاً قصيراً فقط (القائمة والعنوان وجملة)', RULES.js_only[6].replace('saw an empty page', 'saw only the outline'), RULES.js_only[7].replace('ورأت صفحة فارغة', 'ورأت المخطط فقط')],
   'pages_error:most': ['Most pages of the website do not open', 'أغلب صفحات الموقع لا تفتح', 'These addresses answer with an error, for visitors and for Google. Ask the hosting company or the developer today.', 'تعطي هذه الروابط خطأً للزائر ولجوجل. تواصل اليوم مع شركة الاستضافة أو المطور.'],
+  'canonical_other:dead': ['Canonical tags name a page that does not open ({x})', 'وسم canonical يذكر صفحة لا تفتح ({x})', 'The tag tells Google that the original stands at an address that answers with an error, so Google has to choose an address by itself. Let every page name its own address.', 'يقول الوسم لجوجل إن الأصل في عنوان يعطي خطأً، فتضطر جوجل إلى اختيار العنوان بنفسها. اجعل كل صفحة تذكر عنوانها هي.'],
+  'canonical_cross:sub': ['Canonical tags tell Google that the original pages stand at {x}, not at {y}', 'وسم canonical يقول لجوجل إن الصفحات الأصلية في {x} وليس في {y}', 'If {x} is a copy for tests or an old address, let every page name its own address at {y}. Otherwise Google may show the other address, or none.', 'إذا كان {x} نسخة تجريبية أو عنواناً قديماً فاجعل كل صفحة تذكر عنوانها في {y}. وإلا فقد تعرض جوجل العنوان الآخر أو لا تعرض شيئاً.'],
+  'canonical_missing:two': ['Pages with two canonical tags that name different addresses', 'صفحات فيها وسما canonical يذكران عنوانين مختلفين', 'Two SEO plug-ins often cause this. Keep one tag that names the address of the page itself: with two, Google may ignore both.', 'تسبب ذلك غالباً إضافتان للسيو. أبقِ وسماً واحداً يذكر عنوان الصفحة نفسها: مع وسمين قد تتجاهل جوجل كليهما.'],
   'no_viewport:fixed': ['Pages with a fixed desktop width on phones', 'صفحات بعرض ثابت لسطح المكتب على الجوال', 'Write width=device-width in the viewport tag. With a fixed width the phone shrinks the page.', 'اكتب width=device-width في وسم viewport. العرض الثابت يجعل الجوال يصغّر الصفحة.'],
   'title_length:generic': ['Titles that do not say what the page offers (like "Home")', 'عناوين لا توضح ما تقدمه الصفحة (مثل «الرئيسية»)', 'Name the business, the service and the city. Google may write its own title for a page like this.', 'اذكر اسم النشاط والخدمة والمدينة. قد تكتب جوجل عنواناً من عندها لصفحة كهذه.'],
   'lcp_slow:field': ['Main content loads slowly for real visitors (LCP {x} s, last 28 days)', 'المحتوى الرئيسي يُحمَّل ببطء عند الزوار الحقيقيين (LCP {x} ثانية، آخر 28 يوماً)', RULES.lcp_slow[6], RULES.lcp_slow[7]],
@@ -742,7 +782,7 @@ function analyze(R, rawPages) {
   const hc = R.hostChecks; const siteWide = (id, ...rest) => { if (known) add(id, null, ...rest); };
   const home = rawPages[0] || {}; const pathOf = (p) => { try { const x = new URL(p.final || p.url); return safeDecode(x.pathname + x.search); } catch (e) { return ''; } };
   // Contact, legal and shop pages, by their address or by a title that says nothing else ("تواصل معنا" as a call at the end of a service title does not count).
-  const isUtility = (p) => UTILITY.test(pathOf(p)) || ((x) => UTILITY.test(x) && x.split(/\s+/).length <= 4)((p.title || '').split(/\s[|–—:-]\s/)[0].trim());
+  const isUtility = (p) => isUtilityPage(p.final || p.url, p.title);
   // technical
   if (!R.site.https) add(hc && hc.httpsWorks ? 'http_no_redirect' : 'not_https');
   if (hc && R.site.https && hc.httpOpens) add('http_no_redirect');
@@ -769,17 +809,46 @@ function analyze(R, rawPages) {
     const menu = new Set((home._menu || []).map(keyOf)); const fromHome = new Set((home._internal || []).map(keyOf)); const inMenu = shut.filter((p) => menu.has(keyOf(p.url))); const near = shut.filter((p) => fromHome.has(keyOf(p.url)));
     if (listed.length) add('noindex', listed.map((p) => p.url), {}, 'high', 'listed'); else if (inMenu.length) add('noindex', inMenu.map((p) => p.url), {}, 'high', 'menu'); else if (near.length) add('noindex', near.map((p) => p.url), {}, 'medium', 'home'); else add('noindex', hidden.map((p) => p.url));
   }
+  // What most pages show (a bar with the address, a list of services) says nothing about whether two of them are the same page: only the rest is compared.
+  const often = new Map(); for (const p of pages) for (const g of [...(p._grams || []), ...(p._media || [])]) often.set(g, (often.get(g) || 0) + 1); const rare = (g) => pages.length < 4 || often.get(g) <= pages.length * 0.6;
+  const itsOwn = new Map(pages.map((p) => [p, { text: new Set([...(p._grams || [])].filter(rare)), media: new Set([...(p._media || [])].filter(rare)) }]));
+  const near = (x, y) => Math.abs(x.size - y.size) <= 0.05 * Math.max(x.size, y.size); const inBoth = (x, y) => [...x].filter((g) => y.has(g)).length;
+  /** 0 to 1: how much of the text two pages have in common; null when neither has enough text of its own to say. */
+  const alike = (a, b) => { const x = itsOwn.get(a); const y = itsOwn.get(b); const t = shared(x.text, y.text); return t != null ? t : Math.max(x.text.size, y.text.size) >= 12 ? 0 : null; };
+  const samePage = (a, b) => {
+    const x = itsOwn.get(a); const y = itsOwn.get(b); const pics = Math.max(x.media.size, y.media.size); const pictures = pics ? inBoth(x.media, y.media) / pics : null; const t = alike(a, b);
+    if (t != null) return t >= 0.95 && near(x.text, y.text) && (pictures == null || pics < 3 || pictures >= 0.5);
+    return pictures != null && pics >= 2 && pictures >= 0.9; // hardly any text of its own: the pictures and videos say it
+  };
   // Canonical tags. The same page can have a second address; another page with other content must not be named as the original.
   const at = new Map(); for (const p of pages) for (const k of [keyOf(p.url), keyOf(p.final || p.url)]) if (!at.has(k)) at.set(k, p); const me = (p) => keyOf(p.final || p.url);
-  const wrong = []; const names = new Map(); for (const p of pages) { if (!p.canonical || PAGED.test(p.url) || keyOf(p.canonical) === me(p) || stemOf(keyOf(p.canonical)) === stemOf(me(p))) continue; const t = at.get(keyOf(p.canonical)); const part = t ? shared(p._grams, t._grams) : null; if (t && t !== p && (part != null ? part < 0.5 || (part < 0.95 && t.title !== p.title) : t === home && t.title !== p.title && p.words > 0)) { wrong.push(p); names.set(t.final || t.url, (names.get(t.final || t.url) || 0) + 1); } }
-  const target = [...names].sort((a, b) => b[1] - a[1])[0]; if (wrong.length) add('canonical_other', wrong.map((p) => p.url), { x: safeDecode(target[0]) }, wrong.length >= 3 || wrong.length * 4 >= pages.length ? 'high' : 'medium');
-  // One page at two addresses, both in use: linked, or listed in the sitemap.
+  const wrong = []; const names = new Map(); for (const p of pages) {
+    if (!p.canonical || PAGED.test(p.url) || keyOf(p.canonical) === me(p) || stemOf(keyOf(p.canonical)) === stemOf(me(p))) continue; const t = at.get(keyOf(p.canonical)); if (!t || t === p) continue; const part = alike(p, t);
+    if (part != null ? part < 0.5 || (part < 0.95 && t.title !== p.title) : t === home && t.title !== p.title && p.words > 0) { wrong.push(p); names.set(t.final || t.url, (names.get(t.final || t.url) || 0) + 1); }
+  }
+  const lost = pages.filter((p) => p.canonicalDead && !p.noindex); const target = [...names].sort((a, b) => b[1] - a[1])[0];
+  if (wrong.length) add('canonical_other', wrong.map((p) => p.url), { x: safeDecode(target[0]) }, wrong.length >= 3 || wrong.length * 4 >= pages.length ? 'high' : 'medium');
+  else if (lost.length) add('canonical_other', lost.map((p) => p.url), { x: safeDecode(lost[0].canonical) }, 'medium', 'dead');
+  // One page at two addresses, both in use: linked, or listed in the sitemap. When the canonical tag of one names the other, that is settled the way Google asks.
   const twins = []; const second = new Set(); const used = new Set(rawPages.flatMap((p) => (p._internal || []).map(keyOf))); const live = (p) => p === home || p.inSitemap || used.has(keyOf(p.url));
-  for (let i = 0; i < pages.length; i++) for (let j = i + 1; j < pages.length; j++) { const a = pages[i]; const b = pages[j]; if (second.has(b) || second.has(a) || a.title !== b.title || a.lang !== b.lang || !live(a) || !live(b)) continue; const part = shared(a._grams, b._grams); if (part != null && part >= 0.95 && Math.abs(a._grams.size - b._grams.size) <= 0.05 * a._grams.size) { second.add(b); twins.push(b); a.twin = true; b.twinOf = a.final || a.url; } }
+  // /library/ and /library-ar/ with the same text: the translation is missing, "choose one address" would be the wrong advice.
+  const speaks = (p) => (/(^|[/_-])(ar|arabic)([/_-]|$|\.)|[?&](lang|language|locale|hl)=ar/i.test(pathOf(p)) ? 'ar' : /(^|[/_-])(en|english)([/_-]|$|\.)|[?&](lang|language|locale|hl)=en/i.test(pathOf(p)) ? 'en' : null); const untranslated = (p) => { const l = speaks(p); return (l === 'ar' && p.ar < 0.2) || (l === 'en' && p.ar > 0.6); };
+  for (let i = 0; i < pages.length; i++) for (let j = i + 1; j < pages.length; j++) {
+    const a = pages[i]; const b = pages[j]; if (second.has(b) || second.has(a) || a.title !== b.title || a.lang !== b.lang || !live(a) || !live(b) || !samePage(a, b) || untranslated(a) || untranslated(b)) continue;
+    second.add(b); a.twin = true; b.twinOf = a.final || a.url; if (!(b.canonical && at.get(keyOf(b.canonical)) === a) && !(a.canonical && at.get(keyOf(a.canonical)) === b)) twins.push(b);
+  }
   add('address_twice', twins.map((p) => `${p.final || p.url}  =  ${p.twinOf}`));
-  const moved = pages.filter((p) => p.canonical && new URL(p.canonical).host.toLowerCase() !== R.site.host.toLowerCase() && siteName(new URL(p.canonical).host) === siteName(R.site.host)); if (hc && hc.altRedirects && moved.length) add('canonical_redirect', moved.map((p) => p.url), { x: hc.altHost, y: R.site.host });
-  add('canonical_missing', pick((p) => !p.canonical && !p.noindex));
-  add('canonical_cross', pick((p) => p.canonical && siteName(new URL(p.canonical).host) !== siteName(R.site.host)));
+  // The host a canonical tag names: www or not, http or https, a copy for tests, another website.
+  const hostIn = (p) => new URL(p.canonical).host.toLowerCase(); const mine = R.site.host.toLowerCase(); const tagged1 = pages.filter((p) => p.canonical); const urls = (list) => list.map((p) => p.url);
+  const alt = tagged1.filter((p) => hostIn(p) !== mine && sameSite(hostIn(p), mine)); const plain = R.site.https ? tagged1.filter((p) => hostIn(p) === mine && /^http:/i.test(p.canonical)) : [];
+  if (hc && hc.altRedirects && alt.length) add('canonical_redirect', urls(alt), { x: hc.altHost, y: R.site.host }); else if (hc && hc.httpRedirects && plain.length) add('canonical_redirect', urls(plain), { x: 'http://' + mine, y: 'https://' + mine });
+  const abroad = tagged1.filter((p) => !sameSite(hostIn(p), mine)); const other = abroad.filter((p) => siteName(hostIn(p)) !== siteName(mine)); 
+  if (other.length) add('canonical_cross', urls(other));
+  else if (abroad.length) { // an Arabic part on ar.clinic.com is a normal choice; a copy for tests is not, and neither is another address for every page
+    const x = hostIn(abroad[0]); const forTests = /^(staging|stage|dev|develop|test|testing|demo|beta|old|new|preview|tmp|temp|sandbox|backup)\d*[.-]/.test(x);
+    if (forTests || (abroad.length >= 3 && abroad.length * 2 >= pages.length)) add('canonical_cross', urls(abroad), { x, y: mine }, forTests ? 'high' : 'medium', 'sub');
+  }
+  const twoTags = pages.filter((p) => p.canonicals > 1 && !p.noindex); if (twoTags.length) add('canonical_missing', urls(twoTags), {}, 'low', 'two'); else add('canonical_missing', pick((p) => !p.canonical && !p.noindex));
   const times = pages.map((p) => p.ms).filter((x) => x != null).sort((x, y) => x - y); const middle = times[Math.floor(times.length / 2)];
   if (times.length >= 5 && middle > 1800) addCount('slow_server', times.length, { x: (middle / 1000).toFixed(1), n: times.length });
   const active = pick((p) => p.mixedActive > 0); if (active.length) add('mixed_content', active); else add('mixed_content', pick((p) => p.mixed > 0), {}, 'low', 'media');
@@ -795,7 +864,7 @@ function analyze(R, rawPages) {
   if (!R.sitemap.hreflang && inArabic.some((p) => { const o = partner(p); return o && !tagged(p) && !tagged(o); })) add('no_hreflang');
   if (!issues.some((i) => i.id === 'host_duplicate')) add('host_mixed_links', pick((p) => p.hostMix > 0)); // the same cause is told once
   add('deep_pages', pick((p) => p.depth != null && p.depth > 3));
-  if (R.orphans && R.orphans.length) addCount('orphan_pages', R.orphans.length, { x: R.orphans.length }, R.orphans);
+  if (R.orphans && R.orphans.length) addCount('orphan_pages', R.orphans.length, { x: R.orphans.length }, R.orphans, R.orphans.length < 3 ? 'low' : undefined);
   if (R.blockedResources && R.blockedResources.length) addCount('resources_blocked', R.blockedResources.length, { x: R.blockedResources.length }, R.blockedResources.map((r) => R.site.origin + r));
   // on-page
   add('title_missing', pick((p) => !p.title));
@@ -803,7 +872,8 @@ function analyze(R, rawPages) {
   // A second address of the same page is told as such (address_twice).
   const copies = new Set(wrong); const own = pages.filter((p) => !p.noindex && !PAGED.test(p.url) && !second.has(p) && (!p.canonical || copies.has(p) || stemOf(keyOf(p.canonical)) === stemOf(me(p))));
   const dup = (field) => { const said = (p) => (p[field] || '').trim().toLowerCase(); const m = new Map(); own.forEach((p) => { const v = said(p); if (v) m.set(v, (m.get(v) || 0) + 1); }); return own.filter((p) => said(p) && m.get(said(p)) > 1).map((p) => p.url); };
-  add('title_duplicate', dup('title'));
+  const sameTitle = dup('title'); const byTitle = new Map(); for (const p of own) if (p.title) byTitle.set(p.title, (byTitle.get(p.title) || 0) + 1); const top1 = Math.max(0, ...byTitle.values());
+  add('title_duplicate', sameTitle, {}, top1 >= 4 && top1 * 10 >= own.length * 6 ? 'high' : undefined); // one title for (nearly) the whole website: no page says what it is about
   const dull = pick((p) => p.title && !p.noindex && GENERIC_TITLE.test(p.title.trim()));
   if (dull.length) add('title_length', dull, {}, 'low', 'generic'); else add('title_length', pick((p) => p.title && (p.title.length < 15 || p.title.length > 65)));
   add('desc_missing', pick((p) => !p.desc && !p.noindex));
@@ -818,7 +888,7 @@ function analyze(R, rawPages) {
   // content (shown, not scored)
   add('thin_content', pages.filter((p) => !p.noindex && p.words < 300 && !isUtility(p)).map((p) => p.url));
   const indexable = Math.max(pages.filter((p) => !p.noindex).length, R.sitemap.urls);
-  if (indexable < 10 && R.crawl.complete) siteWide('few_pages', { x: indexable });
+  if (indexable < 10 && R.crawl.complete && R.crawl.skipped < 3) siteWide('few_pages', { x: indexable });
   const articleData = (p) => [...(p._top || [])].filter((o) => typesOf(o).some((t) => ARTICLE_TYPES.includes(t))); // markup of the page itself, not of an article it mentions
   // An article: a page inside a blog folder, or with the data of a post. Some plug-ins put "Article" on every page, the home page too: then it proves nothing.
   const isRoot = (p) => /^\/((ar|en|arabic|english)([-_][a-z]{2})?\/?)?(index\.\w+)?(\?|$)/i.test(pathOf(p)); const everywhere = isRoot(home) && articleData(home).length > 0; const menu = new Set((home._menu || []).map(keyOf));
@@ -919,7 +989,7 @@ export function applyPsi(R, psi) {
 
 export function summarize(R) {
   return {
-    site: R.site.final, grade: R.grade, scores: R.scores, points: R.points, scoring: R.scoring, critical: R.critical, coverage: R.coverage, pages: R.crawl.fetched, sitemapUrls: R.sitemap.urls, durationSec: R.durationSec,
+    site: R.site.final, grade: R.grade, scores: R.scores, points: R.points, small: R.small, cap: R.cap, scoring: R.scoring, critical: R.critical, coverage: R.coverage, pages: R.crawl.fetched, sitemapUrls: R.sitemap.urls, durationSec: R.durationSec,
     psi: R.psi && !R.psi.error ? { performance: R.psi.performance, lcp: R.psi.lcp, cls: R.psi.cls, tbt: R.psi.tbt, seo: R.psi.seo } : R.psi,
     entity: R.entity, robots: R.robots, quickWins: R.quickWins, geo: R.geo,
     issues: R.issues.map((i) => ({ id: i.id, sev: i.sev, count: i.count, en: i.en })), stats: R.stats,
