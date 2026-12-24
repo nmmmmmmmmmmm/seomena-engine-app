@@ -956,7 +956,7 @@ function analyze(R, rawPages) {
   add('geo_no_quotes', gpick((p) => p.geo.m.words >= 400 && p.geo.m.quotes === 0));
   add('geo_not_answer_first', gpick((p) => isArticle(p) && !p.geo.m.topicEarly));
   add('geo_long_paragraphs', gpick((p) => p.geo.m.longParas > 0));
-  const stuffed = gp.filter((p) => p.geo.m.stuffing);
+  const stuffed = pages.filter((p) => p.geo && p.geo.m.stuffing && !p.noindex);
   add('geo_stuffing', stuffed.map((p) => p.url), stuffed.length ? { x: stuffed[0].geo.m.topTerm, n: stuffed[0].geo.m.topCount } : {});
   add('geo_promo', gpick((p) => p.geo.m.words && p.geo.m.promo / p.geo.m.words * 100 > 1.2));
   add('no_author', gpick((p) => isArticle(p) && !p.geo.m.author));

@@ -127,8 +127,8 @@ export const SeoGeo = (() => {
   const BIDI = /\u202E[^\u202C]*\p{L}|\u202D[^\u202C]*\p{L}/u;
   const ZWRUN = /[\u200B\u200C\u200D\u2060\uFEFF]{12,}/; // a hidden message needs a long run; page builders leave two or three
   const FLAT = /(?:^|;)\s*(?:max-)?(?:height|width)\s*:\s*[01](?:px)?\s*(?:!important)?\s*(?:;|$)/i; // 0 or 1 px high; only with overflow:hidden
-  const HIDE_STYLE = /display\s*:\s*none|visibility\s*:\s*hidden|font-size\s*:\s*0(?:px|em|rem|pt)?\s*(;|$)|opacity\s*:\s*0(?:\.0+)?\s*(;|$)|(?:left|top|text-indent|margin-left)\s*:\s*-\d{3,}px|clip\s*:\s*rect\(\s*0|transform\s*:\s*scale\(\s*0\s*\)/i;
-  const AWAY = /font-size\s*:\s*0(?:px|em|rem|pt)?\s*(;|$)|(?:left|top|right|text-indent|margin-left)\s*:\s*-\d{3,}px|clip\s*:\s*rect\(\s*0/i;
+  const HIDE_STYLE = /display\s*:\s*none|visibility\s*:\s*hidden|font-size\s*:\s*(?:0(?:px|em|rem|pt)?|[01](?:\.\d+)?px)\s*(;|!|$)|opacity\s*:\s*0(?:\.0+)?\s*(;|$)|(?:left|top|text-indent|margin-left)\s*:\s*-\d{3,}px|clip\s*:\s*rect\(\s*0|transform\s*:\s*scale\(\s*0\s*\)/i;
+  const AWAY = /font-size\s*:\s*(?:0(?:px|em|rem|pt)?|[01](?:\.\d+)?px)\s*(;|!|$)|(?:left|top|right|text-indent|margin-left)\s*:\s*-\d{3,}px|clip\s*:\s*rect\(\s*0/i;
   const OFF = /(?:^|[;\s])(?:left|top|right|text-indent|margin-left|margin-top)\s*:\s*-(?:\d{3,}(?:\.\d+)?(?:px|em|rem)|[1-9]\d{2,}(?:%|vw|vh))/i; const ZERO = /(?=.*(?:^|[;\s])(?:max-)?height\s*:\s*[01](?:px)?\s*(?:!important)?\s*(?:;|$))(?=.*(?:^|[;\s])(?:max-)?width\s*:\s*[01](?:px)?\s*(?:!important)?\s*(?:;|$))/i;
   const HIDE_CLASS = /(^|\s)(hidden|d-none|hide|is-hidden|visually-hidden|sr-only|screen-reader-text|invisible)(\s|$)/i;
   const UI_WIDGET = /(accordion|collapse|tab|panel|faq|answer|modal|dialog|dropdown|menu|drawer|offcanvas|popup|tooltip|carousel|slide|mobile-nav|navbar|cookie)/i;
@@ -157,16 +157,24 @@ export const SeoGeo = (() => {
     const main = doc.querySelector('main') || doc.querySelector('[role=main]'); if (main) return main; const a = doc.querySelectorAll('article'); if (a.length !== 1) return null; if (a[0].querySelector('h1')) return a[0];
     const count = (el) => piecesOf(el, NO_FURNITURE).reduce((n, p) => n + wordsOf(p.x).length, 0); return count(a[0]) * 2 >= count(doc.body || doc.documentElement) ? a[0] : null;
   }
-  /** The phrase of two words that comes back most: { words, phrase, n, share }, share = its part of all words. */
+  /** The phrase that comes back most: { words, phrase, n, share, size }, share = its part of all words. Two words, or four to five when such a long phrase is repeated beyond what is natural. */
   function repeated(pieces) {
-    let words = 0; const seen = new Map(); for (const { x } of pieces) { const raw = wordsOf(x); const W = raw.map(normAr); words += W.length; for (let i = 1; i < W.length; i++) { if (/^\d+$/.test(W[i]) || /^\d+$/.test(W[i - 1])) continue; const k = `${W[i - 1]} ${W[i]}`; const had = seen.get(k); if (had) had.n++; else seen.set(k, { n: 1, phrase: `${raw[i - 1]} ${raw[i]}` }); } }
-    let top = { n: 0, phrase: '' }; for (const v of seen.values()) if (v.n > top.n) top = v; return { words, ...top, share: words ? (2 * top.n) / words : 0 };
+    let words = 0; const seen = new Map(); const labels = new Set();
+    for (const { x } of pieces) {
+      const raw = wordsOf(x); const W = raw.map(normAr); if (W.length <= 6) { const k = W.map((w) => (/^\d+$/.test(w) ? '#' : w)).join(' '); if (labels.has(k)) continue; labels.add(k); } // «قبل العلاج» under 24 pictures and «35 دينار» in a price list are labels, not a text that repeats itself
+      words += W.length; for (const size of [2, 4, 5]) for (let i = size; i <= W.length; i++) { const part = W.slice(i - size, i); if (part.some((d) => /^\d+$/.test(d))) continue; const k = part.join(' '); const had = seen.get(k); if (had) had.n++; else seen.set(k, { n: 1, size, phrase: raw.slice(i - size, i).join(' ') }); }
+    }
+    let top = { n: 0, phrase: '', size: 2 }; let long = null; for (const v of seen.values()) { if (v.size === 2) { if (v.n > top.n) top = v; } else if (!long || v.n * v.size > long.n * long.size) long = v; }
+    const share = (v) => (words ? (v.size * v.n) / words : 0); if (long && stuffed({ ...long, share: share(long) })) top = long; return { words, ...top, share: share(top) };
   }
-  // Measured on 24 Dec 2026 on 795 pages of 29 clinic websites in Amman: on a natural page a phrase that stands 20 times or more takes up to 10% of the words.
-  const stuffed = (r) => r.n >= 20 && r.share >= 0.18;
+  // Measured on 24 Dec 2026 on 855 pages of 29 clinic websites in Amman: on a natural page a phrase of two words that stands 20 times or more takes up to 10% of the
+  // words, a phrase of four or five words that stands 15 times or more up to 16%. The limits are almost twice that.
+  const stuffed = (r) => (r.size > 2 ? r.n >= 15 && r.share >= 0.3 : r.n >= 20 && r.share >= 0.18);
   // Lines that people type into a search box ("best eye clinic in ...", "أفضل عيادة ... قريبة مني"). One of the 29 websites hid 89 short lines, 56 of them like
   // that; in all other hidden text of the sample it was one line at most.
   const SEARCHED = /(?<!\p{L})(best|top|cheap|cheapest|affordable|near me|أفضل|افضل|أرخص|ارخص|قريبة? مني)(?!\p{L})/iu;
+  /** Ten or more short phrases in a row, between commas or strokes: a list for machines when no visitor can see it. */
+  const inRow = (pieces) => pieces.map((p) => p.x.split(/[,،|•·;؛]/).filter((x) => { const n = wordsOf(x).length; return n >= 2 && n <= 9 && !/\d/.test(x); })).find((l) => l.length >= 10) || [];
   const searchLines = (pieces) => { const lines = pieces.flatMap((p) => p.x.split(/[,،|•·;؛]/)).filter((x) => { const n = wordsOf(x).length; return n >= 2 && n <= 9 && !/\d/.test(x); }); const hit = lines.filter((x) => SEARCHED.test(x)); return hit.length >= 10 && hit.length * 3 >= lines.length ? hit : []; };
 
   // Unreadable: Arabic saved in one encoding and read in another (Ø§Ù„, ÇáÚ), letters that became �, or code that was left on the page. Hashtags, prices,
@@ -225,9 +233,10 @@ export const SeoGeo = (() => {
       // Off the screen or no size at all: no button shows it again. One link with hardly any other words is enough there.
       if (gone && out.length && (words <= 12 || linkW * 2 >= words)) add('links', [...new Set(out.map((x) => x.h))].slice(0, 5).join(', '), true);
       if (words < 9) continue;
-      const plain = words >= 30 ? piecesOf(el, PLAIN) : []; const lines = searchLines(plain); const rep = repeated(plain); // a closed menu is full of links, a list of search phrases is not
-      if (lines.length) add('hidden', lines.slice(0, 3).map((x) => x.trim()).join(' | '), true); else if (stuffed(rep)) add('hidden', rep.phrase, true);
-      const sites = new Set(out.map((x) => x.h)).size; const away = flat || AWAY.test(css); // moved off the screen or made 0 px high: no button shows it again
+      const sites = new Set(out.map((x) => x.h)).size; const away = flat || gone || AWAY.test(css); // moved off the screen or made 0 px high: no button shows it again
+      // A closed menu is full of links, a list of search phrases is not. What is only closed (display:none) can be opened by a button this checker does not know: there only words of a search box count.
+      const plain = words >= 30 ? piecesOf(el, PLAIN) : []; const lines = searchLines(plain); const row = away ? inRow(plain) : []; const rep = away ? repeated(plain) : null;
+      if (lines.length || row.length) add('hidden', (lines.length ? lines : row).slice(0, 3).map((x) => x.trim()).join(' | '), true); else if (rep && stuffed(rep)) add('hidden', rep.phrase, true);
       if (sites >= (away ? 3 : 6) && out.length >= (away ? 3 : 10) && linkW * 2 >= words) add('links', [...new Set(out.map((x) => x.h))].slice(0, 5).join(', '), true);
     }
     if (planted.size) { add('hack', [...planted].slice(0, 5).join(', '), true); risks.splice(risks.findIndex((r) => r.type === 'links') >>> 0, 1); }

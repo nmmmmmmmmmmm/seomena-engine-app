@@ -227,6 +227,15 @@ test('orders to AI tools: caught in the open and in hidden places, not in a quot
   for (const fine of said) { assert.deepEqual(risks(`<main><p>${fine}</p></main>`), [], fine); assert.deepEqual(risks(`<main><p>x</p><div style="display:none">${/above|previous/.test(fine) ? 'x' : fine}</div></main>`), [], 'hidden: ' + fine); }
 });
 
+test('repeated phrases: a long phrase over and over is spam, labels and price lists are not; hidden lists nobody can open', async () => {
+  const told = async (body) => { const R = await auditOf({ '/a/': page({ title: 'زراعة', body }) }); return ['geo_stuffing', 'geo_hidden_text'].filter((id) => of(R, id)); }; const some = `<p>${words(60)}</p>`;
+  assert.deepEqual(await told(`<p>${Array.from({ length: 18 }, (_, i) => `أفضل دكتور أسنان في عمان ${['يقدم', 'لديه', 'يعالج'][i % 3]} ${['المرضى', 'الأطفال'][i % 2]}`).join('. ')}</p>`), ['geo_stuffing']); assert.equal(of(await auditOf({ '/a/': page({ title: 'x', body: `<p>${'Our best dentist in Amman offers implants today. '.repeat(20)}</p>` }) }), 'geo_stuffing').vars.x.split(' ').length >= 4, true, 'the whole phrase is shown');
+  const cards = (f) => Array.from({ length: 24 }, (_, i) => f(i)).join(''); assert.deepEqual(await told(some + cards((i) => `<figure><img src="/${i}.jpg" alt="x"><figcaption>قبل العلاج</figcaption></figure><figure><figcaption>بعد العلاج</figcaption></figure>`)), []); assert.deepEqual(await told(some + cards((i) => `<div><h3>${words(2, 'ا' + i)}</h3><p>طبيب أسنان عام</p></div>`)), []);
+  assert.deepEqual(await told(some + `<table>${cards((i) => `<tr><td>${words(2, 'خ' + i)}</td><td>السعر يبدأ من</td><td>${20 + i} دينار أردني</td></tr>`)}</table>`), []);
+  const list = Array.from({ length: 30 }, (_, i) => `زراعة أسنان ${words(1, 'م' + i)}`).join('، '); for (const css of ['position:absolute;left:-9999px', 'font-size:1px;color:#fff']) assert.deepEqual(await told(some + `<div style="${css}">${list}</div>`), ['geo_hidden_text'], css);
+  assert.deepEqual(await told(some + `<div class="areas" style="display:none">${Array.from({ length: 30 }, (_, i) => `<span>توصيل إلى ${words(1, 'م' + i)}</span>`).join(' ')}</div>`), [], 'closed text can have a button this checker does not know');
+});
+
 test('invisible characters: normal Arabic, copied phone numbers and flags are fine', () => {
   assert.deepEqual(risks('<main><p>\u200Fالعنوان: عمّان\u200E (Amman)، هاتف \u202A+962 6 500 1122\u202C و\u202D+962791234567\u202C و\u2068SEO\u2069 مــي\u200Cخواهم \u200B\u200B\u200B</p></main>'), []);
   assert.deepEqual(risks('<main><p>\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F} England</p></main>'), []);
