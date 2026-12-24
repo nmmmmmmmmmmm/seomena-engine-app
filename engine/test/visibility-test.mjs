@@ -26,6 +26,18 @@ test('"I found nothing about it" does not name a business, "nothing better than 
   for (const t of ['There is no better clinic than Nour Clinic in Amman.', 'I have no information about prices, but Nour Clinic is well known.', 'No information about Rose Clinic. Nour Clinic is well known.']) assert.ok(named(t, 'Nour Clinic'), t);
 });
 
+test('titles, joined names and "&": one name in every way people write it', () => {
+  for (const t of ['For braces, patients often name Dr Lina Haddad.', 'أشهرهم: د.لينا حداد و د.سامر خوري.', 'تعد الدكتورة لينا حداد من الأسماء المعروفة.', '1. Dr. **Lina Haddad** – orthodontist']) assert.ok(named(t, 'Dr. Lina Haddad', ['د. لينا حداد']), t);
+  assert.ok(named('زوروا عيادة د. عبدالرحمن الخطيب', 'عيادة د. عبد الرحمن الخطيب')); assert.ok(named('Popular: Smile and Care, Dental World.', 'Smile & Care')); assert.ok(named('توجد عيادات كثيرة، منها النور والياسمين.', 'النور')); assert.ok(!named('أسقف العيادة عالية ويدخل النور من النوافذ.', 'النور'));
+  assert.ok(!named('Haddad Sweets is a bakery.', 'Dr. Haddad')); assert.ok(named('Ask Dr Haddad about it.', 'Dr. Haddad'));
+});
+
+test('an answer that knows nothing about a business, and one that lacks a detail', () => {
+  for (const t of ["I don't have specific information about Nour Clinic in Amman.", "I'm sorry, but I don't have any details on Nour Clinic.", 'There is no clinic called Nour Clinic in the sources I searched.', 'My search did not return anything for Nour Clinic.']) assert.ok(!named(t, 'Nour Clinic'), t);
+  for (const t of ["I couldn't find exact prices for Nour Clinic, but it has 4.8 stars.", 'It is hard to say which is best and I have not found an official ranking: Nour Clinic and Rose Clinic are often named.', "I can't rank clinics, though many patients praise Nour Clinic."]) assert.ok(named(t, 'Nour Clinic'), t);
+  for (const t of ['لم أجد أسعاراً محددة لعيادة النور، لكنها تقع في شارع مكة.', 'لا يوجد أفضل طبيب واحد للجميع، ومن العيادات المعروفة في عمّان عيادة النور.']) assert.ok(named(t, 'عيادة النور'), t); assert.ok(!named('لا أملك بيانات كافية حول عيادة النور.', 'عيادة النور'));
+});
+
 test('the order of the names is the order in the answer', () => {
   const m = mentions('أولًا عيادة الورد ثم عيادة النور', [{ name: 'عيادة النور' }, { name: 'عيادة الورد' }, { name: 'عيادة الفل' }]); assert.deepEqual(m.map((x) => [x.name, x.rank]), [['عيادة الورد', 1], ['عيادة النور', 2]]);
 });

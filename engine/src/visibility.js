@@ -92,21 +92,34 @@ const isAr = (s) => /[\u0621-\u064A]/.test(s);
 // shows it as one: after a kind of business, in quotes or bold, or at the start of a line.
 const EVERYDAY = new Set('النور نور الحياه حياه الامل امل الشفاء شفاء السلام سلام الابتسامه ابتسامه بسمه الجمال جمال البشره بشره الصحه صحه العنايه عنايه الرعايه رعايه لمسه الحديثه الحديث المتقدم المتقدمه الدوليه الدولي الشامل الشامله الراحه راحه الثقه ثقه المستقبل القمه قمه النخبه نخبه التميز تميز الاسنان اسنان الجلديه جلديه طبيب عياده مركز'.split(' '));
 const KIND = '(?:عياده|عيادات|مركز|مراكز|مستشفي|مجمع|شركه|موسسه|مختبر|مختبرات|صيدليه|مطعم|معهد|اكاديميه|متجر|مكتب|فندق|clinics?|cent(?:er|re)|hospital|company|agency)';
-const SHOWN = new RegExp(`(?:${KIND}\\s+|[«"“'*_\`]|(?:^|\\n)\\s*(?:[-•*#]+|\\d{1,2}[.)-])?\\s*)$`, 'iu');
-/** The ways a name can stand in a text: whole words, with the Arabic letters that are written onto a word (و ف ب ل ك, ال). */
+const SHOWN = new RegExp(`(?:${KIND}\\s+|(?:منها|مثل|وهي|ابرزها|اشهرها|such as|including)\\s*:?\\s+|[«"“'*_\`]|(?:^|\\n)\\s*(?:[-•*#]+|\\d{1,2}[.)-])?\\s*)$`, 'iu');
+const TITLE = '(?:ا\\.\\s?د|د|دكتوره?|الدكتوره?|dr|doctor|prof|professor)'; const IS_TITLE = new RegExp(`^${TITLE}\\.?$`, 'iu');
+/** The ways a name can stand in a text: whole words, with the Arabic letters that are written onto a word (و ف ب ل ك, ال). "Dr. Lina Haddad", "Dr Lina Haddad", «د.لينا حداد»
+ *  and «الدكتورة لينا حداد» are one name; «عبد الرحمن» and «عبدالرحمن», "&" and "and" too. */
 function patternOf(alias) {
-  const words = even(alias).trim().split(/[\s"«»“”*_-]+/).filter(Boolean); if (!words.length) return null;
-  const body = words.map(escape_).join('[\\s"«»“”*_-]+'); const one = words.length === 1;
+  let words = even(alias).trim().replace(new RegExp(`(?<!\\p{L})(${TITLE}\\.)(?=\\p{L})`, 'giu'), '$1 ').split(/[\s"«»“”*_-]+/).filter(Boolean); const others = words.filter((w) => !IS_TITLE.test(w)).length;
+  if (others >= 2 && IS_TITLE.test(words[0])) words = words.slice(1); if (!words.length) return null;
+  const GAP = '[\\s"«»“”*_-]'; const joins = /^(?:و?عبد|و?ابو|ابن|ام|abu|abdul|abdel|al|el)$/i;
+  // A title can be left out beside a full name; "Dr. Haddad" is not "Haddad Sweets".
+  const part = (w, i) => {
+    const last = i === words.length - 1; if (IS_TITLE.test(w)) return last ? escape_(w) : `(?:${TITLE}\\.?${GAP}*)${others >= 2 ? '?' : ''}`;
+    return (/^(?:&|and|و)$/i.test(w) ? '(?:&|and|و)' : escape_(w)) + (last ? '' : GAP + (joins.test(w) ? '*' : '+'));
+  };
+  const body = words.map(part).join(''); const one = words.length === 1;
   const start = isAr(words[0]) ? (/^ال/.test(words[0]) ? `(?:[وفبلك]{0,2}|[وف]?لل(?=${body.slice(2)}))(?:${body}|${body.slice(2)}(?<=لل${body.slice(2)}))` : `[وف]?[بلك]?(?:ال)?${body}`) : body;
   return { rx: new RegExp(`(?<![\\p{L}\\p{N}])(?:${start})(?![\\p{L}\\p{N}])`, 'giu'), capital: isAr(words[0]) || !/^\p{Lu}/u.test(words[0]) ? null : one ? /^\p{Lu}/u : /\p{Lu}/u, weak: one && isAr(words[0]) && (words[0].replace(/^ال/, '').length <= 3 || EVERYDAY.has(words[0])) };
 }
 // "I found nothing about Nour Clinic" names the clinic, but the engine does not know or recommend it.
-const NOTHING = /(?:^|[\s،,(])و?(?:لم|لا|ما|لن|ليس|ليست)\s+(?:\S+\s+){0,3}?(?:اجد|نجد|اعثر|نعثر|يعثر|العثور|اعرف|نعرف|املك|نملك|لدي|لدينا|تتوفر|يتوفر|تتوافر|يتوافر|توجد|يوجد|تظهر|يظهر|اتمكن|نتمكن|استطع|نستطع|استطيع|نستطيع)(?=\s)|\b(?:(?:could|can|did|do|was|were|am|are|have|has)(?:n['’]t| not)|cannot|unable to|not able to)\b[^.!?\n]{0,50}\b(?:find|found|locate|verify|confirm|know|aware|familiar)\b|\bno\b[^.!?\n]{0,30}\b(?:information|info|reviews?|details|data|results?|records?|listings?|mentions?|evidence)\b/iu;
+const NOTHING = /(?:^|[\s،,(])و?(?:لم|لا|ما|لن|ليس|ليست)\s+(?:\S+\s+){0,3}?(?:اجد|نجد|اعثر|نعثر|يعثر|العثور|اعرف|نعرف|املك|نملك|لدي|لدينا|تتوفر|يتوفر|تتوافر|يتوافر|توجد|يوجد|تظهر|يظهر|اتمكن|نتمكن|استطع|نستطع|استطيع|نستطيع)(?=\s)|\b(?:(?:could|can|did|do|was|were|am|are|have|has)(?:n['’]t| not)|cannot|unable to|not able to)\b[^.!?\n]{0,50}\b(?:find|found|locate|verify|confirm|know|aware|familiar)\b|\b(?:do|does)(?:n['’]t| not)\s+(?:\w+\s+)?have\b[^.!?\n]{0,40}\b(?:information|info|details|data|records?|knowledge|access)\b|\b(?:did|does)(?:n['’]t| not)\s+(?:return|show|bring up|turn up|yield|give)\b|\blacks?\s+(?:\w+\s+){0,2}(?:information|details|data)\b|\bno\b[^.!?\n]{0,30}\b(?:information|info|reviews?|details|data|results?|records?|listings?|mentions?|evidence|called|named|by the name)\b/iu;
+// What was not found is one detail ("exact prices for Nour Clinic") or a ranking, not the business; or the sentence goes on about it ("..., but it has 4.8 stars").
+const ASIDE = /\b(?:prices?|pricing|costs?|fees|opening hours|phone|address|rank\w*|best|official|single|definitive)\b|(?<!\p{L})(?:اسعار\p{L}*|سعر\p{L}*|تكلفه|ساعات|رقم|عنوان|ترتيب\p{L}*|تصنيف\p{L}*|افضل|احسن)(?!\p{L})/iu;
+const GOES_ON = /^[^.!?؟\n]{0,60}?[،,;–—]?\s*(?:(?:but|however|though|although),?\s+(?:it|they|he|she|the (?:clinic|center|centre|doctor))\b|و?لكن(?:ها|ه|هم)(?!\p{L})|الا ان(?:ها|ه)|غير ان(?:ها|ه))/iu;
 const NOTHING_AFTER = /^[\s:،,–—*»"”)-]*(?:و?(?:لم|لا)\s+(?:\S+\s+)?(?:اجد|نجد|اعثر|نعثر|يعثر|العثور|تتوفر|يتوفر|تتوافر|توجد|يوجد|تظهر|يظهر|ترد)(?=\s)|(?:(?:i|we)\s+)?(?:(?:could|can|did|does|was|is)(?:n['’]t| not)|cannot)\s+(?:be\s+)?(?:find|found|verified|confirmed|located|listed|show up|appear (?:in|on)))/iu;
-const TURN = /(?:[\s،,;:]|^)(?:لكن|ولكن|بل|لذلك|لذا|بينما|انما|و?من الخيارات|و?منها|و?انصح|و?ننصح|و?اقترح|و?نقترح|و?يمكنك|but|however|instead|so|therefore|while|though|recommend|suggest|consider|options? (?:include|are)|such as|try)(?=[\s،,:])/giu; const BETTER = /(?:افضل|احسن|اشهر|اقدم|اكبر)\s+من|\b(?:better|more|other)\s+(?:\S+\s+)?than\b/iu;
+const TURN = /(?:[\s،,;:]|^)(?:و?من (?:ال)?(?:عيادات|مراكز|اطباء|ابرز|اشهر|اهم|بين)(?: \p{L}+)?|لكن|ولكن|بل|لذلك|لذا|بينما|انما|و?من الخيارات|و?منها|و?انصح|و?ننصح|و?اقترح|و?نقترح|و?يمكنك|but|however|instead|so|therefore|while|though|recommend|suggest|consider|options? (?:include|are)|such as|try)(?=[\s،,:])/giu; const BETTER = /(?:افضل|احسن|اشهر|اقدم|اكبر)\s+من|\b(?:better|more|other)\s+(?:\S+\s+)?than\b/iu;
 const denied = (text, from, to) => {
   let a = text.slice(0, from).split(/[.!?؟\n]/).pop(); const turns = [...a.matchAll(TURN)]; if (turns.length) a = a.slice(turns[turns.length - 1].index + 1);
-  return (NOTHING.test(a) && !BETTER.test(a)) || NOTHING_AFTER.test(text.slice(to).split(/[.!?؟\n]/)[0]);
+  const none = NOTHING.exec(a); const rest = text.slice(to); if (none && (ASIDE.test(a.slice(none.index)) || GOES_ON.test(rest))) return false;
+  return (!!none && !BETTER.test(a)) || NOTHING_AFTER.test(text.slice(to).split(/[.!?؟\n]/)[0]);
 };
 
 /**
