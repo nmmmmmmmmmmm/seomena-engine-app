@@ -10,5 +10,6 @@ test-results/
 *.tmp
 # The accuracy project: real clinics, other people's pages, clients' data. Never publish.
 research/data/
+research/data-list/
 research/checks/
 research/results/

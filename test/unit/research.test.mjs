@@ -12,7 +12,7 @@ import { siteOf } from '../../research/lib/host.mjs';
 import { createPolite, readRules, plainPath } from '../../research/lib/polite.mjs';
 import { collectSerps, missingSearches, readSerps, topOf } from '../../research/lib/serps.mjs';
 import { collectPages, readPages } from '../../research/lib/pages.mjs';
-import { siteTable, pickSites, kindOfSite } from '../../research/lib/sites.mjs';
+import { siteTable, pickSites, kindOfSite, drawList } from '../../research/lib/sites.mjs';
 import { auditSite, collectAudits, collectSpeed, withoutTwins, recordingOf, CRAWL } from '../../research/lib/audits.mjs';
 import { replayAudit } from '../../research/lib/replay.mjs';
 import { pagesToOpen, collectRendered } from '../../research/lib/rendered.mjs';
@@ -200,6 +200,13 @@ test('clinics to audit: high and low places, all four groups, repeatable, five s
   const serp = (n, urls) => ({ n, q: 'q', group: 'dental', answer: { organic: urls.map((link, i) => ({ link, title: 't', position: i + 1 })) } });
   const t = siteTable([serp(1, ['https://x.com.jo/', 'https://ar.x.com.jo/a']), serp(2, ['https://y.example/', 'https://www.x.com.jo/b'])]); assert.equal(t.length, 2); assert.equal(t.find((x) => x.site === 'x.com.jo').places.length, 3);
   const sites = [{ origin: 'https://old.example' }, { origin: 'https://new.example' }, { origin: 'https://z.example' }]; const lead = new Map([['old.example', new Set(['https://www.new.example'])]]); assert.deepEqual(withoutTwins(sites, lead).map((s) => s.origin), ['https://old.example', 'https://z.example']); assert.deepEqual(withoutTwins(sites.slice(1), lead, sites.slice(0, 1)).map((s) => s.origin), ['https://z.example'], 'also across the two lists');
+});
+
+test('sites from our own list: drawn with a seed, all four groups, a few set aside, no place claimed', () => {
+  const clinics = Array.from({ length: 51 }, (_, i) => ({ origin: `https://${i % 3 ? '' : 'www.'}c${i}.test/ar/`, group: ['dental', 'physio', 'derm', 'other'][i < 13 ? 0 : i < 19 ? 1 : i < 30 ? 2 : 3] }));
+  const a = drawList(clinics, { seed: 7 }); assert.deepEqual(a, drawList(clinics, { seed: 7 })); assert.notDeepEqual(a.audit, drawList(clinics, { seed: 8 }).audit); assert.equal(a.audit.length, 34); assert.equal(a.holdout.length, 5);
+  assert.equal(new Set([...a.audit, ...a.holdout].map((s) => s.host)).size, 39); assert.ok(a.audit.every((s) => s.best === null && s.level === 'place not known' && s.origin.endsWith('.test') && !s.host.startsWith('www.')));
+  const n = (g) => a.audit.filter((s) => s.groups[0] === g).length; assert.ok(n('dental') >= 8 && n('derm') >= 8 && n('other') >= 8 && n('physio') >= 3); assert.equal(drawList(clinics.slice(0, 6)).holdout.length, 1);
 });
 
 const plain = ({ startedAt, durationSec, ...r }) => JSON.parse(JSON.stringify(r)); const site = (o, more = {}) => ({ origin: o, level: 'high', best: 2, groups: ['dental'], ...more });

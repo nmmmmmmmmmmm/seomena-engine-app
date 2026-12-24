@@ -40,6 +40,14 @@ export function kindOfSite(w) {
   return { kind: 'clinic', why: 'no sign of a directory, hospital, media or portal' };
 }
 
+/** Sites to audit from a list that was not made from Google results, so nothing is known about their places: drawn with a seed, group by group, and a few set aside for the last phase. */
+export function drawList(clinics, { audit = 34, holdout = 5, seed = 20261224 } = {}) {
+  const one = (c, level) => ({ site: siteOf(hostOf(c.origin)), host: hostOf(c.origin), origin: new URL(c.origin).origin, best: null, groups: [c.group], level });
+  const all = shuffle(clinics, seeded(seed)); const aside = all.slice(0, Math.min(holdout, Math.floor(all.length / 6))); const rest = all.slice(aside.length); const out = [];
+  const queues = [...new Set(clinics.map((c) => c.group))].map((g) => rest.filter((c) => c.group === g)); while (out.length < audit && queues.some((q) => q.length)) for (const q of queues) { const c = q.shift(); if (c && out.length < audit) out.push(c); }
+  return { audit: out.map((c) => one(c, 'place not known')), holdout: aside.map((c) => one(c, 'later')), clinics: clinics.length };
+}
+
 /** Sites to audit: `high` (best place 1 to 3) and `low` (best place 7 to 10), group by group; places 4 to 6 only fill gaps. */
 export function pickSites(table, { high = 17, low = 17, holdout = 5, seed = 20261223 } = {}) {
   const rnd = seeded(seed); const clinics = shuffle(table.filter((w) => w.kind === 'clinic'), rnd);
