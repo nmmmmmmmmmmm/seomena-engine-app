@@ -102,7 +102,7 @@ function renderResult(r) {
   const big = $('r-score'); big.className = 'score-big ' + (n == null ? '' : scoreClass(n)); big.querySelector('.n').textContent = n ?? '–';
   $('r-site').textContent = s.host;
   $('r-copy').disabled = !s.whatsappSummary; $('r-copy').title = s.whatsappSummary ? '' : 'There is nothing to send: no score or no finding';
-  $('r-meta').textContent = `${n == null ? 'No score: most pages could not be read. ' : `Grade ${s.grade}. `}${s.critical ? 'A critical problem holds the score at 40 or less. ' : s.cap < 100 ? `A serious problem holds the score at ${s.cap} or less. ` : ''}${s.pages} ${s.pages === 1 ? 'page' : 'pages'} checked in ${s.durationSec} ${s.durationSec === 1 ? 'second' : 'seconds'}.`;
+  $('r-meta').textContent = `${n == null ? 'No score: most pages could not be read. ' : `Grade ${s.grade}. `}${n == null ? '' : s.critical ? 'A critical problem holds the score at 40 or less. ' : s.cap < 100 ? `A serious problem holds the score at ${s.cap} or less. ` : ''}${s.pages} ${s.pages === 1 ? 'page' : 'pages'} checked in ${s.durationSec} ${s.durationSec === 1 ? 'second' : 'seconds'}.`;
   $('r-cats').replaceChildren(...CATS.map(([k, label]) => {
     const v = s.scores[k];
     return el('div', { class: 'cat ' + scoreClass(v) }, el('div', { class: 'k', text: label }), el('div', { class: 'v' + (v == null ? ' none' : ''), text: v != null ? v : k === 'content' ? 'notes only' : 'not measured' }));

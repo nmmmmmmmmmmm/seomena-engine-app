@@ -12,7 +12,7 @@ import { renderReport } from '../src/report.js';
 test('noindex: critical on the home page, high when the sitemap lists the page, else only a question', async () => {
   const no = '<meta name="robots" content="noindex">'; const map = (list) => ({ h: `<?xml version="1.0"?><urlset>${list.map((p) => `<url><loc>${O}${p}</loc></url>`).join('')}</urlset>`, headers: { 'content-type': 'application/xml' } });
   const home = await auditOf({ '/': page({ head: no }) }); assert.deepEqual([level(home, 'noindex'), of(home, 'noindex').variant], ['critical', 'main']); assert.match(of(home, 'noindex').en, /home page/);
-  const thanks = await auditOf({ '/a/': page({ title: 'شكرا لك', head: no }) }); assert.equal(level(thanks, 'noindex'), 'info'); assert.match(of(thanks, 'noindex').en, /on purpose\?$/); assert.equal(thanks.scores.tech, 100 - 4 - 4 + 0, 'only the missing sitemap and the missing canonical count');
+  const thanks = await auditOf({ '/a/': page({ title: 'شكرا لك', head: no }) }); assert.equal(level(thanks, 'noindex'), 'info'); assert.match(of(thanks, 'noindex').en, /on purpose\?$/); assert.equal(thanks.scores.tech, 100 - 4, 'only the missing canonical counts: a small website whose pages are all linked needs no sitemap');
   const listed = await auditOf({ '/a/': page({ title: 'زراعة', head: no }), '/sitemap.xml': map(['/', '/a/', '/b/', '/c/']) }); assert.deepEqual([level(listed, 'noindex'), of(listed, 'noindex').count], ['high', 1]); assert.match(of(listed, 'noindex').fixEn, /sitemap/);
 });
 

@@ -79,7 +79,7 @@ export const SeoGeo = (() => {
   // Arabic verbs stand alone («قال» is not a part of «مقال»); one letter in front (و, ف) is allowed.
   const ATTRIB = /(according to|source:|sources:|study by|research by|reported by|data from|as reported|survey by|\bsays\b|\bsaid\b|(?<!\p{L})[وف]?(?:وفقاً|وفقا|وفقًا|بحسب|حسب دراسة|حسب تقرير|المصدر|المصادر|دراسة|تقرير|أظهرت|يقول|تقول|قال|قالت|أكد|أكدت)(?!\p{L}))/iu;
   // A source named in words: "according to the ministry", «حسب منظمة الصحة العالمية», «تشير دراسات». «حسب الحالة» (depending on the case) is not one.
-  const NAMES_SOURCE = /\b(world health organi[sz]ation|mayo clinic|cleveland clinic|ministry of health|american (academy|association|college|dental|heart|society)|studies|research(ers)?|a study|clinical trials?|published in|references?:)\b|(?<!\p{L})[وف]?(?:(?:حسب|وفق|وفقاً|وفقا|وفقًا|نقلاً|نقلا|استناداً|بناءً)\s+(?:ل|عن\s+|إلى\s+|على\s+)?(?:ال|لل)?(?:منظمة|وزارة|جمعية|أكاديمية|اكاديمية|كلية|مجلة|دراسة|دراسات|أبحاث|تقرير|تقارير|بيانات|إحصائيات)|منظمة الصحة|وزارة الصحة|(?:ال|لل)?(?:دراسات|أبحاث|ابحاث)|دراسة|إدارة الغذاء والدواء|(?:ال)?(?:مراجع|مصادر)\s*[:：]|(?:ال)?جمعية ال\p{L}+|(?:ال)?أكاديمية ال\p{L}+)(?!\p{L})/iu;
+  const NAMES_SOURCE = /\b(world health organi[sz]ation|mayo clinic|cleveland clinic|ministry of health|american (academy|association|college|dental|heart|society)|studies|research(ers)?|a study|clinical trials?|published in|(?:study|trial|review) in|et al)\b|\breferences?\s*:|\b(?:the )?(?:ada|aap|aao|aad|acsm|esc|eadv)\s+(?:recommends?|advises?|says?|states?|suggests?)\b|(?<!\p{L})[وف]?(?:(?:ب?حسب|نقلاً|نقلا)\s+(?:عن\s+)?(?:موقع\s+)?(?:مايو كلينك|كليفلاند كلينك|كليفلاند)|(?:حسب|وفق|وفقاً|وفقا|وفقًا|نقلاً|نقلا|استناداً|بناءً)\s+(?:ل|عن\s+|إلى\s+|على\s+)?(?:ال|لل)?(?:منظمة|وزارة|جمعية|أكاديمية|اكاديمية|كلية|مجلة|دراسة|دراسات|أبحاث|تقرير|تقارير|بيانات|إحصائيات)|منظمة الصحة|وزارة الصحة|(?:ال|لل)?(?:دراسات|أبحاث|ابحاث)|دراسة|إدارة الغذاء والدواء|(?:ال)?(?:مراجع|مصادر)\s*[:：]|(?:ال)?جمعية ال\p{L}+|(?:ال)?أكاديمية ال\p{L}+)(?!\p{L})/iu;
   const SOURCE_SIGN = /\b(WHO|CDC|NHS|NIH|FDA)\b/;
   // Numbers about the world need a source; the site's own prices, durations, discounts and counts of what it delivers do not.
   const NEEDS_SOURCE = /(?<![\d.,])\d[\d.,]{0,20}\s?(%|٪|percent|per ?cent|بالمئة|بالمائة|في المئة|في المائة)|(?<![\d.,])\d[\d.,]{0,20}\s?(million|billion|thousand|مليون|مليار|ألف|آلاف)|(?<![\p{L}\d.,])\d[\d.,]{0,20}[\s-]?(clients?|customers?|patients?|users?|visitors?|people|reviews?|searches|queries|citations|studies|businesses|companies)\b|(?<![\d.,])\d[\d.,]{0,20}\s?(عميل|عملاء|مريض|مرضى|زائر|زوار|شخص|أشخاص|تقييم|تقييمات|بحث|عمليات|استعلام|دراسة|شركة|شركات)/iu;
@@ -95,10 +95,17 @@ export const SeoGeo = (() => {
   const BALANCE = /\b(however|although|on the other hand|limitations?|drawbacks?|downsides?|trade-?offs?|risks?|cons)\b|(لكن|ومع ذلك|في المقابل|بالمقابل|عيوب|سلبيات|حدود|مخاطر|من جهة أخرى|لا نضمن)/iu;
   const SUMMARY = /(key (points|takeaways)|summary|tl;?dr|in short|at a glance|the short answer|باختصار|الخلاصة|أهم النقاط|ملخص|الإجابة المختصرة|بإيجاز)/i;
   const MONTHS = 'jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|يناير|فبراير|مارس|أبريل|ابريل|مايو|يونيو|يوليو|أغسطس|اغسطس|سبتمبر|أكتوبر|اكتوبر|نوفمبر|ديسمبر|كانون (?:ال)?ثاني|شباط|آذار|اذار|نيسان|أيار|ايار|حزيران|تموز|آب|أيلول|ايلول|تشرين (?:ال)?(?:أول|اول|ثاني)|كانون (?:ال)?(?:أول|اول)';
-  const DATE = `(?:\\d{1,2}[\\/.-]\\d{1,2}[\\/.-]\\d{2,4}|\\d{4}[\\/.-]\\d{1,2}[\\/.-]\\d{1,2}|(?:${MONTHS})[\\s.,،]*(?:\\d{1,2}[\\s.,،]+)?\\d{4})`;
+  const HIJRI = 'محرم|صفر|ربيع (?:ال)?(?:أول|اول|آخر|اخر|ثاني)|جمادى (?:ال)?(?:أولى|اولى|آخرة|اخرة|ثانية)|رجب|شعبان|رمضان|شوال|ذ[ويا] القعدة|ذ[ويا] الحجة';
+  const DAY = '\\d{1,2}(?:st|nd|rd|th)?';
+  const DATE = `(?:\\d{1,2}[\\/.-]\\d{1,2}[\\/.-]\\d{2,4}|\\d{4}[\\/.-]\\d{1,2}[\\/.-]\\d{1,2}|(?:${MONTHS})[\\s.,،\\/-]*(?:${DAY}[\\s.,،-]+)?\\d{4}|(?:${MONTHS})\\s+['’]\\d{2}(?!\\d)|(?:${HIJRI})[\\s،,]*14\\d{2})`;
   // "Updated" counts with a date beside it; the words alone ("reviewed by patients", «حدث في») do not.
   const UPDATED = new RegExp(`(?:updated|reviewed|modified|published|آخر تحديث|تاريخ التحديث|تاريخ النشر|حُدّث|حُدِّث|تم التحديث|آخر مراجعة|تمت المراجعة|نُشر|نشر في)[^.!؟]{0,40}?${DATE}`, 'i');
   const DATED = new RegExp(DATE, 'i');
+  // Who wrote or checked an article, as people and themes write it near the title.
+  const BYLINE_EN = /(^|[\s|·•(–-])(?:(?:[Ww]ritten|[Rr]eviewed|[Mm]edically [Rr]eviewed|[Pp]osted|[Pp]ublished|[Cc]hecked)\s+)?(?:[Bb]y|BY)\s*:?\s+(?!Appointment|Phone|Google)(?:(?:[Dd][Rr]|DR|[Pp]rof)\.?\s+)?\p{Lu}|(^|[\s|·•(–-])(?:[Aa]uthor|AUTHOR|[Rr]eviewer|[Ww]riter)\s*:\s*\p{Lu}/u;
+  // «كتبها فلان» names somebody; «كتابة وصفة» and «إعداد خطة» do not, so the nouns need a colon or a title.
+  const BYLINE_AR = /(?<!\p{L})(?:(?:بقلم|بواسطة|كتب(?:ه|ها|ته|تها)|أعد(?:ه|ها|ته|تها)|راجع(?:ه|ها|ته|تها)|تمت? مراجعت(?:ه|ها)|تمت المراجعة|بإشراف|تحت إشراف)(?:\s+(?:طبيا|علميا))*\s*(?:من قبل|من طرف)?\s*[:：]?\s*(?:د\s*\.\s*)?\p{L}{2,}\s+\p{L}{2,}|(?:كتابة|(?:ال)?كاتبة?|(?:ال)?مؤلفة?|إعداد|اعداد|مراجعة|تدقيق|إشراف)(?:\s+(?:طبية|طبي|علمية|المقالة?))*\s*(?:[:：]\s*\p{L}|(?:د\s*\.|(?:ال)?دكتورة?\s)))/u;
+  const SIGNED = new RegExp(`(?<!\\p{L})(?:(?:dr|prof)\\.?\\s+|د\\s*\\.\\s*|(?:ال)?دكتورة?\\s+)\\p{L}{2,}\\s+\\p{L}{2,}[^.!?؟]{0,60}${DATE}`, 'iu');
   const CRED = /(\bdr\.?\s|\beng\.?\s|\bphd\b|\bmsc\b|\bmba\b|certified|licensed|licence|license|registered|reg\. no|accredited|years of experience|(?<!\p{L}|\d\s?)[دم]\.\s?(?=\p{L}{2})|دكتور|مهندس|أخصائي|اخصائي|مرخص|معتمد|نقابة|سنوات خبرة|رقم التسجيل|شهادة)/iu;
   const METHOD = /(how we work|our method|methodology|how it works|disclaimer|we do not guarantee|not guaranteed|no guarantees|كيف نعمل|منهجيتنا|المنهجية|طريقة العمل|إخلاء مسؤولية|لا نضمن|بدون ضمان)/i;
   const PAYWALL = /(sign in to (continue|read)|log ?in to (read|see|continue)|subscribe to (read|continue)|سجّل الدخول لمتابعة|سجل الدخول لمتابعة|اشترك لقراءة)/i;
@@ -346,13 +353,14 @@ export const SeoGeo = (() => {
     const timeEl = doc.querySelector('time[datetime]');
     const machineDate = dateM || dateP || (metaM && at(metaM, 'content')) || (timeEl && at(timeEl, 'datetime')) || '';
     const h1Text = digits((hs.find((h) => h.l === 1) || { x: '' }).x).slice(0, 80); const h1Pos = h1Text ? bodyText.indexOf(h1Text) : -1;
-    const visibleDate = UPDATED.test(bodyText) || !!timeEl || DATED.test(mainText.slice(0, 800)) || (h1Pos >= 0 && DATED.test(bodyText.slice(Math.max(0, h1Pos - 200), h1Pos + 600))); // articles show the date near the title
+    const plainMarks = (x) => x.replace(/[\u064B-\u0652]/g, ''); const visibleDate = UPDATED.test(bodyText) || !!timeEl || DATED.test(plainMarks(mainText.slice(0, 800))) || (h1Pos >= 0 && DATED.test(plainMarks(bodyText.slice(Math.max(0, h1Pos - 200), h1Pos + 600)))); // articles show the date near the title
     const ageDays = machineDate && !isNaN(Date.parse(machineDate)) ? Math.round((nowMs - Date.parse(machineDate)) / 86400000) : null;
     const nobody = (x) => /^(admin\w*|user\w*|editor|webmaster|root|test|مدير الموقع|المدير)?$/i.test(String(x == null ? '' : typeof x === 'object' ? (Array.isArray(x) ? x.map((y) => (y && y.name) || '').join(' ') : x.name || (x['@id'] ? 'id' : '')) : x).trim()); // a login name is not an author
     const authorSchema = objs.some((o) => (o.author && !nobody(o.author)) || (typesOf(o).includes('Person') && !nobody(o.name)));
-    // A name after "by", «بقلم», «د.» at the top, or a box about the author at the end.
+    // A name after "by", «بقلم», «راجعها», a doctor's name beside the date, or a box about the author.
+    const nearTitle = mainText.replace(/[\u064B-\u0652]/g, '').slice(0, 700);
     const authorEl = Array.from(doc.querySelectorAll('[rel=author],[itemprop=author],.author,.byline,.post-author,.entry-author,.author-box,[class*=author-name],meta[name=author]')).some((e) => !nobody(e.tagName.toLowerCase() === 'meta' ? at(e, 'content') : t(e)))
-      || /(^|[\s|·•-])((written |reviewed |medically reviewed )?by:?\s+(dr\.?\s+)?\p{Lu}|(?:بقلم|بواسطة|كتبه|كتبته|الكاتبة?|المؤلفة?|كاتبة? المقالة?|إعداد|تدقيق طبي|راجعه|راجعته|مراجعة طبية|تمت المراجعة من قبل)\s*[:：]?\s+\p{L})/u.test(mainText.slice(0, 700));
+      || BYLINE_EN.test(nearTitle) || BYLINE_AR.test(nearTitle) || SIGNED.test(nearTitle);
     const atRoot = /^\/((ar|en)([-_][a-z]{2})?\/?)?$/i.test(new URL(pageUrl).pathname); // the home page of a site or a language has nothing above it
     const breadcrumb = atRoot || types.has('BreadcrumbList') || !!doc.querySelector('[aria-label*=readcrumb],[class*=breadcrumb],nav.crumbs');
     const nameMatch = (() => { const names = objs.map((o) => o.headline || o.name).filter((x) => typeof x === 'string').map((x) => normAr(x).slice(0, 40)); const vis = normAr(t(doc.querySelector('title')) + ' ' + hs.map((h) => h.x).join(' ')); return names.some((n) => n.length > 3 && vis.includes(n.split(' ').slice(0, 3).join(' '))); })();

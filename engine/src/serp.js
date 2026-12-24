@@ -33,9 +33,9 @@ export function kindOf(o) {
   if (under(h, SOCIAL)) return 'social';
   if (under(h, LISTINGS) || /yellowpages|dalil|directory/.test(h)) return 'listing';
   if (under(h, REFERENCE) || OFFICIAL.test(h)) return 'reference';
+  if (/^\/?(index\.\w+)?$/.test(path(o.url)) || /^\/(ar|en)\/?$/.test(path(o.url))) return 'homepage'; // before the title: "Best dental clinic in Amman" is how clinics title their own home page
   if (KIND_LIST.test(t)) return 'list';
   if (KIND_GUIDE.test(t) || ARTICLE_PATH.test(path(o.url))) return 'article';
-  if (/^\/?(index\.\w+)?$/.test(path(o.url)) || /^\/(ar|en)\/?$/.test(path(o.url))) return 'homepage';
   return 'page';
 }
 export const KIND_LABEL = { video: 'video', social: 'social post or forum', listing: 'listing or directory', reference: 'reference site', list: 'list ("best ...")', article: 'article or guide', homepage: 'homepage', page: 'service or product page' };
