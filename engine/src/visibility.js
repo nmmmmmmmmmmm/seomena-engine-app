@@ -20,7 +20,8 @@ const OLD_DEFAULTS = { openai: /^gpt-4\.1-mini(-2025-04-14)?$/, gemini: /^gemini
 /** The model to ask: the one that was chosen, or today's default. */
 export const currentModel = (engine, chosen) => { const m = String(chosen || '').trim(); return !m || (OLD_DEFAULTS[engine] && OLD_DEFAULTS[engine].test(m)) ? ENGINES[engine].model : m; };
 
-const norm = (s) => String(s || '').toLowerCase().normalize('NFKC').replace(/[ً-ْٰـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/[​-‏‪-‮⁦-⁩]/g, '');
+// Letters written the same way on both sides (أ إ آ, ى, ة, ؤ, ئ; no vowel signs, no hidden marks). Capital letters stay: "Smile" is a name.
+const even = (s) => String(s || '').normalize('NFKC').replace(/[\u064B-\u0652\u0670\u0640]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي').replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '');
 const hostOf = (u) => { try { return new URL(u).host.toLowerCase().replace(/^www\./, ''); } catch (e) { return ''; } };
 const sleep = (ms, signal) => new Promise((r) => { const t = setTimeout(done, ms); function done() { clearTimeout(t); if (signal) signal.removeEventListener('abort', done); r(); } if (signal) signal.addEventListener('abort', done, { once: true }); });
 // Optional cancel: an AbortSignal stops the run; askEngine and trackVisibility then reject with an AbortError.
@@ -45,7 +46,8 @@ function collect(o, texts, urls, d = 0) {
   }
 }
 
-// One question to one engine → { text, urls, model, error }. model is what the engine says answered; it can differ from the name asked for.
+// One question to one engine → { text, urls, read, model, error }. urls: websites the answer cites. read: websites its search returned that
+// the answer does not cite. model is what the engine says answered; it can differ from the name asked for.
 export async function askEngine(engine, prompt, { keys = {}, models = {}, fetch: f = fetch, timeout = 60000, signal = null } = {}) {
   const E = ENGINES[engine]; if (!E) return { error: 'unknown engine ' + engine };
   const key = keys[engine] || (typeof process !== 'undefined' && process.env[E.key]);
@@ -63,26 +65,61 @@ export async function askEngine(engine, prompt, { keys = {}, models = {}, fetch:
     const r = await f(url, { method: 'POST', headers: { 'content-type': 'application/json', ...init.headers }, body: JSON.stringify(init.body), signal: ctrl.signal });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) return { error: 'HTTP ' + r.status + ' ' + String((j.error && (j.error.message || j.error)) || '').slice(0, 160) };
-    const texts = []; const urls = [];
-    if (engine === 'perplexity') { const out = Array.isArray(j.output) ? j.output : []; collect(out.filter((o) => o.type === 'message'), texts, urls); collect(out.filter((o) => o.type !== 'message'), [], urls); }
-    else if (engine === 'gemini') { const c = (j.candidates || [])[0] || {}; ((c.content || {}).parts || []).forEach((p) => p.text && texts.push(p.text)); (((c.groundingMetadata || {}).groundingChunks) || []).forEach((g) => g.web && urls.push(g.web.title && !/^https?:/.test(g.web.title) && /\./.test(g.web.title) ? 'https://' + g.web.title + '/' : g.web.uri)); }
-    else if (engine === 'openai') { collect(j.output || j, texts, urls); }
-    else { collect((j.content || []).filter((b) => b.type === 'text'), texts, urls); collect((j.content || []).filter((b) => b.type !== 'text'), [], urls); }
-    const text = texts.join('\n').trim(); const answered = String(j.model || j.modelVersion || model);
+    const texts = []; const urls = []; const read = []; const link = (x) => x && (x.url || x.uri);
+    if (engine === 'perplexity') {
+      const out = Array.isArray(j.output) ? j.output : []; collect(out.filter((o) => o.type === 'message'), texts, urls); collect(out.filter((o) => o.type !== 'message'), [], read);
+      if (!urls.length) { const results = out.filter((o) => Array.isArray(o.results)).flatMap((o) => o.results); for (const m of texts.join('\n').matchAll(/\[(\d{1,2})\]/g)) { const r = results[Number(m[1]) - 1]; if (link(r)) urls.push(link(r)); } } // [2] in the text is the second result
+    } else if (engine === 'gemini') {
+      const c = (j.candidates || [])[0] || {}; const G = c.groundingMetadata || {}; ((c.content || {}).parts || []).forEach((p) => p.text && texts.push(p.text));
+      const used = new Set((G.groundingSupports || []).flatMap((s) => s.groundingChunkIndices || [])); // the sources behind a sentence of the answer
+      (G.groundingChunks || []).forEach((g, i) => { if (g.web) (!used.size || used.has(i) ? urls : read).push(g.web.title && !/^https?:/.test(g.web.title) && /\./.test(g.web.title) ? 'https://' + g.web.title + '/' : g.web.uri); });
+    } else if (engine === 'openai') { const out = j.output || j; if (Array.isArray(out)) { collect(out.filter((o) => o.type === 'message'), texts, urls); collect(out.filter((o) => o.type !== 'message'), [], read); } else collect(out, texts, urls); }
+    else { collect((j.content || []).filter((b) => b.type === 'text'), texts, urls); collect((j.content || []).filter((b) => b.type !== 'text'), [], read); }
+    const text = texts.join('\n').trim(); const answered = String(j.model || j.modelVersion || model); const cited = new Set(urls);
     if (!text) return { error: 'empty answer from ' + answered }; // not the same as "the brand was not named"
-    return { text, urls: [...new Set(urls)], model: answered };
+    return { text, urls: [...cited], read: [...new Set(read)].filter((u) => !cited.has(u)), model: answered };
   } catch (e) {
     if (signal && signal.aborted) throw abortError();
     return { error: e.name === 'AbortError' ? 'timeout' : String(e.message || e).slice(0, 160) };
   } finally { clearTimeout(t); if (onCancel) signal.removeEventListener('abort', onCancel); }
 }
 
-// Where does each entity appear in one answer? → [{ name, pos }] sorted by first mention
+const escape_ = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const isAr = (s) => /[\u0621-\u064A]/.test(s);
+// Everyday Arabic words that are also names of businesses. Such a word, or one of up to three letters, is a name only where the answer
+// shows it as one: after a kind of business, in quotes or bold, or at the start of a line.
+const EVERYDAY = new Set('النور نور الحياه حياه الامل امل الشفاء شفاء السلام سلام الابتسامه ابتسامه بسمه الجمال جمال البشره بشره الصحه صحه العنايه عنايه الرعايه رعايه لمسه الحديثه الحديث المتقدم المتقدمه الدوليه الدولي الشامل الشامله الراحه راحه الثقه ثقه المستقبل القمه قمه النخبه نخبه التميز تميز الاسنان اسنان الجلديه جلديه طبيب عياده مركز'.split(' '));
+const KIND = '(?:عياده|عيادات|مركز|مراكز|مستشفي|مجمع|شركه|موسسه|مختبر|مختبرات|صيدليه|مطعم|معهد|اكاديميه|متجر|مكتب|فندق|clinics?|cent(?:er|re)|hospital|company|agency)';
+const SHOWN = new RegExp(`(?:${KIND}\\s+|[«"“'*_\`]|(?:^|\\n)\\s*(?:[-•*#]+|\\d{1,2}[.)-])?\\s*)$`, 'iu');
+/** The ways a name can stand in a text: whole words, with the Arabic letters that are written onto a word (و ف ب ل ك, ال). */
+function patternOf(alias) {
+  const words = even(alias).trim().split(/[\s"«»“”*_-]+/).filter(Boolean); if (!words.length) return null;
+  const body = words.map(escape_).join('[\\s"«»“”*_-]+'); const one = words.length === 1;
+  const start = isAr(words[0]) ? (/^ال/.test(words[0]) ? `(?:[وفبلك]{0,2}|[وف]?لل(?=${body.slice(2)}))(?:${body}|${body.slice(2)}(?<=لل${body.slice(2)}))` : `[وف]?[بلك]?(?:ال)?${body}`) : body;
+  return { rx: new RegExp(`(?<![\\p{L}\\p{N}])(?:${start})(?![\\p{L}\\p{N}])`, 'giu'), capital: isAr(words[0]) || !/^\p{Lu}/u.test(words[0]) ? null : one ? /^\p{Lu}/u : /\p{Lu}/u, weak: one && isAr(words[0]) && (words[0].replace(/^ال/, '').length <= 3 || EVERYDAY.has(words[0])) };
+}
+// "I found nothing about Nour Clinic" names the clinic, but the engine does not know or recommend it.
+const NOTHING = /(?:^|[\s،,(])و?(?:لم|لا|ما|لن|ليس|ليست)\s+(?:\S+\s+){0,3}?(?:اجد|نجد|اعثر|نعثر|يعثر|العثور|اعرف|نعرف|املك|نملك|لدي|لدينا|تتوفر|يتوفر|تتوافر|يتوافر|توجد|يوجد|تظهر|يظهر|اتمكن|نتمكن|استطع|نستطع|استطيع|نستطيع)(?=\s)|\b(?:(?:could|can|did|do|was|were|am|are|have|has)(?:n['’]t| not)|cannot|unable to|not able to)\b[^.!?\n]{0,50}\b(?:find|found|locate|verify|confirm|know|aware|familiar)\b|\bno\b[^.!?\n]{0,30}\b(?:information|info|reviews?|details|data|results?|records?|listings?|mentions?|evidence)\b/iu;
+const NOTHING_AFTER = /^[\s:،,–—*»"”)-]*(?:و?(?:لم|لا)\s+(?:\S+\s+)?(?:اجد|نجد|اعثر|نعثر|يعثر|العثور|تتوفر|يتوفر|تتوافر|توجد|يوجد|تظهر|يظهر|ترد)(?=\s)|(?:(?:i|we)\s+)?(?:(?:could|can|did|does|was|is)(?:n['’]t| not)|cannot)\s+(?:be\s+)?(?:find|found|verified|confirmed|located|listed|show up|appear (?:in|on)))/iu;
+const TURN = /(?:[\s،,;:]|^)(?:لكن|ولكن|بل|لذلك|لذا|بينما|انما|و?من الخيارات|و?منها|و?انصح|و?ننصح|و?اقترح|و?نقترح|و?يمكنك|but|however|instead|so|therefore|while|though|recommend|suggest|consider|options? (?:include|are)|such as|try)(?=[\s،,:])/giu; const BETTER = /(?:افضل|احسن|اشهر|اقدم|اكبر)\s+من|\b(?:better|more|other)\s+(?:\S+\s+)?than\b/iu;
+const denied = (text, from, to) => {
+  let a = text.slice(0, from).split(/[.!?؟\n]/).pop(); const turns = [...a.matchAll(TURN)]; if (turns.length) a = a.slice(turns[turns.length - 1].index + 1);
+  return (NOTHING.test(a) && !BETTER.test(a)) || NOTHING_AFTER.test(text.slice(to).split(/[.!?؟\n]/)[0]);
+};
+
+/**
+ * Where does each business appear in one answer? → [{ name, pos, rank }], sorted by first mention. Whole words only («النورس» is not
+ * «النور», "Nourhan" is not "Nour"), and an answer that only says it found nothing about a business does not name it.
+ */
 export function mentions(text, entities) {
-  const T = norm(text); const out = [];
+  const T = even(text); const out = [];
   for (const e of entities) {
-    let pos = -1;
-    for (const a of [e.name, ...(e.aliases || []), e.domain].filter(Boolean)) { const i = T.indexOf(norm(a)); if (i !== -1 && (pos === -1 || i < pos)) pos = i; }
+    let pos = -1; const found = (from, to) => { if ((pos === -1 || from < pos) && !denied(T, from, to)) pos = from; };
+    for (const alias of [e.name, ...(e.aliases || [])].filter(Boolean)) {
+      const P = patternOf(alias); if (!P) continue;
+      for (const m of T.matchAll(P.rx)) if ((!P.capital || P.capital.test(m[0])) && (!P.weak || SHOWN.test(T.slice(Math.max(0, m.index - 40), m.index)))) found(m.index, m.index + m[0].length);
+    }
+    if (e.domain) for (const m of T.matchAll(new RegExp(`(?<![\\p{L}\\p{N}-])${escape_(String(e.domain).toLowerCase().replace(/^www\./, ''))}(?![\\p{L}\\p{N}-])`, 'giu'))) found(m.index, m.index + m[0].length);
     if (pos !== -1) out.push({ name: e.name, pos });
   }
   return out.sort((a, b) => a.pos - b.pos).map((m, i) => ({ ...m, rank: i + 1 }));

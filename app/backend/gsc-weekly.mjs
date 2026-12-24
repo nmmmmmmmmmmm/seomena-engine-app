@@ -5,7 +5,7 @@
 // Read-only (scope webmasters.readonly). The files hold searches, pages and numbers; the Google token is never written.
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { overview, pickSite } from './gsc.mjs';
+import { overview, sitesFor } from './gsc.mjs';
 import { addGscSnapshot, hostOf } from './workspace.mjs';
 
 const DAY = 86400000;
@@ -38,10 +38,11 @@ export async function runWeekly({ clients, api, reportsDir, loadWs, saveWs, now 
   if (!due.length) return out;
   const sites = await api.sites();
   for (const c of due) {
-    const siteUrl = pickSite(sites, { gscProperty: c.gscProperty, host: hostOf(c.website || '') || '-' });
-    if (!siteUrl) { out.withoutProperty.push(c.name); continue; }
+    const fits = sitesFor(sites, { gscProperty: c.gscProperty, host: hostOf(c.website || '') || '-', website: c.website || '' });
+    if (!fits.length) { out.withoutProperty.push(c.name); continue; }
     try {
-      const snap = await overview(api, { siteUrl, days: 28, now: now() });
+      // Google keeps http, https, www and no www apart. The first property with impressions is the one people see.
+      let snap = null; for (const siteUrl of fits.slice(0, 4)) { const s = await overview(api, { siteUrl, days: 28, now: now() }); if (!snap || s.totals.cur.impressions > 0) snap = s; if (s.totals.cur.impressions > 0) break; }
       saveSnapshot(reportsDir, c.id, snap, now()); saveWs(c.id, addGscSnapshot(loadWs(c.id), snap, now()));
       out.saved.push({ id: c.id, name: c.name, date: snap.range.end }); onSaved(c, snap);
     } catch (e) { out.failed.push({ name: c.name, error: String((e && e.message) || e).slice(0, 200) }); }

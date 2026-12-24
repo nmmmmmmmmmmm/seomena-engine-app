@@ -679,6 +679,7 @@ const VARIANTS = {
   'no_viewport:fixed': ['Pages with a fixed desktop width on phones', 'صفحات بعرض ثابت لسطح المكتب على الجوال', 'Write width=device-width in the viewport tag. With a fixed width the phone shrinks the page.', 'اكتب width=device-width في وسم viewport. العرض الثابت يجعل الجوال يصغّر الصفحة.'],
   'title_length:generic': ['Titles that do not say what the page offers (like "Home")', 'عناوين لا توضح ما تقدمه الصفحة (مثل «الرئيسية»)', 'Name the business, the service and the city. Google may write its own title for a page like this.', 'اذكر اسم النشاط والخدمة والمدينة. قد تكتب جوجل عنواناً من عندها لصفحة كهذه.'],
   'lcp_slow:field': ['Main content loads slowly for real visitors (LCP {x} s, last 28 days)', 'المحتوى الرئيسي يُحمَّل ببطء عند الزوار الحقيقيين (LCP {x} ثانية، آخر 28 يوماً)', RULES.lcp_slow[6], RULES.lcp_slow[7]],
+  'tbt_high:field': ['The site answers taps slowly for real visitors (INP {x} ms, last 28 days)', 'الموقع يتأخر بالاستجابة للنقر عند الزوار الحقيقيين (INP {x} ملّي ثانية، آخر 28 يوماً)', RULES.tbt_high[6], RULES.tbt_high[7]],
   'cls_high:field': ['Page jumps while loading for real visitors (CLS {x}, last 28 days)', 'الصفحة تهتز أثناء التحميل عند الزوار الحقيقيين (CLS {x}، آخر 28 يوماً)', RULES.cls_high[6], RULES.cls_high[7]],
   'mixed_content:media': ['Images or media loaded over http:// inside https pages', 'صور أو وسائط محمّلة عبر http داخل صفحات https', 'Load them over https. Browsers switch most images to https by themselves.', 'حمّلها عبر https. تحوّل المتصفحات معظم الصور إلى https تلقائياً.'],
 };
@@ -853,11 +854,16 @@ function speedIssues(ps) {
   const out = [];
   if (!ps) return out;
   if (ps.error) { out.push(makeIssue('psi_failed', { x: ps.error })); return out; }
-  // A lab run counts less than what real visitors had in the last 28 days (75th percentile), which Google sends when it has enough visits.
+  // What real visitors had in the last 28 days (75th percentile) decides wherever Google has it: good means no finding, whatever the lab
+  // run says, and poor is told even when the lab run is fine. Google's limits, good and poor: LCP 2.5 and 4 s, INP 200 and 500 ms, CLS
+  // 0.1 and 0.25 (web.dev/articles/vitals). A lab run is one visit from a slow test phone, so it counts one step less.
   const F = ps.field || {}; const sec = (v) => (v / 1000).toFixed(1);
-  if (F.lcp > 4000) out.push(makeIssue('lcp_slow', { x: sec(F.lcp) }, { sev: 'high', variant: 'field' })); else if (ps.lcp > 2500) out.push(makeIssue('lcp_slow', { x: sec(ps.lcp) }, { sev: ps.lcp > 4000 ? 'medium' : 'low' }));
-  if (F.cls > 0.25) out.push(makeIssue('cls_high', { x: F.cls.toFixed(2) }, { sev: 'high', variant: 'field' })); else if (ps.cls > 0.1) out.push(makeIssue('cls_high', { x: ps.cls.toFixed(2) }, { sev: ps.cls > 0.25 ? 'medium' : 'low' }));
-  if (ps.tbt > 200) out.push(makeIssue('tbt_high', { x: Math.round(ps.tbt) }, { sev: ps.tbt > 600 ? 'low' : 'info' }));
+  const check = (id, field, lab, good, poor, show, labShow = show, labGood = good, labPoor = poor, labSev = ['low', 'medium']) => {
+    if (field != null) { if (field > good) out.push(makeIssue(id, { x: show(field) }, { sev: field > poor ? 'high' : 'medium', variant: 'field' })); }
+    else if (lab > labGood) out.push(makeIssue(id, { x: labShow(lab) }, { sev: labSev[lab > labPoor ? 1 : 0] }));
+  };
+  check('lcp_slow', F.lcp, ps.lcp, 2500, 4000, sec); check('cls_high', F.cls, ps.cls, 0.1, 0.25, (v) => v.toFixed(2));
+  check('tbt_high', F.inp, ps.tbt, 200, 500, Math.round, Math.round, 200, 600, ['info', 'low']); // the lab has no taps, so it measures how long the scripts keep the phone busy
   return out;
 }
 // Add PageSpeed results measured separately (e.g., when a site's security policy blocks the in-page test).

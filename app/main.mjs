@@ -610,7 +610,7 @@ function registerIpc() {
   handle('gsc:disconnect', async () => { await Gsc.revoke(settings.getSecret('gscRefresh')); settings.setSecret('gscRefresh', ''); gscCache = null; return gscState(); });
   handle('gsc:sites', async () => {
     const sites = await gscApi().sites(); const id = activeId(); let suggested = '';
-    if (id) { const c = Intake.loadClient(cDir(), id); suggested = Gsc.pickSite(sites, { gscProperty: c.gscProperty, host: WS.hostOf(c.website) }); }
+    if (id) { const c = Intake.loadClient(cDir(), id); suggested = Gsc.pickSite(sites, { gscProperty: c.gscProperty, host: WS.hostOf(c.website), website: c.website }); }
     return { sites, suggested };
   });
   handle('gsc:overview', async (p = {}) => {

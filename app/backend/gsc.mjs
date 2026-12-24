@@ -111,6 +111,7 @@ function totalsOf(rows) {
   const posW = rows.reduce((a, r) => a + (r.position || 0) * (r.impressions || 0), 0);
   return { clicks, impressions, ctr: impressions ? Math.round((clicks / impressions) * 10000) / 10000 : 0, position: impressions ? Math.round((posW / impressions) * 10) / 10 : null };
 }
+const ALL_QUERIES = 5000; // counted; the screen and the files keep the 250 with the most clicks
 const r1 = (x) => (x == null ? null : Math.round(x * 10) / 10);
 
 // Google's AI answers (AI Overviews and AI Mode, counted together). Since 9 December 2026 the API returns them with
@@ -148,7 +149,7 @@ export async function overview(client, { siteUrl, days = 28, country = '', now =
   const q = (body) => client.query(siteUrl, { type: 'web', ...(filters ? { dimensionFilterGroups: filters } : {}), ...body });
   const [daily, queries, pages, pairs] = await Promise.all([
     q({ startDate: prevStart, endDate: end, dimensions: ['date'], rowLimit: 1000 }),
-    q({ startDate: start, endDate: end, dimensions: ['query'], rowLimit: 250 }),
+    q({ startDate: start, endDate: end, dimensions: ['query'], rowLimit: ALL_QUERIES }),
     q({ startDate: start, endDate: end, dimensions: ['page'], rowLimit: 100 }),
     q({ startDate: start, endDate: end, dimensions: ['query', 'page'], rowLimit: 1000 }),
   ]);
@@ -164,7 +165,7 @@ export async function overview(client, { siteUrl, days = 28, country = '', now =
   }
   opp.sort((a, b) => b.gain - a.gain);
   const ai = await aiAnswers(q, { start, end, prevStart, webImpressions: cur.impressions });
-  return { siteUrl, days, country, range: { start, end, prevStart, prevEnd }, totals: { cur, prev }, daily: D.filter((d) => d.date >= start), queries: Q, pages: P, queryCount: Q.length, opportunities: opp.slice(0, 40), ai };
+  return { siteUrl, days, country, range: { start, end, prevStart, prevEnd }, totals: { cur, prev }, daily: D.filter((d) => d.date >= start), queries: Q.slice(0, 250), pages: P, queryCount: Q.length, queryCountCut: Q.length >= ALL_QUERIES, opportunities: opp.slice(0, 40), ai };
 }
 
 /** Rows for the Client strategy (same shape as the Search Console CSV import): the last 3 months, by query. */
@@ -174,10 +175,16 @@ export async function strategyRows(client, { siteUrl, now = new Date() }) {
   return rows.map((r) => ({ query: r.keys[0], clicks: r.clicks, impressions: r.impressions, ctr: r.ctr, position: r.position }));
 }
 
-/** The property that fits a client: the one saved on the client, else a Domain or URL-prefix property for its host. */
-export function pickSite(sites, { gscProperty = '', host = '' } = {}) {
-  const urls = sites.map((s) => s.siteUrl);
-  if (gscProperty && urls.includes(gscProperty)) return gscProperty;
-  if (!host) return urls[0] || '';
-  return urls.find((u) => u === `sc-domain:${host}`) || urls.find((u) => { try { return new URL(u).hostname.replace(/^www\./, '') === host; } catch { return false; } }) || '';
+/**
+ * The properties that fit a client, best first: the one saved on the client, else its Domain property, then https before http, and the
+ * form of the address the client's website has (with or without www). A property nobody has verified gives no data and is left out.
+ */
+export function sitesFor(sites, { gscProperty = '', host = '', website = '' } = {}) {
+  const urls = sites.filter((s) => s.permission !== 'siteUnverifiedUser').map((s) => s.siteUrl);
+  if (gscProperty && urls.includes(gscProperty)) return [gscProperty];
+  if (!host) return urls.slice(0, 1);
+  const own = (() => { try { return new URL(website).host; } catch { return host; } })();
+  const rank = (u) => { try { const x = new URL(u); return (x.protocol === 'https:' ? 0 : 4) + (x.host === own ? 0 : 2) + (x.pathname === '/' ? 0 : 1); } catch { return 9; } };
+  return [...urls.filter((u) => u === `sc-domain:${host}`), ...urls.filter((u) => { try { return new URL(u).hostname.replace(/^www\./, '') === host; } catch { return false; } }).sort((a, b) => rank(a) - rank(b))];
 }
+export const pickSite = (sites, about = {}) => sitesFor(sites, about)[0] || '';

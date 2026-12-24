@@ -7,6 +7,7 @@
 import { normKey, stems, wordCount } from './normalize.mjs';
 
 export const INTENTS = ['transactional', 'local', 'commercial', 'informational', 'navigational', 'jobs', 'irrelevant'];
+// The patterns are written as normKey() writes a search: ئ is ي, ؤ is و, ة is ه, أ is ا.
 const RX = {
   // Whole words, as normKey() writes them (وظائف becomes وظايف): «علاج وظيفي» is a treatment, «مراتب طبية» are mattresses, «السعرات» are calories.
   jobs: /(^|\s)(ال)?(وظيفه|وظايف|توظيف|مطلوبه?|راتب|رواتب|شاغر|شواغر)(?=\s|$)|تدريب صيفي|\bjobs?\b|salar|vacanc|hiring|career|internship/,
@@ -14,10 +15,10 @@ const RX = {
   transactional: /(^|\s)[وبل]?(ال)?(سعر|سعره|سعرها|اسعار|اسعاره|اسعارها|تكلفه|تكاليف|كلفه|حجز|احجز|موعد|مواعيد|عرض|عروض|رقم|ارقام|هاتف|تلفون|واتساب|واتس|خصم|خصومات|اشتراك|اشتراكات)(?=\s|$)|(^|\s)بكم(?=\s|$)|\b(price|prices|cost|costs|book|booking|appointment|buy|order|hire|quote|discount|phone|number|whatsapp)\b/,
   local: /قريب|بالقرب|جنبي|\b(near me|nearby|open now)\b/,
   commercial: /افضل|احسن|اشطر|مقارنه|مقارنة|تقييم|تجربه|تجربة|مراجع|شركه|شركة|شركات|عياده|عيادة|مركز|مكتب|خدم|\b(best|top|review|reviews|compare|vs|versus|company|companies|clinic|agency|service|services|provider)\b/,
-  informational: /^(كيف|ما|ماذا|لماذا|ليش|هل|متى|وين|اين|شو|حساب)(?=\s|$)|(^|\s)(طريقه|طرق|كيفيه)(?=\s|$)|نصائح|اسباب|علاج|فوائد|اضرار|اعراض|\b(how|what|why|when|where|is|can|does|guide|tips|ideas|causes)\b/,
+  informational: /^(كيف|ما|ماذا|لماذا|ليش|هل|متى|وين|اين|شو|حساب)(?=\s|$)|(^|\s)(طريقه|طرق|كيفيه)(?=\s|$)|نصايح|اسباب|علاج|فوايد|اضرار|اعراض|\b(how|what|why|when|where|is|can|does|guide|tips|ideas|causes)\b/,
   // With a place in the search ("علاج طبيعي عمان", "علاج الديسك بدون جراحة عمان") a treatment is something people look for, not a
   // question. Only these words still make it a question there. "وين" and "where" ask for a place, so they are not in the list.
-  asksWithPlace: /^(كيف|ما|ماذا|لماذا|ليش|هل|متى|شو)(?=\s|$)|(^|\s)(طريقه|طرق|كيفيه)(?=\s|$)|نصائح|اسباب|فوائد|اضرار|اعراض|\b(how|what|why|when|guide|tips|ideas|causes|symptoms)\b/,
+  asksWithPlace: /^(كيف|ما|ماذا|لماذا|ليش|هل|متى|شو)(?=\s|$)|(^|\s)(طريقه|طرق|كيفيه)(?=\s|$)|نصايح|اسباب|فوايد|اضرار|اعراض|\b(how|what|why|when|guide|tips|ideas|causes|symptoms)\b/,
   // Services that start with the word "treatment": physiotherapy, occupational therapy, psychotherapy, speech therapy.
   service: /(^|\s)(ال)?علاج (ال)?(طبيعي|وظيفي|نفسي|نطق)(?=\s|$)/,
 };

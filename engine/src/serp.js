@@ -21,9 +21,9 @@ export const REFERENCE = ['wikipedia.org', 'mawdoo3.com', 'webteb.com', 'altibbi
 /** Governments, universities and international bodies. */
 const OFFICIAL = /\.(gov|edu|int|mil)(\.[a-z]{2})?$|\.ac\.[a-z]{2}$/;
 
-const KIND_LIST = /(^|[\s|:-])(افضل|اشهر|احسن|top|best)([\s|:-]|$)|(^|\s)\d{1,2}\s+(من|طرق|نصائح|ways|tips|best|things)/i;
+const KIND_LIST = /(^|[\s|:-])(افضل|اشهر|احسن|top|best)([\s|:-]|$)|(^|\s)\d{1,2}\s+(من|طرق|نصايح|ways|tips|best|things)/i;
 // Arabic words need their own boundaries (\b does not work on Arabic letters): مكيفات contains كيف.
-const KIND_GUIDE = /(^|[\s|:،-])(كيف|طريقه|طرق|دليل|خطوات|ما هو|ما هي|اسباب|فوائد|نصائح)([\s|:،؟?-]|$)|\b(how to|guide|what is|what are|tips|tutorial)\b/i;
+const KIND_GUIDE = /(^|[\s|:،-])(كيف|طريقه|طرق|دليل|خطوات|ما هو|ما هي|اسباب|فوايد|نصايح)([\s|:،؟?-]|$)|\b(how to|guide|what is|what are|tips|tutorial)\b/i;
 const ARTICLE_PATH = /\/(blog|blogs|article|articles|news|post|posts|guide|guides|مقالات|مدونه|مدونة)(\/|$)/i;
 
 /** Page kind from the domain, URL and title. */
