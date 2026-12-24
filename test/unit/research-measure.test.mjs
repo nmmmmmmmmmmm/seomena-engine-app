@@ -9,6 +9,8 @@ import { allFindings, drawFindings, falseAlarms } from '../../research/measure/f
 import { scoreSearch, positions } from '../../research/measure/positions.mjs';
 import { todaysVerdict, demandSignals, realTop, keywords } from '../../research/measure/keywords.mjs';
 import { audits } from '../../research/measure/audits.mjs';
+import { compare, compareReport } from '../../research/measure/compare.mjs';
+import { mix, merge } from '../../research/blind.mjs';
 import { knownProblems } from '../../research/measure/known-problems.mjs';
 import { locationCheck, loadData, main } from '../../research/measure.mjs';
 import W from '../helpers/research-web.cjs';
@@ -156,4 +158,19 @@ test('AI test: when an answer cannot be saved, every engine stops and nothing mo
 
 test('the list of engine problems found while preparing: six, each one shown by a run of the engine', async () => {
   const rows = await knownProblems(); assert.equal(rows.length, 6); for (const r of rows) { assert.equal(typeof r.there, 'boolean', r.problem); assert.ok(r.shown.length > 20, r.problem); }
+});
+
+test('blind check: one task for a statement both engines made, no hint which engine it is from, verdicts go back to both', () => {
+  const f = (id, host, rule, says, more = {}) => ({ id, host, rule, sev: 'high', says, page: null, pages: null, examples: [], verdict: null, why: '', ...more });
+  const samples = { a: [f(1, 'one.example', 'no_map', 'No map'), f(2, 'one.example', 'thin_content', 'Thin pages', { page: 'https://one.example/a', pages: 3 }), f(3, 'two.example', 'no_faq', 'No FAQ')], b: [f(1, 'one.example', 'no_map', 'No map'), f(2, 'one.example', 'thin_content', 'Thin pages', { page: 'https://one.example/b', pages: 3 }), f(3, 'three.example', 'no_tel', 'No link', { verdict: 'true', why: 'kept' })] };
+  const M = mix(samples, { parts: 2 }); const tasks = M.files.flat(); assert.equal(tasks.length, 4, 'the map is asked once, the kept verdict not at all'); assert.ok(tasks.every((t) => !('rule' in t) && !('sev' in t) && !('from' in t)));
+  assert.ok(M.files.every((x) => new Set(x.map((t) => t.website)).size === x.map((t) => t.website).filter((w, i, a) => w !== a[i - 1]).length), 'a website stays in one piece'); assert.deepEqual(mix(samples, { parts: 2 }), M, 'the same seed, the same files');
+  const verdicts = tasks.map((t) => ({ n: t.n, verdict: t.statement === 'No map' ? 'false' : 'true', why: 'seen', how: 'live' })); assert.deepEqual(merge(samples, M.key, verdicts.slice(1)), [verdicts[0].n]); assert.deepEqual(merge(samples, M.key, verdicts), []);
+  assert.deepEqual([samples.a[0].verdict, samples.b[0].verdict, samples.a[1].verdict, samples.b[2].why], ['false', 'false', 'true', 'kept']);
+});
+
+test('comparison of two engines: a website without a score does not pull the range to 0', () => {
+  const r = (host, score, sev) => ({ host, notMeasured: [], result: { grade: score == null ? null : 'B', scores: { overall: score }, issues: [{ id: 'x', sev }] } });
+  const C = compare([r('a.example', 70, 'high'), r('b.example', 80, 'high'), r('c.example', 90, 'low')], [r('a.example', 60, 'low'), r('b.example', null, 'info'), r('c.example', 95, 'low')]);
+  assert.deepEqual([C.after.low, C.after.high, C.after.median, C.after.unread], [60, 95, 77.5, 1]); const md = compareReport(C, { label: 't', enginesBefore: '1', engineAfter: '2', date: '2026-12-24' }); assert.match(md, /\| b\.example \| 80 B \| no score \|/); assert.ok(!/null/.test(md));
 });
