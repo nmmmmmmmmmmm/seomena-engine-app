@@ -154,6 +154,11 @@ test('score: content is shown without points, and our own checklist does not cap
   assert.ok(R.issues.some((i) => i.id === 'thin_content')); assert.ok(R.quickWins.every((id) => of(R, id).sev !== 'info'));
 });
 
+test('texts: brackets around English words in Arabic open and close on the same side', () => {
+  const issues = Object.entries(RULES).map(([id, r]) => ({ id, cat: r[0], sev: r[1], scope: r[2], effort: r[3], en: r[4], ar: r[5].replace('{x}', 'https://clinic.example/'), fixEn: r[6], fixAr: r[7], count: 1, examples: [] })); const report = renderReport({ version: 'x', site: { host: 'h', final: O, https: true }, robots: {}, sitemap: {}, scores: { overall: 50 }, grade: 'C', issues, quickWins: [], pages: [], geo: { pages: 0, avg: null, pass: 0, hits: null, pillars: {}, weakest: [] } }, { lang: 'ar' });
+  const parts = [...report.matchAll(/<bdi>([^<]*)<\/bdi>/g)].map((m) => m[1]); assert.ok(parts.length > 60); assert.deepEqual(parts.filter((x) => x.split('(').length !== x.split(')').length), []); assert.match(report, /صفحات بدون عنوان \(<bdi>title<\/bdi>\)/);
+});
+
 test('texts: no number or promise without support, in both languages', () => {
   const all = Object.values(RULES).flatMap((r) => r.slice(4)).concat(Object.values(SeoGeo.FIX).flat()).join('\n');
   for (const bad of [/78 ?%/, /0\.68/, /\b(27|28|30|41|8) ?%/, /AutoGEO/, /GEO study/, /30–65|70–160|120–160/, /1–3 (clicks|نقرات)/, /prefer it|يفضّلونه/, /trust your details/, /E-E-A-T/]) assert.ok(!bad.test(all), String(bad));

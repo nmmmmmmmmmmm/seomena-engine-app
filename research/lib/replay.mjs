@@ -51,6 +51,7 @@ export async function replayAudit({ url, records, psi = [], maxPages = 40, run =
   globalThis.fetch = R.fetch; Object.defineProperty(globalThis, 'performance', { configurable: true, writable: true, value: { now: R.now } });
   try {
     const result = await run({ url, maxPages, concurrency: 1, delay: 0, psi: psi.length > 0, psiKey: psi.length ? 'replay' : '' }, { runtime: 'node', parse: (h) => new DOMParser().parseFromString(h, 'text/html'), headers: { 'user-agent': UA } });
+    result.startedAt = new Date(then).toISOString(); // a report made from a recording carries the day the website was read
     return { result, missing: R.missing };
   } finally { globalThis.fetch = real.fetch; Date.now = real.now; Object.defineProperty(globalThis, 'performance', { configurable: true, writable: true, value: real.perf }); }
 }

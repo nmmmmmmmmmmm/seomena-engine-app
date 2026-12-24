@@ -9,7 +9,7 @@ export function renderReport(R, opts = {}) {
   const fmt = (s, rtl) => {
     const codes = [];
     let t = esc(s).replace(/&lt;.*?&gt;/g, (m) => { codes.push(m); return '\u0000' + (codes.length - 1) + '\u0000'; });
-    if (rtl) t = t.replace(/(?<![&#\w])[A-Za-z][A-Za-z0-9 ,.:_\/\-()+]*[A-Za-z0-9)]/g, (m) => `<bdi>${m}</bdi>`);
+    if (rtl) t = t.replace(/(?<![&#\w])[A-Za-z][A-Za-z0-9 ,.:_\/\-()+]*[A-Za-z0-9)]/g, (m) => { let after = ''; while (m.endsWith(')') && m.split(')').length > m.split('(').length) { m = m.slice(0, -1); after += ')'; } return `<bdi>${m}</bdi>${after}`; }); // a bracket that was opened before the English words stays with the Arabic text
     else t = t.replace(/[\u0621-\u064A][\u0621-\u0652\u0660-\u0669 .\-]*[\u0621-\u0652]/g, (m) => `<bdi>${m}</bdi>`);
     return t.replace(/\u0000(\d+)\u0000/g, (_, n) => `<code dir="ltr">${codes[+n]}</code>`);
   };
@@ -17,7 +17,7 @@ export function renderReport(R, opts = {}) {
   const T = (k) => L(...S[k]);
   const S = {
     report: ['تقرير فحص الموقع', 'Website audit report'], mini: ['فحص سريع للموقع', 'Quick website check'],
-    overall: ['صحة الموقع', 'Website health'], scope: ['يقيس هذا الرقم موقعك فقط. نتائج البحث المحلية تعتمد أيضاً على ملفك على جوجل والمسافة والتقييمات.', 'This number measures your website only. Local results also depend on your Google profile, the distance and your reviews.'],
+    overall: ['صحة الموقع', 'Website health'], scope: ['يقيس هذا الرقم موقعك فقط: نبدأ من 100 ونطرح نقاط كل ملاحظة. نتائج البحث المحلية تعتمد أيضاً على ملفك على جوجل والمسافة والتقييمات.', 'This number measures your website only: 100 minus the points of every finding. Local results also depend on your Google profile, the distance and your reviews.'],
     off: ['خارج الموقع: ملف جوجل والتقييمات والأدلة', 'Off the website: Google profile, reviews and directories'],
     offNote: ['تقول جوجل إن النتائج المحلية تعتمد على الصلة والمسافة والشهرة، ومنها عدد التقييمات ودرجتها. هذه البنود لا تدخل في درجة الموقع.', 'Google says that local results depend on relevance, distance and prominence, which includes the number of reviews and the rating. These points are not part of the website score.'],
     offNone: ['لم نفحص ملف جوجل ولا التقييمات ولا الأدلة في هذا التقرير.', 'The Google profile, reviews and directories were not checked in this report.'],
