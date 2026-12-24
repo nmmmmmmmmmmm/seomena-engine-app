@@ -2,6 +2,7 @@
 // No network: the websites are made up and answered by a stand-in for fetch.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { DOMParser } from 'linkedom';
 import { runAudit, applyPsi, psiFromJson, RULES } from '../src/engine.js';
 import { O, words, page, ld, html, auditOf, of, level } from './made-up-site.mjs';
@@ -237,4 +238,10 @@ test('words, dates and names: Arabic letters keep words apart', () => {
   assert.equal(m('<main><p>كتابة وصفة طبية وإعداد خطة</p></main>').author, false); assert.equal(m('<main><p>بقلم د. لينا حداد</p></main>').author, true); assert.equal(m('<main><p>Medically reviewed by Dr. Lina Haddad</p></main>').author, true);
   const cred = (body) => run(`<main><p>${body}</p></main>`).scores.authority; assert.ok(cred('د. لينا حداد تعمل في العيادة') > cred('نعمل من الساعة 9 إلى 6 م. أهلا بكم.')); assert.equal(run('<main><p>نص</p></main>', { path: '/' }).scores.internal > run('<main><p>نص</p></main>').scores.internal, true, 'the home page needs no breadcrumb');
   const list = run(`<div class="posts"><article><h2>أ</h2><p>${words(30)}</p></article><article><h2>ب</h2><p>${words(30)}</p></article></div>`); assert.ok(list.m.words >= 62, 'a list of posts is read whole');
+});
+
+test('the documents name the right number of rules, and every rule has its evidence', () => {
+  const all = Object.keys(RULES); const notes = all.filter((id) => RULES[id][1] === 'info').length; const read = (f) => readFileSync(new URL(f, import.meta.url), 'utf8');
+  assert.match(read('../../README.md'), new RegExp(`- ${all.length} rules .*\\b${notes} of them are notes`)); assert.match(read('../README.md'), new RegExp(`\\(${all.length} rules\\)`)); assert.match(read('../README.md'), new RegExp(`${notes} of ${all.length} rules are now information only`));
+  const evidence = read('../../research/RULES-EVIDENCE.md'); assert.deepEqual(all.filter((id) => !evidence.includes('`' + id + '`')), []);
 });
