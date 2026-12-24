@@ -5,7 +5,8 @@ import { dirname, join, basename } from 'node:path';
 import { existsSync, mkdirSync, writeFileSync, readFileSync, readdirSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { createSettings, testKey, KEY_NAMES } from './backend/settings.mjs';
-import { runAuditJob, ENGINE_VERSION } from './backend/audit.mjs';
+import { runAuditJob, updateOffsite, ENGINE_VERSION } from './backend/audit.mjs';
+import * as Offsite from './backend/offsite.mjs';
 import { listReports, checkReportPath, orphanJson } from './backend/reports.mjs';
 import { parseMapsText, generateAll, waLink, ISSUE_TYPES, SAW } from './backend/lead.mjs';
 import { createLeadLog, STATUSES } from './backend/leadlog.mjs';
@@ -13,12 +14,12 @@ import { PRICES } from './config/prices.mjs';
 import { geoCheckUrl, geoCheckHtml, readHtmlFile } from './backend/geo.mjs';
 import * as Tools from './backend/tools.mjs';
 import * as Vis from './backend/visibility.mjs';
-import { runStrategyJob, estimateRun } from './backend/strategy/pipeline.mjs';
+import { runStrategyJob, estimateRun, latestVisibility } from './backend/strategy/pipeline.mjs';
 import * as Intake from './backend/strategy/intake.mjs';
 import { expandSeeds, createSuggestClient, SOURCES } from './backend/strategy/suggest.mjs';
 import { fetchTrending, COUNTRIES, CITIES } from './backend/strategy/trends.mjs';
 import { intentOf, demandOf } from './backend/strategy/score.mjs';
-import { INDUSTRIES } from './backend/strategy/offsite.mjs';
+import { INDUSTRIES, placesFor } from './backend/strategy/offsite.mjs';
 import { normKey } from './backend/strategy/normalize.mjs';
 import * as V from './backend/validate.mjs';
 import * as Content from './backend/content.mjs';
@@ -166,13 +167,37 @@ function registerIpc() {
     const ctrl = new AbortController();
     jobs.set(jobId, { kind: 'audit', ctrl });
     const outDir = settings.get().reportsDir;
-    runAuditJob({ url, maxPages, psi: usePsi, psiKey, whatsapp, outDir, signal: ctrl.signal, onProgress: (x) => send('job:progress', { jobId, ...x }) })
+    runAuditJob({ url, maxPages, psi: usePsi, psiKey, whatsapp, outDir, signal: ctrl.signal, offsite: offsiteFor, onProgress: (x) => send('job:progress', { jobId, ...x }) })
       .then((result) => { outbox(() => Sync.auditMd(result, { client: clientLabel() })); send('job:done', { jobId, kind: 'audit', result }); })
       .catch((err) => send('job:done', { jobId, kind: 'audit', cancelled: err && err.name === 'AbortError', error: err && err.name === 'AbortError' ? 'Audit cancelled.' : String(err && err.message || err).slice(0, 300) }))
       .finally(() => jobs.delete(jobId));
     return { jobId, psi: usePsi, psiNote: p.psi && !psiKey ? 'No PageSpeed key in Settings, so this audit does not measure speed and the score leaves it out.' : '' };
   });
   handle('audit:cancel', (jobId) => { const j = jobs.get(String(jobId)); if (j) j.ctrl.abort(); return !!j; });
+
+  // Off the website: the facts belong to the website of one report. Saving them writes that report again, without a new crawl.
+  const clientOfSite = (host) => { const h = String(host || '').replace(/^www\./, ''); for (const c of Intake.listClients(cDir())) { let w = ''; try { w = new URL(/^https?:/i.test(c.website) ? c.website : 'https://' + c.website).hostname.replace(/^www\./, ''); } catch { w = ''; } if (w && w === h) return Intake.loadClient(cDir(), c.id); } return null; };
+  const namesFor = (R, data, client) => (data.names && data.names.length ? data.names : client ? [client.nameAr, client.nameEn, ...(client.aliases || [])] : [R.entity && R.entity.name]).filter(Boolean);
+  const offsiteFor = (R) => { const data = Offsite.loadOffsite(rDir(), R.site.host); const names = namesFor(R, data, clientOfSite(R.site.host)); const r = Offsite.offsiteOf(R, data, { names, vis: names.length ? latestVisibility(rDir(), { names }) : null }); return r.measured ? r : null; };
+  const auditOf = (report) => { const json = reportPath(report).replace(/-(report|mini)\.html$/, '.json'); if (!json.endsWith('.json') || !existsSync(json)) throw new V.InputError('The data of this audit is no longer in the reports folder. Run the audit again.'); return { json, R: JSON.parse(readFileSync(json, 'utf8')) }; };
+  const offsiteView = (R, data, result) => {
+    const client = clientOfSite(R.site.host); const names = namesFor(R, data, client); const have = new Set((data.listings || []).map((x) => x.name));
+    const places = placesFor(client ? client.industry : 'medical').filter((p) => p.name !== 'Google Business Profile').map((p) => ({ name: p.name, url: '', state: '', start: p.url }));
+    return { host: R.site.host, date: R.startedAt.slice(0, 10), names, data, listings: [...(data.listings || []).map((x) => ({ ...x, start: (places.find((p) => p.name === x.name) || {}).start || '' })), ...places.filter((p) => !have.has(p.name))], serper: !!settings.getKey('serper'), packMax: Offsite.PACK_MAX, result: result || null };
+  };
+  const offsiteSaved = (json, data) => { const result = updateOffsite(json, offsiteFor); outbox(() => Sync.auditMd(result, { client: clientLabel() })); return offsiteView(JSON.parse(readFileSync(json, 'utf8')), data, result); };
+  handle('offsite:get', (report) => { const { R } = auditOf(report); return offsiteView(R, Offsite.loadOffsite(rDir(), R.site.host)); });
+  handle('offsite:save', (report, form, seen) => { const { json, R } = auditOf(report); const data = Offsite.cleanOffsite(form, Offsite.loadOffsite(rDir(), R.site.host), new Date(), !!seen); Offsite.saveOffsite(rDir(), R.site.host, data); return offsiteSaved(json, data); });
+  handle('offsite:listings', async (report) => {
+    const { json, R } = auditOf(report); const data = Offsite.loadOffsite(rDir(), R.site.host);
+    data.listings = await Offsite.readListings(data.listings, { names: [...namesFor(R, data, clientOfSite(R.site.host)), data.profile && data.profile.name].filter(Boolean) });
+    Offsite.saveOffsite(rDir(), R.site.host, data); return offsiteSaved(json, data);
+  });
+  handle('offsite:pack', async (report) => {
+    const { json, R } = auditOf(report); const data = Offsite.loadOffsite(rDir(), R.site.host); const client = clientOfSite(R.site.host);
+    data.pack = await Offsite.readPack(data.searches, { key: settings.getKey('serper'), gl: ((client && client.countries && client.countries[0]) || 'JO').toLowerCase(), cacheDir: suggestCache() });
+    Offsite.saveOffsite(rDir(), R.site.host, data); return offsiteSaved(json, data);
+  });
 
   // Reports
   const reportPath = (p) => { const f = checkReportPath(settings.get().reportsDir, p); if (!f) throw new V.InputError('That report is not in the reports folder.'); return f; };

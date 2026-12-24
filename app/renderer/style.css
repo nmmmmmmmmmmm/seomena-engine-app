@@ -390,3 +390,8 @@ details.setup ol { margin-top: 8px; }
 .answer-list .hint { margin-top: 2px; }
 .plan-key { font-weight: 500; }
 .plan-path { font-family: Consolas, monospace; font-size: 12px; color: var(--grey-600); word-break: break-all; }
+/* Off the website */
+.off-state { width: 110px; white-space: nowrap; }
+#o-listings input, #o-listings select { width: 100%; }
+#o-listings td { vertical-align: top; }
+.off-open { margin-inline-start: 10px; }

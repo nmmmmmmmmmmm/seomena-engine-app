@@ -1,0 +1,135 @@
+// What a website audit cannot see: the Google profile, reviews, directories, Google's map box and the sites AI answers cite.
+//
+// Why it is here: Google names relevance, distance and prominence (links, number of reviews, rating) as what decides local results, so a
+// report about the website alone says little about local search. Sources, read on 24 Dec 2026 (the pages show no date of their own):
+//   LOCAL https://support.google.com/business/answer/7091     how local results are ranked and what to complete on a profile
+//   RULES https://support.google.com/business/answer/3038177  name, phone, website and category of a profile
+//
+// Where the facts come from (every line says which, with its date):
+//   person  typed in by somebody who looked at the public profile (lookup: at the directories). Google Maps is not scraped.
+//   page    read from the public directory page that was named, following robots.txt
+//   google  the map box on a Google results page (Serper)
+//   ai      the app's own AI visibility run
+// A thing nobody looked at is "not measured", never "missing". Something seen without anything to compare it with is "info".
+// Nothing here changes the website score.
+const RULES = 'https://support.google.com/business/answer/3038177'; const LOCAL = 'https://support.google.com/business/answer/7091';
+const BY = {
+  person: ['seen on the profile by a person', 'اطّلع شخص على الملف'], lookup: ['looked up by a person', 'بحث شخص عنها بنفسه'], page: ['read from the listing page', 'قُرئت من صفحة الدليل'],
+  google: ['Google results page, through Serper', 'صفحة نتائج جوجل عبر Serper'], ai: ['our AI visibility run', 'فحصنا للظهور في إجابات الذكاء الاصطناعي'],
+};
+
+const norm = (s) => String(s || '').toLowerCase().normalize('NFKC').replace(/[\u064B-\u0652\u0670\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const wordsOf = (s) => norm(s).split(' ').filter(Boolean);
+const bare = (w) => (/^ال[\u0621-\u064A]{2,}$/.test(w) ? w.slice(2) : w);
+const isArabic = (s) => /[\u0621-\u064A]/.test(String(s || '')); const isLatin = (s) => /[a-z]/i.test(String(s || ''));
+/** Are all words of a in b? The Arabic "the" (ال) makes no difference. */
+const within = (a, b) => { const B = new Set(wordsOf(b).map(bare)); const A = wordsOf(a).map(bare); return A.length > 0 && A.every((x) => B.has(x)); };
+/** Does a text name this business? Every word of one of its names must be there. */
+export const namesIt = (text, names) => (names || []).some((n) => within(n, text));
+// A title can also be a shorter form of the name ("Smile Clinic" for "Smile Clinic for Dentistry"), as long as it is more than words like "dental clinic".
+const COMMON = new Set('the and of for in a al dr doctor doctors clinic clinics center centre medical dental dentist dentistry health care specialist specialty company co office shop store jordan amman عياده عيادات مركز مجمع طبي طبيه طب اسنان صحي طبيب دكتور دكتوره د اختصاصي اخصائي استشاري لطب في و عمان اردن شركه مكتب محل'.split(' '));
+const titleIs = (title, names) => namesIt(title, names) || (wordsOf(title).map(bare).some((w) => !COMMON.has(w) && !COMMON.has(w.replace(/^(ل|لل|ال)/, ''))) && names.some((n) => within(title, n)));
+/** The number without the country code and the first zero, so +962 6…, 06… and 00962 6… are equal. */
+export function phoneOf(s) {
+  let d = String(s || '').replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 1632)).replace(/\D/g, '').replace(/^00/, '');
+  if (/^962\d{8,9}$/.test(d)) d = d.slice(3); else if (/^0\d{8,9}$/.test(d)) d = d.slice(1);
+  return d.length >= 7 ? d.slice(-9) : '';
+}
+const hostOf = (u) => { try { return new URL(/^https?:/i.test(u) ? u : 'https://' + u).hostname.toLowerCase().replace(/^www\./, ''); } catch { return ''; } };
+const SOCIAL = /(^|\.)(facebook|instagram|tiktok|linkedin|x|twitter|snapchat|youtube|linktr|wa|whatsapp)\.(com|me|ee|be)$/;
+// Categories that say little about the work. "Medical center" and "hospital" are left out: for many places they are the exact one.
+const GENERAL = /^(medical clinic|clinic|doctor|health|عياده|عياده طبيه|طبيب|صحه)$/;
+const NO_LINK = /^(no|none|-|لا)$/i;
+const median = (a) => { const s = [...a].sort((x, y) => x - y); return s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2; };
+const num = (x) => (Number.isInteger(x) ? x.toLocaleString('en-US') : x.toFixed(1));
+const both = (a) => ({ en: a.join(', '), ar: a.join('، ') });
+
+/**
+ * @param {object} data  { profile, reviews, rivals, listings, pack }, as app/backend/offsite.mjs saves it
+ * @param {object} site  { host, phones, names }: from the audit; names in Arabic and English
+ * @param {object|null} ai  { date, sites: [{ host, answers }] }: sites cited in AI answers that left the business out
+ * @returns {{ items: {id,part,state:'fix'|'ok'|'info'|'unknown',weight,en,ar,fixEn,fixAr,date,byEn,byAr,source}[], fix, ok, info, unknown, measured }}
+ *          weight says what to do first (3 = first).
+ */
+export function checkOffsite(data = {}, { host = '', phones = [], names = [] } = {}, ai = null) {
+  const items = []; const P = data.profile || {}; const R = data.reviews || {}; const own = new Set(phones.map(phoneOf).filter(Boolean)); const site = host.toLowerCase().replace(/^www\./, '').replace(/:\d+$/, '');
+  const put = (id, part, state, text, o = {}) => items.push({ id, part, state, weight: state === 'fix' ? o.weight || 1 : 0, en: text[0], ar: text[1], fixEn: o.fix ? o.fix[0] : '', fixAr: o.fix ? o.fix[1] : '', date: state === 'unknown' ? null : o.date || null, byEn: state !== 'unknown' && o.by ? BY[o.by][0] : '', byAr: state !== 'unknown' && o.by ? BY[o.by][1] : '', source: o.source || null });
+
+  // ---- The Google profile
+  const profile = (id, state, text, o = {}) => put(id, 'profile', state, text, { date: P.date, by: 'person', source: LOCAL, ...o });
+  if (P.found === 'no') profile('gbp_missing', 'fix', ['No Google Business Profile was found', 'لم نجد ملفاً للنشاط على جوجل (Google Business Profile)'], { weight: 3, fix: ['Create and verify a free profile. Without it the business cannot show in Google’s map results.', 'أنشئ ملفاً مجانياً ووثّقه. بدونه لا يظهر النشاط في نتائج خرائط جوجل.'] });
+  else if (P.found !== 'yes') profile('gbp_missing', 'unknown', ['Google Business Profile', 'الملف على جوجل (Google Business Profile)']);
+  else {
+    const yesNo = (id, v, topic, ok, bad, weight, fix) => (v === 'yes' ? profile(id, 'ok', ok) : v === 'no' ? profile(id, 'fix', bad, { weight, fix }) : profile(id, 'unknown', topic));
+    yesNo('gbp_claimed', P.claimed, ['Is the profile claimed by the owner?', 'هل المالك يدير الملف؟'], ['The owner manages the profile', 'المالك يدير الملف'], ['Nobody has claimed the profile (Google asks “Own this business?”)', 'لا أحد يدير الملف (تعرض جوجل عبارة «هل تملك هذا النشاط التجاري؟»)'], 3, ['Claim and verify it, so you can keep the details right and answer reviews.', 'اطلب ملكية الملف ووثّقه لتستطيع تصحيح البيانات والرد على التقييمات.']);
+    const topicName = ['Name on the profile', 'الاسم في الملف'];
+    const comparable = names.filter((n) => (isArabic(P.name) && isArabic(n)) || (isLatin(P.name) && isLatin(n)));
+    if (!P.name) profile('gbp_name', 'unknown', topicName);
+    else if (!comparable.length) profile('gbp_name', 'info', [`Name on the profile: ${P.name}`, `الاسم في الملف: ${P.name}`], { source: RULES });
+    else {
+      const inside = comparable.filter((n) => within(n, P.name)).sort((a, b) => wordsOf(b).length - wordsOf(a).length)[0];
+      const extra = inside ? wordsOf(P.name).length - wordsOf(inside).length : 0;
+      if (!inside && !comparable.some((n) => within(P.name, n))) profile('gbp_name', 'fix', [`The profile uses another name («${P.name}»)`, `الاسم في الملف مختلف («${P.name}»)`], { weight: 2, source: RULES, fix: ['Use the same real name on the sign, the website and the profile.', 'استخدم الاسم الحقيقي نفسه على اللافتة والموقع والملف.'] });
+      else if (extra >= 3) profile('gbp_name', 'fix', [`The name on the profile is longer than the business name («${P.name}»)`, `الاسم في الملف أطول من اسم النشاط («${P.name}»)`], { weight: 2, source: RULES, fix: ['Keep only what is on the sign. Google does not allow added services or places in the name and can suspend the profile for it.', 'اترك فقط ما هو مكتوب على اللافتة. لا تسمح جوجل بإضافة خدمات أو أماكن إلى الاسم، وقد توقف الملف بسبب ذلك.'] });
+      else profile('gbp_name', 'ok', ['The profile uses the real name', 'الملف يستخدم الاسم الحقيقي'], { source: RULES });
+    }
+    if (!P.category) profile('gbp_category', 'unknown', ['Main category', 'الفئة الرئيسية']);
+    else if (GENERAL.test(norm(P.category))) profile('gbp_category', 'fix', [`The main category is general («${P.category}»)`, `الفئة الرئيسية عامة («${P.category}»)`], { weight: 2, source: RULES, fix: ['If a more exact category fits, choose it, for example Dental clinic or Dermatologist.', 'إذا كانت هناك فئة أدق تناسبك فاخترها، مثل «عيادة أسنان» أو «طبيب أمراض جلدية».'] });
+    else profile('gbp_category', 'ok', [`Main category: ${P.category}`, `الفئة الرئيسية: ${P.category}`], { source: RULES });
+    if (!P.phone) profile('gbp_phone', 'unknown', ['Phone number on the profile', 'رقم الهاتف في الملف']);
+    else if (!own.size) profile('gbp_phone', 'info', ['The profile has a phone number; we found none on the website to compare it with', 'في الملف رقم هاتف، ولم نجد رقماً في الموقع للمقارنة'], { source: RULES });
+    else if (own.has(phoneOf(P.phone))) profile('gbp_phone', 'ok', ['The same phone number on the profile and the website', 'رقم الهاتف نفسه في الملف والموقع'], { source: RULES });
+    else profile('gbp_phone', 'fix', ['We did not find the phone number of the profile on the website', 'لم نجد رقم الهاتف المكتوب في الملف داخل الموقع'], { weight: 2, source: RULES, fix: ['Show the number of this location in both places.', 'اعرض رقم هذا الفرع نفسه في المكانين.'] });
+    const link = hostOf(P.website || ''); const none = NO_LINK.test(String(P.website || '').trim()); const fixLink = ['Link the profile to the website.', 'اربط الملف بالموقع.'];
+    if (!P.website) profile('gbp_website', 'unknown', ['Website link on the profile', 'رابط الموقع في الملف']);
+    else if (none) profile('gbp_website', 'fix', ['The profile has no website link', 'الملف بدون رابط للموقع'], { weight: 2, source: RULES, fix: fixLink });
+    else if (site && (link === site || link.endsWith('.' + site) || site.endsWith('.' + link))) profile('gbp_website', 'ok', ['The profile links to this website', 'الملف يربط بهذا الموقع'], { source: RULES });
+    else if (SOCIAL.test(link)) profile('gbp_website', 'fix', ['The profile links to a social media page, not to the website', 'الملف يربط بصفحة تواصل اجتماعي وليس بالموقع'], { weight: 2, source: RULES, fix: fixLink });
+    else profile('gbp_website', 'fix', [`The profile links to another address (${link})`, `الملف يربط بعنوان آخر (${link})`], { weight: 2, source: RULES, fix: fixLink });
+    yesNo('gbp_hours', P.hours, ['Opening hours on the profile', 'ساعات العمل في الملف'], ['The profile shows opening hours', 'ساعات العمل موجودة في الملف'], ['No opening hours on the profile', 'لا توجد ساعات عمل في الملف'], 2, ['Add the hours, also for holidays and Ramadan.', 'أضف ساعات العمل، وأيضاً في العطل ورمضان.']);
+    yesNo('gbp_photos', P.photos, ['Photos on the profile', 'الصور في الملف'], ['The profile has photos of the business', 'في الملف صور للنشاط'], ['No photos from the business on the profile', 'لا توجد في الملف صور من النشاط نفسه'], 1, ['Add real photos: the entrance, the rooms, the team.', 'أضف صوراً حقيقية: المدخل والغرف والفريق.']);
+  }
+
+  // ---- Reviews, beside the businesses that stand above it in the map results
+  const reviews = (id, state, text, o = {}) => put(id, 'reviews', state, text, { date: R.date, by: 'person', source: LOCAL, ...o });
+  const rivals = (data.rivals || []).filter((x) => x && x.name); const counts = rivals.map((x) => x.count).filter(Number.isFinite); const stars = rivals.map((x) => x.rating).filter(Number.isFinite);
+  const beside = (list, v) => (list.length === 1 ? [`the competitor has ${v}`, `ولدى المنافس ${v}`] : [`the middle of ${list.length} competitors is ${v}`, `والقيمة الوسطى عند ${list.length === 2 ? 'منافسَين' : list.length + ' منافسين'} هي ${v}`]);
+  if (!Number.isFinite(R.count)) reviews('reviews_count', 'unknown', ['Number of Google reviews', 'عدد تقييمات جوجل']);
+  else if (!counts.length) reviews('reviews_count', 'info', [`Google reviews: ${num(R.count)}`, `عدد تقييمات جوجل: ${num(R.count)}`]);
+  else { const m = median(counts); const t = beside(counts, num(m)); const low = R.count < m; reviews('reviews_count', low ? 'fix' : 'ok', [`Google reviews: ${num(R.count)}; ${t[0]}`, `عدد تقييمات جوجل: ${num(R.count)}، ${t[1]}`], low ? { weight: 3, fix: ['Ask every customer for an honest review, with the direct link. Never buy reviews and never ask only the happy ones.', 'اطلب من كل عميل تقييماً صادقاً مع الرابط المباشر. لا تشترِ التقييمات، ولا تطلبها من الراضين فقط.'] } : {}); }
+  if (!Number.isFinite(R.rating)) reviews('reviews_rating', 'unknown', ['Google rating', 'درجة التقييم على جوجل']);
+  else if (!stars.length) reviews('reviews_rating', 'info', [`Google rating: ${num(R.rating)} of 5`, `درجة التقييم على جوجل: ${num(R.rating)} من 5`]);
+  else { const m = median(stars); const t = beside(stars, num(m)); const low = Math.round((m - R.rating) * 100) > 20; reviews('reviews_rating', low ? 'fix' : 'ok', [`Google rating: ${num(R.rating)} of 5; ${t[0]}`, `درجة التقييم على جوجل: ${num(R.rating)} من 5، ${t[1]}`], low ? { weight: 2, fix: ['Read the low reviews, solve what they name and answer them politely.', 'اقرأ التقييمات المنخفضة وعالج أسبابها وردّ عليها بلطف.'] } : {}); }
+  if (R.replies === 'yes') reviews('reviews_replies', 'ok', ['The business answers its reviews', 'النشاط يردّ على التقييمات']);
+  else if (R.replies === 'no') reviews('reviews_replies', 'fix', ['The newest reviews have no answer from the business', 'أحدث التقييمات بدون ردّ من النشاط'], { weight: 1, fix: ['Answer every review, the good and the bad.', 'ردّ على كل تقييم، الجيد والسيئ.'] });
+  else reviews('reviews_replies', 'unknown', ['Answers to reviews', 'الردود على التقييمات']);
+
+  // ---- Google's map box for the main searches
+  const pack = data.pack && Array.isArray(data.pack.rows) && data.pack.rows.length ? data.pack : null; const shown = pack ? pack.rows.filter((r) => (r.names || []).length) : [];
+  const map = (state, text, o = {}) => put('map_box', 'map', state, text, { date: pack && pack.date, by: 'google', source: LOCAL, ...o });
+  if (!pack) map('unknown', ['Place in Google’s map box', 'الظهور في صندوق الخرائط في جوجل']);
+  else if (!names.length && !P.name) map('info', [`Google showed a map box for ${shown.length} of ${pack.rows.length} searches; no business name was given to look for`, `عرض جوجل صندوق خرائط في ${shown.length} من ${pack.rows.length} عمليات بحث، ولم يُحدَّد اسم النشاط للبحث عنه`]);
+  else if (!shown.length) map('info', ['Google showed no map box for the main searches', 'لم يعرض جوجل صندوق خرائط لعمليات البحث الرئيسية']);
+  else {
+    const all = [...names, P.name].filter(Boolean); const has = (r) => r.names.some((n) => titleIs(n, all)); const out = shown.filter((r) => !has(r)); const others = [...new Set(out.flatMap((r) => r.names))].slice(0, 4);
+    map(out.length ? 'fix' : 'ok', [`In Google’s map box for ${shown.length - out.length} of ${shown.length} main searches`, `يظهر في صندوق خرائط جوجل في ${shown.length - out.length} من ${shown.length} من عمليات البحث الرئيسية`], out.length ? { weight: 3, fix: [`Shown there: ${both(others).en}. Where the searcher stands changes this list.`, `يظهر هناك: ${both(others).ar}. تتغير هذه القائمة حسب مكان الباحث.`] } : {});
+  }
+
+  // ---- Directories and other profiles
+  const L = (data.listings || []).filter((x) => x && x.name && (x.state === 'listed' || x.state === 'missing')); const listed = L.filter((x) => x.state === 'listed'); const missing = L.filter((x) => x.state === 'missing'); const oldest = (a) => a.map((x) => x.date).filter(Boolean).sort()[0] || null;
+  if (!L.length) put('listings', 'listings', 'unknown', ['Directories and other profiles', 'الأدلة والملفات الأخرى']);
+  else put('listings', 'listings', missing.length ? 'fix' : 'ok', [`Listed in ${listed.length} of ${L.length} places we looked at`, `موجود في ${listed.length} من ${L.length} من الأماكن التي بحثنا فيها`], { weight: 2, date: oldest(L), by: 'lookup', fix: missing.length ? [`Not there yet: ${both(missing.map((x) => x.name)).en}.`, `غير موجود بعد في: ${both(missing.map((x) => x.name)).ar}.`] : null });
+  // A directory page often shows the directory's own phone number, or hides the number behind a button. So a difference is something to look at, not a mistake.
+  const read = listed.filter((x) => x.page && x.page.date); const look = read.filter((x) => (names.length && x.page.nameFound === false) || (own.size && !(x.page.phones || []).some((p) => own.has(phoneOf(p)))));
+  if (read.length && (names.length || own.size)) put('listings_details', 'listings', look.length ? 'info' : 'ok', look.length ? [`Please look at: ${both(look.map((x) => x.name)).en}. We did not find the name and phone number of the website there`, `راجع: ${both(look.map((x) => x.name)).ar}. لم نجد هناك الاسم ورقم الهاتف المكتوبين في الموقع`] : [`The same name and phone number as on the website: ${both(read.map((x) => x.name)).en}`, `الاسم ورقم الهاتف مطابقان للموقع في: ${both(read.map((x) => x.name)).ar}`], { date: oldest(read.map((x) => x.page)), by: 'page' });
+
+  // ---- Sites that AI answers cite
+  const S = ai && Array.isArray(ai.sites) ? ai.sites.map((x) => ({ ...x, host: String(x.host || '').replace(/^www\./, '') })).filter((x) => x.host && x.host !== site && !x.host.endsWith('.' + site)) : null;
+  const cited = (state, text, o = {}) => put('ai_sources', 'ai', state, text, { date: ai && ai.date, by: 'ai', ...o });
+  if (!S) cited('unknown', ['Sites that AI answers cite', 'المواقع التي تستند إليها إجابات الذكاء الاصطناعي']);
+  else if (!S.length) cited('ok', ['No AI answer that left the business out cited another site', 'لا توجد إجابة ذكاء اصطناعي أهملت النشاط واستندت إلى موقع آخر']);
+  else { const h = both(S.slice(0, 5).map((x) => x.host)); cited('fix', [`AI answers that leave the business out cite: ${h.en}`, `إجابات الذكاء الاصطناعي التي لا تذكر النشاط تستند إلى: ${h.ar}`], { weight: 1, fix: ['Get listed or named on the ones that fit your work.', 'اعمل على وجود النشاط في المواقع المناسبة منها.'] }); }
+
+  const count = (s) => items.filter((i) => i.state === s).length;
+  return { items, fix: count('fix'), ok: count('ok'), info: count('info'), unknown: count('unknown'), measured: items.some((i) => i.state !== 'unknown') };
+}

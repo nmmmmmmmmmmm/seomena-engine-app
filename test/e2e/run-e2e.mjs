@@ -140,6 +140,39 @@ try {
   }
   await app.evaluate(({ BrowserWindow }) => { for (const w of BrowserWindow.getAllWindows()) if (w.webContents.getURL().endsWith('.html') && !w.webContents.getURL().endsWith('index.html')) w.close(); });
 
+  console.log('Off the website');
+  {
+    const dirSite = await startStaticServer(join(root, 'test/fixtures/directory')); const at = (o) => o.replace('localhost', '127.0.0.1');
+    await win.waitForSelector('#o-card:not([hidden])');
+    check((await win.textContent('#o-for')).includes('localhost'), 'the card names the audited website');
+    check(await win.isDisabled('#o-pack') && (await win.textContent('#o-pack-note')).includes('Serper key'), 'the map box needs the Serper key');
+    const scoreBefore = (await win.textContent('#r-score .n')).trim();
+    await win.fill('#o-names', 'عيادة الاختبار\nTest Clinic');
+    for (const [k, v] of [['found', 'yes'], ['claimed', 'no'], ['hours', 'yes'], ['replies', 'no']]) await win.selectOption('#o-' + k, v);
+    for (const [k, v] of [['name', 'Test Clinic'], ['category', 'Dental clinic'], ['phone', '079 000 0000'], ['website', 'https://www.instagram.com/test'], ['count', '٤١'], ['rating', '9']]) await win.fill('#o-' + k, v);
+    await win.fill('#o-rivals', 'A | 4.7 | 300\nB | 4.8 | 120');
+    await win.click('#o-save'); await win.waitForSelector('#o-error:not([hidden])');
+    check((await win.textContent('#o-error')).includes('from 1 to 5') && await win.inputValue('#o-name') === 'Test Clinic', 'a wrong rating is refused and nothing typed is lost');
+    await win.fill('#o-rating', '4.6');
+    await win.selectOption('#o-listings tr:first-child .o-l-state', 'missing');
+    await win.fill('#o-listings tr:last-child .o-l-name', 'Test directory'); await win.selectOption('#o-listings tr:last-child .o-l-state', 'listed'); await win.fill('#o-listings tr:last-child .o-l-url', at(dirSite.origin) + '/listing.html');
+    await win.click('#o-read');
+    await win.waitForSelector('#o-summary');
+    check(/[1-9]\d* to fix, \d+ OK/.test(await win.textContent('#o-summary')), 'the findings are counted');
+    const lines = await win.textContent('#o-result');
+    check(['Nobody has claimed the profile', 'social media page', 'Google reviews: 41; the middle of 2 competitors is 210', 'The same phone number on the profile and the website', 'Photos on the profile'].every((t) => lines.includes(t)), 'typed facts become findings, empty fields stay "not measured"');
+    check((await win.textContent('#o-listings')).includes('name found') && lines.includes('Test directory'), 'the directory page was read and compared');
+    check((await win.textContent('#r-score .n')).trim() === scoreBefore, 'the website score does not change');
+    const dir = join(documents, 'SEO MENA Engine', 'reports'); const full = readdirSync(dir).find((f) => f.endsWith('-report.html')); const mini = readdirSync(dir).find((f) => f.endsWith('-mini.html'));
+    check(['Nobody has claimed the profile', 'لا أحد يدير الملف', 'Not measured', 'answer/7091'].every((t) => readFileSync(join(dir, full), 'utf8').includes(t)) && readFileSync(join(dir, mini), 'utf8').includes('Nobody has claimed the profile'), 'both reports have the section');
+    check(existsSync(join(dir, 'offsite')) && !readdirSync(join(desktop, 'website', 'claude-sync', 'outbox')).some((f) => /79\s?0?00\s?0000|790000000/.test(readFileSync(join(desktop, 'website', 'claude-sync', 'outbox', f), 'utf8'))), 'the facts stay in the reports folder, no phone number in the sync folder');
+    await win.evaluate(() => document.getElementById('o-card').scrollIntoView({ block: 'start' })); await win.waitForTimeout(150); await shot('audit-offsite');
+    await win.click('#nav button[data-screen="reports"]'); await win.waitForSelector('#rep-rows tr td .btn');
+    await win.click('#rep-rows .btn:has-text("Off the website")'); await win.waitForSelector('#screen-audit:not([hidden]) #o-card:not([hidden])'); await win.waitForTimeout(200);
+    check(await win.inputValue('#o-count') === '41' && await win.inputValue('#o-names') === 'عيادة الاختبار\nTest Clinic', 'opened again from Reports with the saved facts');
+    await dirSite.close();
+  }
+
   console.log('Reports');
   await win.click('#nav button[data-screen="reports"]');
   await win.waitForSelector('#rep-rows tr td .btn');

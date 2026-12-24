@@ -10,13 +10,18 @@ export function renderReport(R, opts = {}) {
     const codes = [];
     let t = esc(s).replace(/&lt;.*?&gt;/g, (m) => { codes.push(m); return '\u0000' + (codes.length - 1) + '\u0000'; });
     if (rtl) t = t.replace(/(?<![&#\w])[A-Za-z][A-Za-z0-9 ,.:_\/\-()+]*[A-Za-z0-9)]/g, (m) => `<bdi>${m}</bdi>`);
+    else t = t.replace(/[\u0621-\u064A][\u0621-\u0652\u0660-\u0669 .\-]*[\u0621-\u0652]/g, (m) => `<bdi>${m}</bdi>`);
     return t.replace(/\u0000(\d+)\u0000/g, (_, n) => `<code dir="ltr">${codes[+n]}</code>`);
   };
   const LT = (ar, en) => L(fmt(ar, true), fmt(en, false));
   const T = (k) => L(...S[k]);
   const S = {
     report: ['تقرير فحص الموقع', 'Website audit report'], mini: ['فحص سريع للموقع', 'Quick website check'],
-    overall: ['صحة الموقع', 'Website health'], scope: ['يقيس هذا الفحص موقعك فقط. الظهور في جوجل والذكاء الاصطناعي يعتمد أيضاً على ملف جوجل والتقييمات والأدلة والمحتوى — وهذه نقيسها في التقرير الشهري.', 'This check measures your website only. Ranking on Google and in AI answers also depends on your Google profile, reviews, directories and content — we track those in the monthly report.'], pages: ['الصفحات المفحوصة', 'Pages checked'], sitemap: ['روابط خريطة الموقع', 'Sitemap URLs'], date: ['تاريخ الفحص', 'Checked on'],
+    overall: ['صحة الموقع', 'Website health'], scope: ['يقيس هذا الرقم موقعك فقط. نتائج البحث المحلية تعتمد أيضاً على ملفك على جوجل والمسافة والتقييمات.', 'This number measures your website only. Local results also depend on your Google profile, the distance and your reviews.'],
+    off: ['خارج الموقع: ملف جوجل والتقييمات والأدلة', 'Off the website: Google profile, reviews and directories'],
+    offNote: ['تقول جوجل إن النتائج المحلية تعتمد على الصلة والمسافة والشهرة، ومنها عدد التقييمات ودرجتها. هذه البنود لا تدخل في درجة الموقع.', 'Google says that local results depend on relevance, distance and prominence, which includes the number of reviews and the rating. These points are not part of the website score.'],
+    offNone: ['لم نفحص ملف جوجل ولا التقييمات ولا الأدلة في هذا التقرير.', 'The Google profile, reviews and directories were not checked in this report.'],
+    googleSays: ['ماذا تقول جوجل', 'What Google says'], checkedOn: ['فُحص في', 'Checked on'], pages: ['الصفحات المفحوصة', 'Pages checked'], sitemap: ['روابط خريطة الموقع', 'Sitemap URLs'], date: ['تاريخ الفحص', 'Checked on'],
     fixFirst: ['ابدأ بهذه الإصلاحات', 'Fix these first'], all: ['كل الملاحظات', 'All findings'], speed: ['السرعة على الجوال (Google PageSpeed)', 'Mobile speed (Google PageSpeed)'],
     facts: ['حقائق عن الموقع', 'Site facts'], pagesT: ['الصفحات التي فُحصت', 'Pages checked'], fix: ['الإصلاح', 'Fix'], ex: ['أمثلة', 'Examples'],
     affected: ['الصفحات المتأثرة', 'Pages affected'], noIssues: ['لا توجد ملاحظات في هذا القسم', 'Nothing to fix here'], noSpeed: ['لم يعمل اختبار السرعة هذه المرة', 'The speed test did not run this time'], notes: ['ملاحظات بدون درجة', 'notes, no score'], notMeasured: ['لم تُقَس', 'not measured'], partial: ['لم تُقَس السرعة، والنتيجة محسوبة بدونها. لا تقارنها بنتيجة تشمل السرعة.', 'Speed was not measured and is not in the score. Do not compare it with a score that includes speed.'],
@@ -101,6 +106,15 @@ export function renderReport(R, opts = {}) {
       <h3>${L('النقاط الـ16 (من 0 إلى 3)', 'The 16 points (0–3)')}</h3><div class="pls">${pills}</div><p class="muted small">* ${L('ركيزتان مشتقتان من مبادئ الدراسة لأن الورقة لا تسمّي كل الركائز؛ الأوزان والحدود من تصميمنا.', 'Two pillars are derived from the paper’s principles because it does not name all 16; sub-signal weights and band cut-offs are ours.')}</p>
       <div class="scroll"><table class="pages"><thead><tr><th>URL</th><th>GEO</th><th>${L('ركائز', 'Pillars')}</th><th>${L('ناجحة', 'Pass')}</th><th>${L('الأضعف', 'Weakest')}</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
   })() : '';
+  // Off the website: what was looked at, where the fact comes from and on which day. A thing nobody looked at says so.
+  const OFF = R.offsite; const STATE = { fix: ['يحتاج إصلاحاً', 'To fix', 's-medium'], ok: ['سليم', 'OK', 's-ok'], info: ['للعلم', 'Noted', 's-low'], unknown: ['لم يُقَس', 'Not measured', 's-info'] };
+  const offSec = (() => {
+    if (!OFF || !OFF.measured) return mini ? '' : `<section><h2>${T('off')}</h2><p>${T('offNone')}</p><p class="muted small">${T('offNote')} <a href="https://support.google.com/business/answer/7091" dir="ltr">support.google.com</a></p></section>`;
+    const order = ['fix', 'info', 'ok', 'unknown']; const list = [...OFF.items].sort((a, b) => order.indexOf(a.state) - order.indexOf(b.state) || b.weight - a.weight).filter((i) => !mini || i.state === 'fix').slice(0, mini ? 4 : 99);
+    const chips = order.filter((k) => OFF[k]).map((k) => `<span>${L(...STATE[k])}: <b>${OFF[k]}</b></span>`).join('');
+    const from = (i) => (i.date ? `<span class="nw">${T('checkedOn')} <bdi dir="ltr">${esc(i.date)}</bdi></span>` : '') + (i.byEn && !mini ? `<br>${LT(i.byAr, i.byEn)}` : '') + (i.source && i.state === 'fix' && !mini ? `<br><a href="${esc(i.source)}">${T('googleSays')}</a>` : '');
+    return `<section><h2>${T('off')}</h2><p class="chips">${chips}</p>${list.length ? `<table class="tbl off"><tbody>${list.map((i) => `<tr><td class="w1"><span class="pill ${STATE[i.state][2]}">${L(...STATE[i.state])}</span></td><td><p class="t">${LT(i.ar, i.en)}</p>${i.fixEn ? `<p class="fix">${LT(i.fixAr, i.fixEn)}</p>` : ''}</td><td class="small muted by">${from(i)}</td></tr>`).join('')}</tbody></table>` : ''}<p class="muted small">${T('offNote')} <a href="https://support.google.com/business/answer/7091" dir="ltr">support.google.com</a></p></section>`;
+  })();
   const v = sc.overall == null ? 0 : sc.overall; const vd = R.critical ? ['مشكلة حرجة: أصلحها أولاً', 'A critical problem: fix it first'] : verdict(v);
   const cta = mini ? `<section class="cta"><h2>${T('ctaT')}</h2><p>${T('ctaP')}</p>${brand.whatsapp ? `<a class="btn" href="https://wa.me/${esc(String(brand.whatsapp).replace(/\D/g, ''))}">${T('cta')}</a>` : ''}${brand.site ? `<p class="muted small" dir="ltr">${esc(brand.site)}</p>` : ''}</section>` : '';
 
@@ -138,15 +152,15 @@ h2{font-size:18px;margin:0 0 14px;color:var(--brand)}h3{font-size:16px;margin:0 
 .wins li::before{content:counter(w);position:absolute;inset-inline-start:14px;top:12px;width:26px;height:26px;border-radius:50%;background:var(--brand);color:#fff;display:grid;place-items:center;font-weight:700;font-size:13px}
 .win-h{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.t{margin:6px 0 2px;font-weight:600}.fix{margin:0;color:var(--muted);font-size:14px}
 .pill{font-size:12px;font-weight:600;padding:2px 10px;border-radius:999px;white-space:nowrap}
-.s-critical{background:#f9d9d2;color:#7d1e10}.s-high{background:#fbe3da;color:#a33a24}.s-medium{background:#fbefd3;color:#8a6106}.s-low{background:#e3ebf5;color:#34507a}.s-info{background:#ece9e2;color:#5d6a67}
+.s-ok{background:#dcefe4;color:#14643f}.s-critical{background:#f9d9d2;color:#7d1e10}.s-high{background:#fbe3da;color:#a33a24}.s-medium{background:#fbefd3;color:#8a6106}.s-low{background:#e3ebf5;color:#34507a}.s-info{background:#ece9e2;color:#5d6a67}
 .cnt{font-size:13px;color:var(--muted)}
 .grp{margin-bottom:18px}.tbl{width:100%;border-collapse:collapse;font-size:14px}.tbl td{border-top:1px solid var(--line);padding:10px 6px;vertical-align:top}
-.tbl .w1{width:84px}.tbl .w2{width:44px;text-align:center}.tbl .fixc{color:var(--muted);width:38%}.tbl .t{margin:0}
+.tbl .w1{width:84px}.off .w1{width:104px}.off .by{width:30%}.tbl .w2{width:44px;text-align:center}.tbl .fixc{color:var(--muted);width:38%}.tbl .t{margin:0}
 details{margin-top:4px}summary{cursor:pointer;color:var(--muted);font-size:13px}.ex{margin:6px 0 0;padding-inline-start:18px;font-size:12px;color:var(--muted);word-break:break-all}
 .metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.m{border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:2px}.m span{font-size:13px;color:var(--muted)}.m b{font-size:20px}
 .facts{display:grid;grid-template-columns:repeat(2,1fr);gap:0 24px}.f{display:flex;justify-content:space-between;gap:10px;border-bottom:1px dashed var(--line);padding:8px 0;font-size:14px}.f span{color:var(--muted)}
 .nw{white-space:nowrap}code{font:12px/1.4 ui-monospace,Consolas,monospace;background:#efebe2;border-radius:4px;padding:1px 4px;unicode-bidi:isolate}.ok{color:var(--good)}.bad{color:var(--bad)}.muted{color:var(--muted)}.small{font-size:13px}
-.chips{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 0}.chips span{font-size:12px;background:#efebe2;border-radius:6px;padding:2px 8px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 0}.chips>span{font-size:12px;background:#efebe2;border-radius:6px;padding:2px 8px}
 .scroll{overflow-x:auto}.pages{width:100%;border-collapse:collapse;font-size:13px;min-width:640px}.pages th{text-align:start;color:var(--muted);font-weight:600;padding:6px;border-bottom:1px solid var(--line)}.pages td{padding:6px;border-bottom:1px solid var(--line)}.u{word-break:break-all;max-width:320px}
 .cta{background:#fff7f0;border-color:#f1d5c0;text-align:center}.cta p{margin:6px auto;max-width:640px}.btn{display:inline-block;margin-top:10px;background:#1f8f55;color:#fff;text-decoration:none;padding:10px 20px;border-radius:999px;font-weight:600}
 footer{margin-top:22px;font-size:12px;color:var(--muted);text-align:center}
@@ -164,6 +178,7 @@ footer{margin-top:22px;font-size:12px;color:var(--muted);text-align:center}
 </header>
 <section><div class="cats">${catCards}</div></section>
 <section><h2>${T('fixFirst')}</h2>${winList}</section>
+${offSec}
 ${mini ? cta : `<section><h2>${T('all')}</h2>${allIssues}</section>
 ${geoSec}
 <section><h2>${T('speed')}</h2>${speed}</section>

@@ -19,6 +19,7 @@ contextBridge.exposeInMainWorld('api', {
     setKey: call('settings:setKey'), clearKey: call('settings:clearKey'), testKey: call('settings:testKey'),
   },
   audit: { start: call('audit:start'), cancel: call('audit:cancel') },
+  offsite: { get: call('offsite:get'), save: call('offsite:save'), listings: call('offsite:listings'), pack: call('offsite:pack') },
   reports: {
     list: call('reports:list'), view: call('reports:view'), openExternal: call('reports:openExternal'),
     showInFolder: call('reports:showInFolder'), openFolder: call('reports:openFolder'), delete: call('reports:delete'),

@@ -93,7 +93,7 @@ api.on.done((d) => {
   state.auditJob = null; setRunning(false);
   if (d.error) { $('a-status').textContent = d.cancelled ? 'Cancelled' : 'Failed'; logLine(d.error); if (!d.cancelled) showError('a-error', new Error(d.error)); return; }
   setPct(1); $('a-status').textContent = 'Finished';
-  state.lastAudit = d.result; renderResult(d.result);
+  state.lastAudit = d.result; renderResult(d.result); openOffsite(d.result.files.full);
 });
 
 const CATS = [['tech', 'Technical'], ['onpage', 'On-page'], ['content', 'Content'], ['local', 'Business data'], ['ai', 'AI'], ['geo', 'GEO'], ['speed', 'Speed']];
@@ -133,6 +133,7 @@ async function loadReports() {
       el('td', { class: 'num' }, el('span', { class: 'score ' + (typeof x.score === 'number' ? scoreClass(x.score) : ''), text: x.score ?? '' }), x.noSpeed ? el('div', { class: 'hint', title: 'Speed was not measured. Do not compare this score with one that has speed.', text: 'no speed' }) : null),
       el('td', { class: 'num' }, el('div', { class: 'btns' },
         el('button', { class: 'btn small', text: 'Open', onclick: () => call(api.reports.view, x.path).catch((e) => toast(e.message)) }),
+        x.type === 'full' ? el('button', { class: 'btn small', text: 'Off the website', title: 'Add what the Google profile and the directories show', onclick: () => { go('audit'); $('a-result').hidden = !(state.lastAudit && state.lastAudit.files.full === x.path); openOffsite(x.path, { scroll: true }); } }) : null,
         el('button', { class: 'btn small', text: 'Show in folder', onclick: () => call(api.reports.showInFolder, x.path).catch((e) => toast(e.message)) }),
         el('button', { class: 'btn small danger', text: 'Delete', onclick: async () => { try { if (await call(api.reports.delete, x.path)) { toast('Moved to the Recycle Bin'); loadReports(); } } catch (e) { toast(e.message); } } }))))));
   } catch (e) { toast(e.message); }

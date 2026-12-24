@@ -1,7 +1,7 @@
 // Audit job: calls the engine exactly like engine/cli.mjs (same env, same report files), with progress and cancel.
 import { DOMParser } from 'linkedom';
-import { writeFileSync, mkdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { writeFileSync, mkdirSync, readFileSync } from 'node:fs';
+import { join, dirname } from 'node:path';
 import { runAudit, summarize, VERSION } from '../../engine/src/engine.js';
 import { renderReport } from '../../engine/src/report.js';
 
@@ -32,6 +32,7 @@ export function fileBase(R, outDir) {
  * @param {string} o.whatsapp   number for the report button
  * @param {string} o.outDir
  * @param {AbortSignal} [o.signal]
+ * @param {(R:object)=>object|null} [o.offsite]  facts from outside the website for this audit (backend/offsite.mjs); they never change the score
  * @param {(p:{line:string,pct?:number})=>void} [o.onProgress]
  */
 export async function runAuditJob(o) {
@@ -43,13 +44,23 @@ export async function runAuditJob(o) {
   };
   const psi = !!o.psi && !!o.psiKey;
   const R = await runAudit({ url: o.url, maxPages: o.maxPages, psi, psiKey: psi ? o.psiKey : '', signal: o.signal, ...(o.engineOpts || {}) }, env);
-  mkdirSync(o.outDir, { recursive: true });
-  const base = fileBase(R, o.outDir);
-  const brand = { whatsapp: o.whatsapp || '' };
+  if (o.offsite) { try { R.offsite = o.offsite(R); } catch (e) { onProgress({ line: `The facts from outside the website could not be read: ${String((e && e.message) || e).slice(0, 160)}` }); } }
+  return writeAudit(R, fileBase(R, o.outDir), { whatsapp: o.whatsapp || '' });
+}
+
+/** Write the three files of one audit. Used again when facts from outside the website are added later. */
+export function writeAudit(R, base, brand) {
+  mkdirSync(dirname(base), { recursive: true }); if (brand.whatsapp) R.brand = brand; // the number of the report button, for writing the reports again
   writeFileSync(base + '.json', JSON.stringify(R, null, 2));
   writeFileSync(base + '-report.html', renderReport(R, { brand }));
   writeFileSync(base + '-mini.html', renderReport(R, { mini: true, brand }));
   return { summary: resultCard(R), files: { full: base + '-report.html', mini: base + '-mini.html', json: base + '.json' } };
+}
+
+/** Add facts from outside the website to a saved audit and write its reports again. The website is not read a second time. */
+export function updateOffsite(jsonFile, offsite) {
+  const R = JSON.parse(readFileSync(jsonFile, 'utf8')); R.offsite = offsite(R);
+  return writeAudit(R, jsonFile.replace(/\.json$/, ''), R.brand || { whatsapp: '' });
 }
 
 // What the result card needs (small, serialisable).
@@ -61,6 +72,7 @@ export function resultCard(R) {
     site: s.site, host: R.site.host, grade: s.grade, scores: s.scores, scoring: s.scoring, critical: s.critical, pages: s.pages, durationSec: s.durationSec,
     geo: R.geo && R.geo.pages ? { avg: R.geo.avg, pass: R.geo.pass, pages: R.geo.pages } : null,
     psi: R.psi ? (R.psi.error ? { error: R.psi.error } : { performance: R.psi.performance, lcp: R.psi.lcp, cls: R.psi.cls, tbt: R.psi.tbt, seo: R.psi.seo }) : null,
+    offsite: R.offsite ? { measured: R.offsite.measured, fix: R.offsite.fix, ok: R.offsite.ok, info: R.offsite.info, unknown: R.offsite.unknown, items: R.offsite.items.map(({ id, part, state, weight, en, fixEn, date, byEn }) => ({ id, part, state, weight, en, fixEn, date, byEn })) } : null,
     top, whatsappSummary: whatsappSummary(R.scores.overall, top),
   };
 }

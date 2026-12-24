@@ -219,6 +219,52 @@
           <button class="btn" id="r-rerun">Re-run</button>
         </div>
       </div>
+      <div class="card" id="o-card" hidden>
+        <div class="card-head"><h2>Off the website</h2><span class="hint" id="o-for"></span></div>
+        <p class="muted">Google decides local results by relevance, distance and prominence, which includes reviews. The website audit cannot see that. Look at the public Google profile yourself and write what it shows: the app does not read Google Maps. What you leave empty is "not measured" in the report. None of this changes the website score.</p>
+        <form id="o-form" class="stack" autocomplete="off">
+          <div class="row">
+            <div class="field grow"><label for="o-names">Business name, one per line (Arabic and English)</label><textarea id="o-names" rows="2" dir="auto" spellcheck="false"></textarea></div>
+            <div class="btns"><button type="button" class="btn" id="o-maps">Look it up on Google Maps</button></div>
+          </div>
+          <h3>Google profile</h3>
+          <div class="row">
+            <div class="field"><label for="o-found">Has a profile</label><select id="o-found"><option value="">Not checked</option><option value="yes">Yes</option><option value="no">No</option></select></div>
+            <div class="field"><label for="o-claimed">Claimed by the owner</label><select id="o-claimed"><option value="">Not checked</option><option value="yes">Yes</option><option value="no">No</option></select></div>
+            <div class="field"><label for="o-hours">Opening hours</label><select id="o-hours"><option value="">Not checked</option><option value="yes">Yes</option><option value="no">No</option></select></div>
+            <div class="field"><label for="o-photos">Photos from the business</label><select id="o-photos"><option value="">Not checked</option><option value="yes">Yes</option><option value="no">No</option></select></div>
+          </div>
+          <div class="row">
+            <div class="field"><label for="o-name">Name on the profile</label><input type="text" id="o-name" dir="auto" spellcheck="false"></div>
+            <div class="field"><label for="o-category">Main category</label><input type="text" id="o-category" dir="auto" spellcheck="false"></div>
+            <div class="field"><label for="o-phone">Phone on the profile</label><input type="text" id="o-phone" dir="ltr" spellcheck="false"></div>
+            <div class="field"><label for="o-website">Website on the profile</label><input type="text" id="o-website" dir="ltr" spellcheck="false" placeholder="address, or: no"></div>
+          </div>
+          <p class="hint">Not claimed: Google shows the link "Own this business?" or "Claim this business" on the profile. No website on the profile: write no.</p>
+          <h3>Reviews</h3>
+          <div class="row">
+            <div class="field"><label for="o-count">Number of Google reviews</label><input type="text" id="o-count" inputmode="numeric" spellcheck="false"></div>
+            <div class="field"><label for="o-rating">Rating (1 to 5)</label><input type="text" id="o-rating" inputmode="decimal" spellcheck="false"></div>
+            <div class="field"><label for="o-replies">Answers to the newest reviews</label><select id="o-replies"><option value="">Not checked</option><option value="yes">Yes</option><option value="no">No</option></select></div>
+            <div class="field grow"><label for="o-rivals">Up to 5 competitors above it on Maps: name | rating | reviews</label><textarea id="o-rivals" rows="3" dir="auto" spellcheck="false" placeholder="Name of the clinic | 4.7 | 120"></textarea></div>
+          </div>
+          <h3>Directories and other profiles</h3>
+          <table><thead><tr><th>Place</th><th>Is it there?</th><th>Address of its page (the app then compares name and phone)</th></tr></thead><tbody id="o-listings"></tbody></table>
+          <h3>Google's map box</h3>
+          <div class="row">
+            <div class="field grow"><label for="o-searches">Main searches of the customers, one per line (up to 5)</label><textarea id="o-searches" rows="3" dir="auto" spellcheck="false"></textarea></div>
+            <span class="hint grow" id="o-pack-note"></span>
+          </div>
+          <label class="check"><input type="checkbox" id="o-seen"> I looked at everything again today (gives all of it today's date)</label>
+          <div class="btns">
+            <button type="submit" class="btn primary" id="o-save">Save and update the reports</button>
+            <button type="button" class="btn" id="o-read">Read the directory pages</button>
+            <button type="button" class="btn" id="o-pack">Read the map box</button>
+          </div>
+          <div class="note error" id="o-error" hidden></div>
+        </form>
+        <div id="o-result" class="top-gap"></div>
+      </div>
     </section>
 
     <!-- Lead check -->
@@ -861,6 +907,7 @@
 </div>
 <div class="toast" id="toast"></div>
 <script src="app.js"></script>
+<script src="offsite.js"></script>
 <script src="geo.js"></script>
 <script src="toolbox.js"></script>
 <script src="visibility.js"></script>

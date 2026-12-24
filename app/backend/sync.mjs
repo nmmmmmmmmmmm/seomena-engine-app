@@ -132,6 +132,7 @@ export function auditMd(result, { client = '' } = {}) {
   return { kind: 'audit', title: s.host, client, headline: `${sc.overall}/100 (grade ${s.grade}${noSpeed ? ', speed not measured' : ''})`, md: head(`Audit: ${s.host}`, [
     `- Date: ${new Date().toISOString().slice(0, 10)}${client ? ` · client: ${client}` : ''}`, `- Overall: **${sc.overall}/100**, grade ${s.grade}, ${s.pages} pages, rule set ${s.scoring || 'not saved'}${noSpeed ? '. Speed was not measured and is not in the score: do not compare it with a score that has speed' : ''}`, `- Categories: ${cats}`,
     s.geo ? `- Content checklist (GEO-16) average ${s.geo.avg}, ${s.geo.pass} of ${s.geo.pages} pages at 0.70 or more (not part of the score)` : '', s.psi && !s.psi.error ? `- PageSpeed mobile ${s.psi.performance ?? 'n/a'}` : '- PageSpeed not run',
+    s.offsite && s.offsite.measured ? `- Off the website: ${s.offsite.fix} to fix, ${s.offsite.ok} OK, ${s.offsite.info} noted, ${s.offsite.unknown} not measured${s.offsite.fix ? ` (${s.offsite.items.filter((i) => i.state === 'fix').map((i) => i.id).join(', ')})` : ''}` : '- Off the website (Google profile, reviews, directories): not measured',
     '', '## Top fixes', ...(s.top || []).slice(0, 8).map((i) => `- (${i.sev}) ${i.en}${i.pages ? ` (${i.pages} pages)` : ''}`)].filter((x) => x !== '')) };
 }
 export function visibilityMd(card, { client = '' } = {}) {
