@@ -15,9 +15,9 @@ const D = JSON.parse(readFileSync(args[0], 'utf8'));
 const abs = (p) => D.site.origin + encodeURI(p);
 const R = {
   engine: 'SEO MENA Engine', version: VERSION, runtime: 'browser', startedAt: D.startedAt, durationSec: D.durationSec, site: D.site, robots: D.robots, sitemap: D.sitemap,
-  soft404: D.soft404, llms: D.llms, crawl: D.crawl, geo: D.geo || null, entity: D.entity, stats: D.stats, hostChecks: D.hostChecks || null, psi: D.psi || null,
+  soft404: D.soft404, llms: D.llms, crawl: D.crawl, geo: D.geo || null, entity: D.entity, stats: D.stats, hostChecks: D.hostChecks || null, coverage: D.coverage || null, psi: D.psi || null,
   linkCheck: { checked: D.linkCheck.checked, redirectLinks: D.linkCheck.redirectLinks, broken: (D.linkCheck.broken || []).map(([to, status, from]) => ({ to: abs(to), status, from: abs(from) })) },
-  issues: D.issues.filter(([id]) => RULES[id]).map(([id, sev, count, share, ex, vars, variant]) => ({ ...makeIssue(id, vars || {}, { sev, variant }), count, share, examples: (ex || []).map((e) => e.split('  ←  ').map(abs).join('  ←  ')) })),
+  issues: D.issues.filter(([id]) => RULES[id]).map(([id, sev, count, share, ex, vars, variant]) => ({ ...makeIssue(id, vars || {}, { sev, variant }), count, share, examples: (ex || []).map((e) => e.split(/(  ←  |  =  )/).map((x, i) => (i % 2 ? x : abs(x))).join('')) })),
   pages: D.pages.map(([u, status, words, tl, h1n, schema, ms, noAlt, imgs, g]) => ({ url: abs(u), status, words, title: 'x'.repeat(tl || 0), h1n, schema: schema ? schema.split(',') : [], ms, noAlt, imgs,
     geo: g ? { G: g[0], hits: g[1], pass: g[0] >= 0.7 && g[1] >= 12, bands: Object.fromEntries(SeoGeo.PILLARS.map((x, i) => [x.id, +String(g[2])[i]])), applicable: !!g[3], fixes: g[4] ? g[4].split(',') : [] } : null })),
 };
