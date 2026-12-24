@@ -16,7 +16,10 @@ const path = (u) => { try { const p = new URL(u).pathname; try { return decodeUR
 export const SOCIAL = ['facebook.com', 'instagram.com', 'x.com', 'twitter.com', 'tiktok.com', 'reddit.com', 'quora.com', 'pinterest.com', 'linkedin.com', 'medium.com', 'snapchat.com', 'threads.net', 'tumblr.com'];
 export const VIDEO = ['youtube.com', 'youtu.be', 'vimeo.com', 'dailymotion.com'];
 export const LISTINGS = ['opensooq.com', 'tripadvisor.com', 'yelp.com', 'foursquare.com', 'booking.com', 'talabat.com', 'vezeeta.com', 'zomato.com'];
-export const REFERENCE = ['wikipedia.org', 'mawdoo3.com', 'webteb.com', 'altibbi.com', 'britannica.com', 'healthline.com', 'mayoclinic.org', 'webmd.com', 'clevelandclinic.org', 'investopedia.com', 'arageek.com', 'sotor.com'];
+export const REFERENCE = ['wikipedia.org', 'mawdoo3.com', 'webteb.com', 'altibbi.com', 'britannica.com', 'healthline.com', 'mayoclinic.org', 'webmd.com', 'clevelandclinic.org', 'investopedia.com', 'arageek.com', 'sotor.com',
+  'who.int', 'nhs.uk', 'nih.gov', 'cdc.gov', 'medlineplus.gov', 'hopkinsmedicine.org', 'medicalnewstoday.com', 'verywellhealth.com', 'msdmanuals.com', 'drugs.com', 'nature.com', 'sciencedirect.com'];
+/** Governments, universities and international bodies. */
+const OFFICIAL = /\.(gov|edu|int|mil)(\.[a-z]{2})?$|\.ac\.[a-z]{2}$/;
 
 const KIND_LIST = /(^|[\s|:-])(افضل|اشهر|احسن|top|best)([\s|:-]|$)|(^|\s)\d{1,2}\s+(من|طرق|نصائح|ways|tips|best|things)/i;
 // Arabic words need their own boundaries (\b does not work on Arabic letters): مكيفات contains كيف.
@@ -29,7 +32,7 @@ export function kindOf(o) {
   if (under(h, VIDEO)) return 'video';
   if (under(h, SOCIAL)) return 'social';
   if (under(h, LISTINGS) || /yellowpages|dalil|directory/.test(h)) return 'listing';
-  if (under(h, REFERENCE)) return 'reference';
+  if (under(h, REFERENCE) || OFFICIAL.test(h)) return 'reference';
   if (KIND_LIST.test(t)) return 'list';
   if (KIND_GUIDE.test(t) || ARTICLE_PATH.test(path(o.url))) return 'article';
   if (/^\/?(index\.\w+)?$/.test(path(o.url)) || /^\/(ar|en)\/?$/.test(path(o.url))) return 'homepage';
@@ -90,12 +93,13 @@ const ASSUMED = { reference: 6, listing: 5, list: 3, article: 3, homepage: 2, pa
  * Difficulty 0-100 = 8 × position-weighted strength of the top 10 (0-10) + 15 × share of strong pages (5+)
  * + 10 × share of titles with the full keyword − 2 per weak result (social post, forum, or a domain under 3). Needs strength
  * for at least 60% of the results (the Open PageRank key), otherwise it is unknown, or with assume: true counted with the
- * strength of the kind of site (basis 'kind of site').
+ * strength of the kind of site (basis 'kind of site'). A website that Open PageRank does not know, beside others it knows, is a small
+ * one: it counts as weak instead of being left out, so one missing value does not turn the result around.
  */
 export function difficulty(all, { assume = false } = {}) {
-  let rows = all; let known = rows.filter((r) => strengthOf(r) != null); const enough = known.length >= Math.ceil(rows.length * 0.6);
-  if (rows.length < 3 || (!enough && !assume)) return { kd: null, label: 'unknown', note: 'Needs domain strength: add the free Open PageRank key in Settings.' };
-  if (!enough) { rows = rows.map((r) => (strengthOf(r) == null ? { ...r, opr: ASSUMED[r.kind] ?? 2, assumed: true } : r)); known = rows; }
+  let known = all.filter((r) => strengthOf(r) != null); const enough = known.length >= Math.ceil(all.length * 0.6); const asked = all.some((r) => r.opr != null);
+  if (all.length < 3 || (!enough && !assume)) return { kd: null, label: 'unknown', note: 'Needs domain strength: add the free Open PageRank key in Settings.' };
+  const rows = all.map((r) => (strengthOf(r) == null ? { ...r, opr: asked && !['reference', 'listing'].includes(r.kind) ? 1 : ASSUMED[r.kind] ?? 2, assumed: true } : r)); known = rows;
   const sw = known.reduce((a, r) => a + weight(r.rank), 0);
   const auth = known.reduce((a, r) => a + weight(r.rank) * strengthOf(r), 0) / sw;
   const strong = known.filter((r) => strengthOf(r) >= 5).length / known.length;

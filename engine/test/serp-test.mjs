@@ -80,6 +80,13 @@ test('intent from the keyword and the results', () => {
   assert.equal(serpIntent('xyz', serp('xyz', ['https://a.jo/']), rows(serp('xyz', ['https://a.jo/']), 'xyz')).primary, 'unclear');
 });
 
+test('difficulty: health authorities are strong, and a site Open PageRank does not know is a small one', () => {
+  const serpOf = (hosts) => ({ organic: hosts.map((h, i) => ({ rank: i + 1, title: 'x', url: `https://${h}/a`, sitelinks: false })), features: {}, questions: [], related: [] }); const kd = (hosts, opr = {}) => analyzeSerp(serpOf(hosts), { keyword: 'knee pain', opr, assume: true }).difficulty;
+  assert.ok(kd(['who.int', 'nhs.uk', 'nih.gov', 'hopkinsmedicine.org', 'medlineplus.gov', 'cdc.gov', 'medicalnewstoday.com', 'my.clevelandclinic.org', 'harvard.edu', 'moh.gov.jo']).kd >= 50);
+  const small = ['a1.jo', 'a2.jo', 'a3.jo', 'a4.jo']; const big = ['altibbi.com', 'webteb.com', 'mawdoo3.com', 'vezeeta.com', 'mayoclinic.org', 'webmd.com']; const known = (n) => Object.fromEntries(big.slice(0, n).map((h) => [h, 6]));
+  assert.ok(Math.abs(kd([...small, ...big], known(6)).kd - kd([...small, ...big], known(5)).kd) <= 5, 'one missing value does not turn the result around'); assert.ok(kd([...small, ...big], known(6)).kd < 50, 'four small clinics on top can be beaten');
+});
+
 test('clusters by shared top-10 URLs, with comparable URLs', () => {
   assert.equal(urlKey('https://www.a.jo/خدمات/?utm=1#x'), urlKey('https://a.jo/%D8%AE%D8%AF%D9%85%D8%A7%D8%AA'));
   const base = Array.from({ length: 10 }, (_, i) => `https://s${i}.jo/p`);

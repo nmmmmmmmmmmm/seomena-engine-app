@@ -136,9 +136,11 @@ test('intent rules and score formula', () => {
   assert.equal(intentOf('كيف اختار دكتور اسنان عمان', { locations: ['عمان'] }), 'informational');
   assert.equal(intentOf('اسباب الم الظهر'), 'informational'); assert.equal(intentOf('علاج الصداع'), 'informational'); assert.equal(intentOf('علاج طبيعي للظهر'), 'commercial'); assert.equal(intentOf('فوائد العلاج الطبيعي'), 'informational');
   assert.equal(intentOf('مركز أ للاسنان', { competitorNames: ['مركز أ'] }), 'navigational');
+  // Whole words: a job search is not a treatment, and a word inside another word means nothing (found by the tester, 24 Dec 2026).
+  for (const [q, want] of [['وظائف طبيب اسنان', 'jobs'], ['وظائف ممرضين عمان', 'jobs'], ['مطلوب سكرتيرة عيادة', 'jobs'], ['علاج وظيفي', 'commercial'], ['مركز علاج وظيفي عمان', 'local'], ['العلاج الوظيفي للاطفال', 'commercial'], ['مراتب طبية', 'commercial'], ['حساب السعرات الحرارية', 'informational'], ['معرض اسنان', 'commercial'], ['بكم زراعة الاسنان', 'transactional'], ['باسعار مناسبة تقويم', 'transactional'], ['رقم عيادة اسنان', 'transactional']]) assert.equal(intentOf(q, { locations: ['عمان'] }), want, q);
   assert.equal(scoreOf({ value: 5, demand: 5, win: 5, click: 5, relevance: 5 }), 100);
   assert.equal(scoreOf({ value: 4, demand: 3, win: 3, click: 4, relevance: 5 }), 72);
-  assert.equal(verdictOf(90, 'jobs', 5), 'NO'); assert.equal(verdictOf(72, 'commercial', 4), 'GO'); assert.equal(verdictOf(55, 'commercial', 4), 'MAYBE'); assert.equal(verdictOf(80, 'commercial', 1), 'NO');
+  assert.equal(verdictOf(90, 'jobs', 5), 'NO'); assert.equal(verdictOf(72, 'commercial', 4), 'GO'); assert.equal(verdictOf(55, 'commercial', 4), 'MAYBE'); assert.equal(verdictOf(80, 'commercial', 1), 'NO'); assert.deepEqual([verdictOf(80, 'local', 5, 0.2), verdictOf(80, 'local', 5, 2), verdictOf(80, 'local', 5)], ['MAYBE', 'GO', 'GO'], 'a top 10 nobody new can win is no GO');
   assert.equal(demandOf({ sources: [] }, { impressions: 999 }).basis, 'search-console');
   assert.ok(demandOf({ sources: ['google', 'bing', 'youtube'], hits: 8, bestPos: 0, minTyped: 0.3 }).value > demandOf({ sources: ['google'], hits: 1, bestPos: 8, minTyped: 1 }).value);
   assert.ok(winnabilityOf('تبييض الاسنان في المنزل بسرعة', { coverage: 0 }) > winnabilityOf('تبييض', { coverage: 4 }));

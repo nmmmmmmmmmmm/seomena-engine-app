@@ -2,22 +2,24 @@
 // Winnability is measured when the app has read the real Google top 10 for the keyword (a Serper key), else it is an estimate; every
 // row says which (winBasis).
 // Score = (0.30 Value + 0.25 Demand + 0.25 Winnability + 0.10 Click safety + 0.10 Relevance) / 5 x 100.
-// GO >= 70, MAYBE 50 to 69, NO < 50 (same formula as our keyword-validation playbook).
+// GO >= 70, MAYBE 50 to 69, NO < 50 (same formula as our keyword-validation playbook). A top 10 that was read and leaves no room for a new
+// website (winnability under 2, difficulty over 60) is MAYBE at best, whatever the demand.
 import { normKey, stems, wordCount } from './normalize.mjs';
 
 export const INTENTS = ['transactional', 'local', 'commercial', 'informational', 'navigational', 'jobs', 'irrelevant'];
 const RX = {
-  jobs: /وظيف|وظائف|مطلوب|راتب|رواتب|توظيف|تدريب صيفي|\bjobs?\b|salar|vacanc|hiring|career|internship/,
+  // Whole words, as normKey() writes them (وظائف becomes وظايف): «علاج وظيفي» is a treatment, «مراتب طبية» are mattresses, «السعرات» are calories.
+  jobs: /(^|\s)(ال)?(وظيفه|وظايف|توظيف|مطلوبه?|راتب|رواتب|شاغر|شواغر)(?=\s|$)|تدريب صيفي|\bjobs?\b|salar|vacanc|hiring|career|internship/,
   definition: /^(ما هو|ما هي|ماهو|ماهي|معنى|تعريف)(?=\s|$)|\b(what is|what are|meaning|definition|define)\b/,
-  transactional: /سعر|اسعار|تكلف|حجز|احجز|موعد|عرض|عروض|رقم|هاتف|تلفون|واتس|خصم|اشتراك|\b(price|prices|cost|costs|book|booking|appointment|buy|order|hire|quote|discount|phone|number|whatsapp)\b/,
+  transactional: /(^|\s)[وبل]?(ال)?(سعر|سعره|سعرها|اسعار|اسعاره|اسعارها|تكلفه|تكاليف|كلفه|حجز|احجز|موعد|مواعيد|عرض|عروض|رقم|ارقام|هاتف|تلفون|واتساب|واتس|خصم|خصومات|اشتراك|اشتراكات)(?=\s|$)|(^|\s)بكم(?=\s|$)|\b(price|prices|cost|costs|book|booking|appointment|buy|order|hire|quote|discount|phone|number|whatsapp)\b/,
   local: /قريب|بالقرب|جنبي|\b(near me|nearby|open now)\b/,
   commercial: /افضل|احسن|اشطر|مقارنه|مقارنة|تقييم|تجربه|تجربة|مراجع|شركه|شركة|شركات|عياده|عيادة|مركز|مكتب|خدم|\b(best|top|review|reviews|compare|vs|versus|company|companies|clinic|agency|service|services|provider)\b/,
-  informational: /^(كيف|ما|ماذا|لماذا|ليش|هل|متى|وين|اين|شو)(?=\s|$)|(^|\s)(طريقه|طرق|كيفيه)(?=\s|$)|نصائح|اسباب|علاج|فوائد|اضرار|اعراض|\b(how|what|why|when|where|is|can|does|guide|tips|ideas|causes)\b/,
+  informational: /^(كيف|ما|ماذا|لماذا|ليش|هل|متى|وين|اين|شو|حساب)(?=\s|$)|(^|\s)(طريقه|طرق|كيفيه)(?=\s|$)|نصائح|اسباب|علاج|فوائد|اضرار|اعراض|\b(how|what|why|when|where|is|can|does|guide|tips|ideas|causes)\b/,
   // With a place in the search ("علاج طبيعي عمان", "علاج الديسك بدون جراحة عمان") a treatment is something people look for, not a
   // question. Only these words still make it a question there. "وين" and "where" ask for a place, so they are not in the list.
   asksWithPlace: /^(كيف|ما|ماذا|لماذا|ليش|هل|متى|شو)(?=\s|$)|(^|\s)(طريقه|طرق|كيفيه)(?=\s|$)|نصائح|اسباب|فوائد|اضرار|اعراض|\b(how|what|why|when|guide|tips|ideas|causes|symptoms)\b/,
   // Services that start with the word "treatment": physiotherapy, occupational therapy, psychotherapy, speech therapy.
-  service: /(^|\s)علاج (طبيعي|وظيفي|نفسي|النطق|نطق)(?=\s|$)/,
+  service: /(^|\s)(ال)?علاج (ال)?(طبيعي|وظيفي|نفسي|نطق)(?=\s|$)/,
 };
 
 // Rule-based intent; the AI step may override it. locations: normalised place names that make a query local.
@@ -69,7 +71,8 @@ export function winnabilityFromTop10({ kd = null, youRank = null } = {}, { clien
 export const WIN_LABEL = { 'top 10': 'measured', 'top 10, site strength assumed': 'measured, site strength assumed', estimate: 'estimate' };
 
 export const scoreOf = ({ value, demand, win, click, relevance }) => Math.round(((0.30 * value + 0.25 * demand + 0.25 * win + 0.10 * click + 0.10 * relevance) / 5) * 100);
-export const verdictOf = (score, intent, relevance) => (['jobs', 'irrelevant', 'navigational'].includes(intent) || relevance <= 1 ? 'NO' : score >= 70 ? 'GO' : score >= 50 ? 'MAYBE' : 'NO');
+/** win: only a measured winnability, null for an estimate. */
+export const verdictOf = (score, intent, relevance, win = null) => (['jobs', 'irrelevant', 'navigational'].includes(intent) || relevance <= 1 ? 'NO' : score >= 70 ? (win != null && win < 2 ? 'MAYBE' : 'GO') : score >= 50 ? 'MAYBE' : 'NO');
 
 // A page covers a topic when it shares enough meaningful words with the topic's key phrase.
 export function covers(page, topicStems, extraStop) {
@@ -115,7 +118,7 @@ export function buildTables({ keywords, assignments, map, clientPages = [], comp
     const value = VALUE[intent] ?? 2; const click = clickSafety(k.keyword, intent);
     const score = scoreOf({ value, demand: dem.value, win, click, relevance });
     const row = { keyword: k.keyword, key: k.key, lang: k.lang, cluster: c ? c.id : null, intent, relevance, value, demand: Math.round(dem.value * 10) / 10, demandBasis: dem.basis,
-      win: Math.round(win * 10) / 10, winBasis: real == null ? 'estimate' : D.basis === 'kind of site' ? 'top 10, site strength assumed' : 'top 10', difficulty: seen ? D.kd : null, youRank: seen ? seen.youRank : null, ranking: seen ? seen.top.slice(0, 3).map((t) => t.domain) : [], click, score, verdict: verdictOf(score, intent, relevance), sources: k.sources, hits: k.hits, bestPos: k.bestPos,
+      win: Math.round(win * 10) / 10, winBasis: real == null ? 'estimate' : D.basis === 'kind of site' ? 'top 10, site strength assumed' : 'top 10', difficulty: seen ? D.kd : null, youRank: seen ? seen.youRank : null, ranking: seen ? seen.top.slice(0, 3).map((t) => t.domain) : [], click, score, verdict: verdictOf(score, intent, relevance, real), sources: k.sources, hits: k.hits, bestPos: k.bestPos,
       gscImpressions: g ? g.impressions : null, gscPosition: g ? g.position : null, note: a.note || '' };
     if (c) c.keywords.push(row);
     return row;
