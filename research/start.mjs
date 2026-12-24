@@ -2,7 +2,7 @@
 // The working copy lives in OneDrive, so nothing is installed there: the code is copied to a private folder on this computer
 // (Windows: %LOCALAPPDATA%\seomena-research), the two packages it needs are installed there once, and only the finished data
 // is written back to research/data in the working copy. No key is written there. Delete the private folder when the project is done.
-//   --free   ask nothing and run the free part only (collect-free.cmd)
+//   --free   ask nothing and run the free part only (collect-free.cmd). Without a Serper key it waits until one is saved in the app
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -52,12 +52,17 @@ const extra = process.env.SEOMENA_RESEARCH_ELECTRON_ARGS ? process.env.SEOMENA_R
 const env = { ...process.env, SEOMENA_RESEARCH_OUT: out, SEOMENA_RESEARCH_WORK: work, SEOMENA_RESEARCH_PARENT: String(process.pid) };
 delete env.ELECTRON_RUN_AS_NODE; unlock(); unlock = () => {};
 const run = (...a) => { const r = spawnSync(process.execPath, [join(electronDir, 'cli.js'), ...extra, join(code, 'research', 'collect.mjs'), ...a], { cwd: code, stdio: ['ignore', 'inherit', 'inherit'], env }); if (r.status !== 0) note(`The program ended with ${r.error ? r.error.message : `code ${r.status ?? r.signal}`}.`); return r.status ?? 1; };
-const free = process.argv.includes('--free'); let args = process.argv.slice(2).filter((a) => a !== '--free');
+const waitMs = Number(process.env.SEOMENA_RESEARCH_WAIT) || 20000; const free = process.argv.includes('--free'); let args = process.argv.slice(2).filter((a) => a !== '--free');
 if (free || !args.length) {
   // Everything the user has to decide comes before the long run, so nobody has to wait at the screen for a question.
   const status = run('--plan'); if (status) stop(status);
-  const plan = JSON.parse(readFileSync(join(work, 'plan.json'), 'utf8')); const rl = createInterface({ input: process.stdin }); const typed = rl[Symbol.asyncIterator]();
+  const readPlan = () => JSON.parse(readFileSync(join(work, 'plan.json'), 'utf8')); let plan = readPlan(); const rl = createInterface({ input: process.stdin }); const typed = rl[Symbol.asyncIterator]();
   const ask = async (q) => { process.stdout.write(q); const a = await typed.next(); return a.done ? '' : a.value.trim(); };
+  if (free && plan.missing.includes('Serper')) { // whoever starts it can save the key now; the collection then begins by itself
+    say('\nWaiting for the Serper key: paste it in the app (Settings, API keys, Serper) and press Save. The collection then starts by itself.');
+    for (let i = 0; i < 360 && plan.missing.includes('Serper'); i++) { await new Promise((r) => setTimeout(r, waitMs)); if (run('--plan', '--quiet') === 0) plan = readPlan(); }
+    if (!plan.missing.includes('Serper')) say('The Serper key is there.');
+  }
   if (plan.missing.includes('Serper')) fail('Without the Serper key nothing can be collected. Save it in the app (Settings) and start again.');
   if (plan.missing.length && !free) await ask(`\nPress Enter to go on without ${plan.missing.join(', ')}. Or close this window, save the key in the app (Settings), and start again: `);
   if (plan.ai.calls && !free && /^yes$/i.test(await ask('\nType YES to run the paid part too, or press Enter to skip it: '))) args = [`--pay-up-to=${plan.ai.high.toFixed(2)}`];
