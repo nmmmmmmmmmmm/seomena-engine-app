@@ -54,12 +54,12 @@ export const scoringOf = (R) => R.scoring || (R.version ? String(R.version) : nu
 
 /**
  * The scores of a list that may be compared. list: [{ scores, points, small, cap, scoring, ... }], oldest first; the last one decides.
- * A score of another rule set is left out. If some lack a part (speed was not measured), every score is counted again without it.
+ * A score of another rule set is left out, and so is one that saw another part of the website (10 pages, then 40). If some lack a part (speed was not measured), every score is counted again without it.
  * → { rows: [{ ...item, value }], without: [parts left out of every value], left: how many results are not in rows }
  */
 export function comparable(list) {
   const last = [...list].reverse().find((x) => x && x.scores && x.scores.overall != null && x.scoring); if (!last) return { rows: [], without: [], left: list.length };
-  let same = list.filter((x) => x && x.scores && x.scores.overall != null && x.scoring === last.scoring); let without = [];
+  const asFar = (x) => !x.reach || !last.reach || x.reach.limit === last.reach.limit || (x.reach.all && last.reach.all); let same = list.filter((x) => x && x.scores && x.scores.overall != null && x.scoring === last.scoring && asFar(x)); let without = [];
   if (same.some((x) => (x.scores.speed == null) !== (last.scores.speed == null))) {
     if (same.every((x) => x.points)) without = ['speed']; else same = same.filter((x) => (x.scores.speed == null) === (last.scores.speed == null)); // older results do not say how many points each part took
   }

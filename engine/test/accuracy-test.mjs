@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DOMParser } from 'linkedom';
-import { decodeBytes, declaredCharset, bodyText, wholePage } from '../src/decode.js';
+import { decodeBytes, declaredCharset, bodyText, wholePage, readableHost, readableAddress } from '../src/decode.js';
 import { runAudit, parseRobots, rulesFor, robotsAllowed, pageSpeed } from '../src/engine.js';
 import { robotsTest } from '../src/tools.js';
 import { comparable, overallOf, finalize, gradeOf, SCORING } from '../src/scoring.js';
@@ -114,6 +114,12 @@ test('scores: results of another rule set, or without their parts, are never in 
   assert.deepEqual([comparable([old(null), old(50), imported])].map((c) => [c.rows.length, c.left, c.without.length]), [[1, 2, 0]], 'an old result does not say how many points each part took, so nothing is counted again');
   assert.equal(comparable([now, { scores: { ...now.scores, overall: null }, scoring: SCORING }]).rows.length, 1, 'a website that could not be read has no score');
   assert.equal(comparable([imported]).left, 1); assert.deepEqual(comparable([]), { rows: [], without: [], left: 0 });
+});
+test('an Arabic domain name is shown in Arabic letters', () => {
+  for (const h of ['عيادة-الياسمين.الاردن', 'نور.example', 'bücher.example', 'clinic.example']) assert.equal(readableHost(new URL('https://' + h).host), h); assert.equal(readableAddress(new URL('https://نور.example/زراعة/?x=1').href), 'https://نور.example/زراعة/?x=1'); assert.equal(readableHost('xn--$$.example'), 'xn--$$.example'); assert.equal(readableAddress('no address'), 'no address');
+});
+test('scores: an audit of 10 pages and one of 40 are not in one line, unless both read the whole website', () => {
+  const at = (limit, all) => ({ ...parts(50), scoring: SCORING, reach: { limit, all } }); assert.deepEqual([comparable([at(10, false), at(40, false)])].map((c) => [c.rows.length, c.left]), [[1, 1]]); assert.equal(comparable([at(10, true), at(40, true)]).rows.length, 2); assert.equal(comparable([at(40, true), at(40, false)]).rows.length, 2);
 });
 test('scores: finalize names the rule set, and a part without a weight has no score', () => {
   const R = finalize({ issues: [{ id: 'x', cat: 'tech', sev: 'high', scope: 'site', share: 1, count: 1, effort: 1 }], psi: { performance: 40 }, geo: { avg: 0.9 } });

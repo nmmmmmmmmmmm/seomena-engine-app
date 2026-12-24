@@ -70,3 +70,21 @@ export function wholePage(html) {
   }
   return `${(all('!doctype')[0] || { text: '' }).text}${root ? root.text : '<html>'}<head>${inner(start, split)}</head>${body ? body.text : '<body>'}${start ? inner(0, root.i) : ''}${inner(split, s.length)}</body></html>`;
 }
+
+/** «عيادة.الاردن» for xn--sgb8b5cha.xn--mgbayh7gpa: one label of a domain name in its own letters (RFC 3492). A label that cannot be read stays as it is. */
+function readableLabel(label) {
+  if (!/^xn--/i.test(label)) return label; const input = label.slice(4).toLowerCase(); const cut = input.lastIndexOf('-'); const out = cut > 0 ? [...input.slice(0, cut)] : []; let n = 128; let i = 0; let bias = 72;
+  for (let at = cut > 0 ? cut + 1 : 0; at < input.length;) {
+    const before = i; let w = 1;
+    for (let k = 36; ; k += 36) { const c = input.charCodeAt(at++); const digit = c >= 48 && c <= 57 ? c - 22 : c >= 97 && c <= 122 ? c - 97 : NaN; if (!(digit >= 0)) return label; i += digit * w; const t = k <= bias ? 1 : k >= bias + 26 ? 26 : k - bias; if (digit < t) break; w *= 36 - t; }
+    const size = out.length + 1; let delta = Math.floor((i - before) / (before === 0 ? 700 : 2)); delta += Math.floor(delta / size); let k = 0; while (delta > 455) { delta = Math.floor(delta / 35); k += 36; } bias = k + Math.floor((36 * delta) / (delta + 38));
+    n += Math.floor(i / size); i %= size; if (n > 0x10ffff) return label; out.splice(i++, 0, String.fromCodePoint(n));
+  }
+  return out.join('');
+}
+export const readableHost = (host) => String(host || '').split('.').map(readableLabel).join('.');
+/** An address the way its owner writes it: Arabic letters instead of xn-- and %D8. */
+export function readableAddress(url) {
+  try { const u = new URL(url); let rest = u.pathname + u.search; try { rest = decodeURI(rest); } catch { /* another encoding: left as it is */ } return `${u.protocol}//${readableHost(u.host)}${rest}`; } catch { return String(url || ''); }
+}
+

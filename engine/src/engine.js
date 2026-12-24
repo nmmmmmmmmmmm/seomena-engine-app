@@ -133,7 +133,7 @@ async function fetchPage(url, env, { method = 'GET', timeout = 20000, manual = f
     if (method === 'GET' && file && res.status === 200 && !isHtml) body = await unpacked(res); // a sitemap counts whatever type the server gives it
     else if (method === 'GET' && (isHtml || ct.includes('xml') || ct.includes('text/plain'))) body = await bodyText(res);
     const head = (n) => res.headers.get(n) || '';
-    return { url, finalUrl: res.url || url, status: res.status, redirected: !!res.redirected, ct, isHtml, body, ms: Math.round(now() - t0), bytes: body.length, xrobots: head('x-robots-tag'), location: head('location'), link: head('link'), csp: head('content-security-policy') };
+    return { url, finalUrl: res.url || url, status: res.status, redirected: !!res.redirected, ct, isHtml, body, ms: Math.round(now() - t0), bytes: body.length, xrobots: head('x-robots-tag'), location: head('location'), link: head('link'), csp: head('content-security-policy'), auth: head('www-authenticate') };
   } catch (e) {
     return { url, finalUrl: url, status: 0, redirected: false, ct: '', isHtml: false, body: '', ms: Math.round(now() - t0), error: whyNot(e), code: codeOf(e) };
   } finally { if (timer) clearTimeout(timer); if (onCancel) env.signal.removeEventListener('abort', onCancel); }
@@ -412,6 +412,8 @@ function framedPage(html, url) {
 /** Why an answer is not the website: a refusal, an error, a check for robots, a page of the hosting company, nothing at all. null = it can be read. */
 export function notTheSite(r) {
   const at = r.finalUrl || r.url; if (at && PLATFORM.test(new URL(at).host)) return `the address leads to a page on ${new URL(at).host.replace(/^www\./, '')}, not to a website of its own`;
+  if (r.status === 401 && r.auth) return 'it asks for a password before it shows anything (answer 401). If visitors see that too, the protection of the unfinished website is still on, and Google cannot read a page';
+  if (r.status === 503 && /maintenance mode|under maintenance|(?:تحت|قيد|أعمال|لأعمال) الصيانة/i.test(visibleText(r.body || '') + ' ' + (/<title[^>]*>([\s\S]*?)<\/title>/i.exec(r.body || '') || ['', ''])[1])) return 'its home page says that the website is closed for maintenance (answer 503). If that is not planned, switch the maintenance mode off: Google cannot read a page meanwhile';
   if (r.status === 202 || (REFUSED.has(r.status) && r.status)) return `it refused our checker (answer ${r.status}). A firewall often does that to every robot it does not know, so this says nothing about visitors: open the website in a browser`;
   if (isDead(r.status)) return `its home page answers with an error (${r.status}). Open it in a browser: if visitors see the error too, this is the first thing to repair`;
   if (r.status !== 200) return `it answers with status ${r.status}`;
@@ -428,11 +430,15 @@ export function notTheSite(r) {
   if (CHECK_PAGE.test(r.body)) return 'a check for robots stands in front of it ("Just a moment ..."), and our checker does not try to pass it. Open the website in a browser';
   return visibleWords(r.body) || /<(script|img|iframe|frame|video|object|embed)\b/i.test(r.body) ? null : 'its home page is empty';
 }
-/** Where a page sends every visitor at once: a meta refresh of 0 or 1 seconds (Google reads it as a redirect), or a script on a page without text. */
+/** Where a page sends every visitor by itself: a meta refresh (Google reads 0 seconds as a redirect), or a script on a page without text. In the shell of an app such a script
+ *  belongs to the app ("your browser is too old", the log-out button). */
 export function forwardOf(html, url) {
-  const x = String(html || '').replace(/<!--[\s\S]*?-->/g, '').replace(/<noscript\b[\s\S]*?<\/noscript>/gi, ''); let to = null;
-  for (const m of x.matchAll(/<meta\b[^>]{0,600}>/gi)) { if (!/http-equiv\s*=\s*["']?refresh/i.test(m[0])) continue; const c = /content\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(m[0]); const r = c && /^\s*[01](?:\.\d+)?\s*[;,]\s*url\s*=\s*["']?([^"'\s]+)/i.exec(c[1] || c[2]); if (r) { to = r[1]; break; } }
-  if (!to && visibleWords(x) < 15) { const j = /(?:^|[^\w.])(?:(?:window|document|self|top)\.)?location(?:\.href)?\s*=\s*["']([^"']{1,300})["']|location\.(?:replace|assign)\(\s*["']([^"']{1,300})["']/i.exec(x); to = j && (j[1] || j[2]); }
+  const x = String(html || '').replace(/<!--[\s\S]*?-->/g, '').replace(/<noscript\b[\s\S]*?<\/noscript>/gi, ''); const few = visibleWords(x) < 25; let to = null;
+  for (const m of x.matchAll(/<meta\b[^>]{0,600}>/gi)) { if (!/http-equiv\s*=\s*["']?refresh/i.test(m[0])) continue; const c = /content\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(m[0]); const r = c && /^\s*(\d+)(?:\.\d+)?\s*[;,]\s*(?:url\s*=\s*)?["']?([^"'\s]+)/i.exec(c[1] || c[2]); if (r && (+r[1] <= 1 || (few && +r[1] <= 10))) { to = r[2]; break; } }
+  if (!to && few && visibleWords(x) < 15 && !/\bid\s*=\s*["']?(root|app|__next|__nuxt|q-app|svelte|main-app|react-root)\b|<app-root/i.test(x)) {
+    const at = '(?:(?:window|document|self|top)\\.)?location'; const start = `(?:${at}\\.origin\\s*\\+\\s*)?`;
+    const j = new RegExp(`(?:^|[^\\w.])${at}(?:\\.(?:href|pathname))?\\s*=\\s*${start}["'\`]([^"'\`$]{1,300})["'\`]|location\\.(?:replace|assign)\\(\\s*${start}["'\`]([^"'\`$]{1,300})["'\`]`, 'i').exec(x); to = j && (j[1] || j[2]);
+  }
   const abs = to && cleanUrl(to.replace(/&amp;/g, '&'), url); return abs && keyOf(abs) !== keyOf(url) ? abs : null;
 }
 
@@ -460,8 +466,9 @@ export async function runAudit(opts, env) {
   stop();
   if (!home.status) throw new Error('Could not open ' + startUrl + ': ' + (home.error || 'no response'));
   for (let hop = 0; hop < 3; hop++) {
-    const to = home.status === 200 && home.isHtml ? forwardOf(home.body, home.finalUrl || startUrl) : null; if (!to || !sameSite(new URL(to).host, new URL(home.finalUrl || startUrl).host)) break;
-    const next = await getPage(to); if (next.status !== 200 || !next.isHtml || keyOf(next.finalUrl) === keyOf(home.finalUrl)) break; home = next;
+    const to = home.status === 200 && home.isHtml ? forwardOf(home.body, home.finalUrl || startUrl) : null; if (!to) break; if (PLATFORM.test(new URL(to).host)) { home = { ...home, finalUrl: to }; break; }
+    const next = await getPage(to); if ((next.status !== 200 || !next.isHtml) && !sameSite(new URL(to).host, new URL(home.finalUrl || startUrl).host)) throw new Error(`Could not read ${startUrl}: its home page is empty and only sends visitors on to ${to}, which did not open. Nothing was checked, so there is no score.`);
+    if (next.status !== 200 || !next.isHtml || keyOf(next.finalUrl) === keyOf(home.finalUrl)) break; home = next; // also to another website, as a redirect of the server would
   }
   // Nothing was read: a score or a "No ..." finding would be invented.
   const wall = notTheSite(home); if (wall) throw new Error(`Could not read ${startUrl}: ${wall}. Nothing was checked, so there is no score.`);
@@ -1023,7 +1030,7 @@ export function applyPsi(R, psi) {
 
 export function summarize(R) {
   return {
-    site: R.site.final, grade: R.grade, scores: R.scores, points: R.points, small: R.small, cap: R.cap, scoring: R.scoring, critical: R.critical, coverage: R.coverage, pages: R.crawl.fetched, sitemapUrls: R.sitemap.urls, durationSec: R.durationSec,
+    site: R.site.final, grade: R.grade, scores: R.scores, points: R.points, small: R.small, cap: R.cap, reach: { limit: R.crawl.maxPages, all: R.crawl.complete }, scoring: R.scoring, critical: R.critical, coverage: R.coverage, pages: R.crawl.fetched, sitemapUrls: R.sitemap.urls, durationSec: R.durationSec,
     psi: R.psi && !R.psi.error ? { performance: R.psi.performance, lcp: R.psi.lcp, cls: R.psi.cls, tbt: R.psi.tbt, seo: R.psi.seo } : R.psi,
     entity: R.entity, robots: R.robots, quickWins: R.quickWins, geo: R.geo,
     issues: R.issues.map((i) => ({ id: i.id, sev: i.sev, count: i.count, en: i.en })), stats: R.stats,

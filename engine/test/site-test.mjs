@@ -18,6 +18,7 @@ test('a website that cannot be read: the reason in plain words, no findings and 
   for (const [home, why] of [[html('<h1>Forbidden</h1>', 403), /refused our checker \(answer 403\)/], [html('<h1>Error</h1>', 500), /answers with an error \(500\)/], [html(blocked), /a check for robots/], [html(blocked, 503), /refused our checker/],
     [html('<title>Account Suspended</title><h1>Contact your hosting provider</h1>'), /account suspended/], [html('   '), /home page is empty/], [{ h: '{"ok":true}', headers: { 'content-type': 'application/json' } }, /not a web page/]])
     await assert.rejects(auditOf({ '/': home }), (e) => why.test(e.message) && /Nothing was checked, so there is no score\.$/.test(e.message), String(why));
+  assert.match(notTheSite({ status: 401, isHtml: true, body: 'x', auth: 'Basic realm="x"' }), /asks for a password/); assert.match(notTheSite({ status: 503, isHtml: true, body: '<title>الموقع تحت الصيانة</title><h1>نعود قريباً</h1>' }), /closed for maintenance/);
   // A short page of the owner, and a page that is one big picture, are websites.
   for (const own of ['<h1>عيادة النور</h1><p>0791234567</p>', '<img src="/home.jpg">']) assert.equal(notTheSite({ status: 200, isHtml: true, body: own }), null);
   assert.equal(notTheSite({ status: 200, isHtml: true, body: `<title>Access denied: what to do</title><p>${words(200)}</p>` }), null, 'an article about it is no refusal');
@@ -49,6 +50,9 @@ test('a page that sends the visitor on is followed: meta refresh and a script on
   const script = await auditOf({ '/': '<html><body><script>window.location.href = "/en/index.html"</script></body></html>', '/en/index.html': page({ title: 'Nour dental clinic in Amman', lang: 'en', body: english(80) }) }); assert.equal(script.site.final, O + '/en/index.html');
   assert.equal(forwardOf(`<p>${words(40)}</p><script>location.href="/thanks"</script>`, O + '/'), null, 'a script in a page with text belongs to a button or a form');
   assert.equal(forwardOf('<meta http-equiv="refresh" content="300; url=/">', O + '/a'), null, 'a page that reloads itself later'); assert.equal(forwardOf('<meta http-equiv=refresh content="0;URL=\'https://clinic.example/ar\'">', O + '/'), O + '/ar');
+  for (const [h, to] of [['<meta http-equiv="refresh" content="0;/ar/">', '/ar/'], ['<meta http-equiv="refresh" content="3;url=/ar/"><p>يرجى الانتظار</p>', '/ar/'], ['<script>window.location.replace(window.location.origin + "/ar/")</script>', '/ar/'], ['<script>if (location.pathname === "/") location.pathname = "/ar/";</script>', '/ar/'], ['<script>location.href = `/en`;</script>', '/en']]) assert.equal(forwardOf(h, O + '/'), O + to, h);
+  assert.equal(forwardOf(`<div id="root"></div><script>if (!window.Promise) { window.location.href = '/unsupported.html'; }</script><script type="module" src="/i.js"></script>`, O + '/'), null, 'the script of an app'); assert.equal(forwardOf(`<meta http-equiv="refresh" content="5;url=/next">${text(60)}`, O + '/'), null, 'a slide show');
+  await assert.rejects(auditOf({ '/': '<html><head><meta http-equiv="refresh" content="0;url=https://www.facebook.com/nour"></head><body></body></html>' }), /a page on facebook\.com/);
   assert.equal(forwardOf('<noscript><meta http-equiv="refresh" content="0; url=/nojs"></noscript>', O + '/'), null); assert.equal(forwardOf('<!-- <meta http-equiv="refresh" content="0; url=/old"> -->', O + '/'), null);
 });
 

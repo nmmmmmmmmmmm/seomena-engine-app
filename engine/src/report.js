@@ -1,5 +1,6 @@
 // SEO MENA Engine — bilingual (Arabic / English) HTML report. Pure function: result object in, HTML string out.
 import { SeoGeo } from './geo.js';
+import { readableHost, readableAddress } from './decode.js';
 export function renderReport(R, opts = {}) {
   const mini = !!opts.mini;
   const brand = Object.assign({ name: 'SEO MENA', nameAr: 'سيو مينا', site: '', whatsapp: '' }, opts.brand || {});
@@ -121,7 +122,7 @@ export function renderReport(R, opts = {}) {
   const cta = mini ? `<section class="cta"><h2>${T('ctaT')}</h2><p>${T('ctaP')}</p>${brand.whatsapp ? `<a class="btn" href="https://wa.me/${esc(String(brand.whatsapp).replace(/\D/g, ''))}">${T('cta')}</a>` : ''}${brand.site ? `<p class="muted small" dir="ltr">${esc(brand.site)}</p>` : ''}</section>` : '';
 
   return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${esc(R.site.host)} — ${mini ? 'Quick check' : 'Audit'} · ${esc(brand.name)}</title>
+<title>${esc(readableHost(R.site.host))} — ${mini ? 'Quick check' : 'Audit'} · ${esc(brand.name)}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -174,7 +175,7 @@ footer{margin-top:22px;font-size:12px;color:var(--muted);text-align:center}
 <div class="top"><div class="brand">${esc(brand.nameAr)} · ${esc(brand.name)} <small>— ${mini ? T('mini') : T('report')}</small></div><div class="toggle"><label for="lang-ar">العربية</label><label for="lang-en">English</label></div></div>
 <header class="hero">
   <div class="ring" style="--v:${v};--c:${v >= 70 ? '#5fd39b' : v >= 50 ? '#f3c35b' : '#ff8a70'}"><div><b>${none ? '—' : v}</b><small dir="ltr">/ 100</small></div></div>
-  <div><h1>${T('overall')}</h1><div class="site" dir="ltr">${esc(R.site.final)}</div>
+  <div><h1>${T('overall')}</h1><div class="site" dir="ltr">${esc(readableAddress(R.site.final))}</div>
   <div class="verdict">${none ? '' : `<span class="grade">${esc(R.grade || '')}</span>`}${L(...vd)}</div>
   <p class="scope">${T('scope')}${sc.speed == null && !none ? ` ${T('partial')}` : ''}</p><div class="meta"><span class="nw">${T('pages')}: <b>${R.crawl ? R.crawl.fetched : 0}</b></span> · <span class="nw">${T('sitemap')}: <b>${R.sitemap ? R.sitemap.urls : 0}</b></span> · <span class="nw">${T('date')}: <bdi dir="ltr">${fmtDate(R.startedAt)}</bdi></span></div></div>
 </header>
