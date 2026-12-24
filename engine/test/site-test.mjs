@@ -97,6 +97,29 @@ test('articles: lists of posts in the addresses of Shopify, Wix and Laravel are 
   const who = async (h) => !of(await auditOf({ '/': page({ title: 'Dental care Amman', lang: 'en', body: h + english(200) }), '/a/': page({ title: 'x', lang: 'en' }), '/b/': page({ title: 'y', lang: 'en' }), '/c/': page({ title: 'z', lang: 'en' }) }), 'geo_no_author'); assert.deepEqual([await who('<h2>Professional dental care</h2><h2>Dream smile</h2>'), await who('<h2>Dr. Lina Haddad</h2>')], [false, true]);
 });
 
+test('what a template leaves behind: sample text, sample numbers and code, but not in an example or a normal bracket', async () => {
+  const told = async (body, title = 'زراعة') => (of(await auditOf({ '/a/': page({ title, body }) }), 'leftovers') || { vars: {} }).vars.x;
+  for (const [b, x] of [['<p>Lorem ipsum dolor sit amet</p>', 'Lorem ipsum'], ['<p>[instagram-feed]</p>', '[instagram-feed]'], ['<p>[booknetic-booking-button caption=”Book”]</p>', '[booknetic-booking-button caption=”Book”]'], ['<p>Call 123-456-7890</p>', '123-456-7890'], ['<h2>{{ service.title }}</h2>', '{{ service.title }}'], ['<h2>Your blog post</h2>', 'Your blog post']]) assert.equal(await told(b), x);
+  assert.equal(await told('<p>x</p>', 'Your blog post'), 'Your blog post'); for (const b of ['<pre>[contact-form-7 id="1"]</pre>', '<p>سعر [شامل الفحص] 25 ديناراً [x-ray]</p>', '<p>0791234567 [1] [follow-up]</p>', '<script>var t = "{{name}}"; // lorem ipsum</script>']) assert.equal(await told(b), undefined, b);
+});
+
+test('a star rating a business gives itself in the code: told when visitors cannot see it', async () => {
+  const own = (v) => ld({ '@type': 'Dentist', name: 'النور', address: 'خلدا', aggregateRating: { '@type': 'AggregateRating', ratingValue: v, reviewCount: 143 } }); const seen = async (body) => { const i = of(await auditOf({ '/': page({ head: own('4.7'), body }) }), 'self_rating'); return i && [i.sev, i.variant, i.vars.x]; };
+  assert.deepEqual(await seen('<p>نص</p>'), ['low', undefined, '4.7 / 143']); assert.deepEqual(await seen('<p>تقييمنا على جوجل 4.7 من 5</p>'), ['info', 'seen', '4.7 / 143']);
+  assert.equal(of(await auditOf({ '/': page({ head: ld({ '@type': 'Product', name: 'فرشاة', aggregateRating: { ratingValue: 4.5, reviewCount: 3 } }) }) }), 'self_rating'), undefined, 'a product may have one');
+});
+
+test('pictures and files that are gone are told with the page that needs them; a refusal is not', async () => {
+  const body = '<a href="/prices.pdf">الأسعار</a><img src="/room.jpg?v=1" alt="غرفة"><img src="/ok.jpg" alt="x"><img src="/shy.jpg" alt="y"><img src="https://other.example/x.jpg" alt="z">'; const jpg = { h: 'x', headers: { 'content-type': 'image/jpeg' } };
+  const R = await auditOf({ '/a/': page({ title: 'زراعة', body, head: '<meta property="og:image" content="/share.png">' }), '/ok.jpg': jpg, '/shy.jpg': html('no', 403) }); const f = of(R, 'broken_files'); assert.deepEqual([f.sev, f.vars.x], ['low', 3]); assert.equal(f.examples[0], `${O}/prices.pdf  ←  ${O}/a/`); assert.equal(R.files.checked, 5);
+  assert.equal(of(await auditOf({ '/a/': page({ title: 'زراعة', body: '<img src="/closed/x.jpg" alt="x">' }), '/robots.txt': robots('User-agent: *\nDisallow: /closed/') }), 'broken_files'), undefined, 'robots.txt is followed');
+});
+
+test('language tags Google cannot use: a page that does not name itself, two languages at one address', async () => {
+  const tags = (ar, en) => `<link rel="alternate" hreflang="ar" href="${O}${ar}"><link rel="alternate" hreflang="en" href="${O}${en}">`; const wrong = async (f) => { const i = of(await auditOf(Object.fromEntries(['/', '/a/', '/b/', '/c/'].map((p) => [p, page({ title: 'صفحة ' + p, head: f(p) })]))), 'no_hreflang'); return i && i.variant; };
+  assert.equal(await wrong(() => tags('/', '/en/')), 'wrong', 'the tags of the home page on every page'); assert.equal(await wrong((p) => tags(p, p)), 'wrong', 'one address for two languages'); assert.equal(await wrong((p) => tags(p, '/en' + p)), undefined); assert.equal(await wrong((p) => (p === '/a/' ? tags('/', '/en/') : '')), undefined, 'one page of four is no pattern');
+});
+
 test('second addresses of a page do not count again in the other findings; words inside Arabic sentences are no page names', async () => {
   const plain = (t, w) => page({ title: t, body: text(70, w) }).replace(/<h1>.*?<\/h1>/, ''); const about = plain('من نحن', 'خبر'); const R = await auditOf({ '/': page({ body: '<a href="/about">1</a> <a href="/about.html">2</a>' }), '/about': about, '/about.html': about }); assert.equal(of(R, 'address_twice').count, 1); assert.equal(of(R, 'h1_missing').count, 1);
   const soon = notTheSite({ status: 200, isHtml: true, body: '<title>عيادة قريبة منك</title><h1>عيادة قريباً من الدوار السابع</h1><p>زراعة الأسنان</p>', finalUrl: O + '/' }); assert.equal(soon, null, '«قريباً من» is a place, not "coming soon"');
