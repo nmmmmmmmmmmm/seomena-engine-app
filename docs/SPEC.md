@@ -44,12 +44,15 @@ Left sidebar with the logo at the top and these items, grouped since 0.5.0: Home
 - For the active client: KPIs (site health with the audit date and source, Search Console impressions with clicks and change, average position, keyword plan GO count, saved content), next steps (each with the button that does it), the page plan (week, page, keyword, status To do / In progress / Done, Write and Top 10), the keyword plan, a Search Console card, history charts (audit score and every saved metric), saved Content editor projects, the lead pipeline (by status, sent today and in 7 days, answered), the sync folder.
 - Import banner when Claude left a file in the inbox: Preview (what would change), then Import. Edit details (website, Search Console property, other names), Copy summary for Claude.
 - Empty state: a short welcome with two ways to start (add a client in Client strategy, import a file from Claude).
+- The audit history draws one line only through scores that may be compared (0.7.0); older or imported ones are listed without a line.
 
 ### 4.1 Audit
 - Inputs: website (domain or URL), max pages (10 to 200), PageSpeed on/off (needs the PSI key; if none, show a note and run without it), WhatsApp number for the report button.
 - Run shows a live log (the engine's `log` lines) and a progress bar (pages fetched / max).
 - Result card: overall score /100 and grade, the category scores (tech, onpage, content, local, ai, geo, speed), GEO-16 average and pages above the bar, PageSpeed numbers if present, the top 5 fixes (severity + English text + page count).
 - Buttons: Open full report, Open mini report (opens in an in-app viewer window with a "Open in browser" button), Show in folder, Copy WhatsApp summary (short Arabic text: score, 3 top fixes in plain words; no link), Re-run.
+- Score (0.7.0, engine 2.2): about the website only. When speed was not measured the result, both reports, the shared text and the report list say so. A critical finding holds the score at 40 or less. Every audit saves its rule set and parts; only scores with the same rule set and the same parts are compared or drawn in one line.
+- Card "Off the website" (0.7.0) under the result, also opened with a button next to a full report in Reports: business names; the Google profile (exists, claimed, name, main category, phone, website, hours, photos); reviews (number, rating, answers) beside up to 5 competitors; directories (there or not, address of the page); up to 5 main searches. Typed by a person who looked at the public profile: Google Maps is not scraped. "Read the directory pages" follows robots.txt and compares name and phone. "Read the map box" uses the Serper key. Saved per website in `reports/offsite/<host>.json` with a date for every block. Findings (`engine/src/offsite.js`) are "to fix", "noted", "OK" or "not measured", each with its date and where it comes from, and never change the score.
 
 ### 4.2 Lead check (Google Maps)
 Purpose: produce the first WhatsApp message and the follow-ups exactly as in `docs/LEAD-MESSAGES.md`.
@@ -87,11 +90,13 @@ robots tester (`robotsTest`), AI bots access (`aiBotAccess`), SERP preview (`ser
 ### 4.4d Search Console (M8)
 - Settings: OAuth client ID (Desktop app, created by the user), optional client secret under API keys, Connect / Cancel / Disconnect. Sign-in in the system browser with a loopback redirect and PKCE; scope `webmasters.readonly`; refresh token encrypted like the keys.
 - Screen: property (the active client's is chosen), period 7 / 28 / 90 days ending 3 days ago, country; totals with the change against the period before; daily impressions and clicks; quick wins (positions 4 to 20 with 5+ impressions; page-1 results with a click rate under half the expected one); top queries and pages with Write, GEO Lab and Top 10; "Use these queries in the Client strategy" (90 days).
+- Weekly snapshot (0.7.0): 20 seconds after the start, after a sign-in and every 6 hours while the app is open, each client whose last snapshot is 7 days old gets a new one (`reports/search-console/<client>/<last day>.json`, 28 days). On by default, switch in Settings; Home shows the date of the last one. Nothing runs when the app is closed.
 
 ### 4.5 AI visibility
 - Client config form: brand name, aliases (one per line, Arabic and English), domain, competitors (name + aliases), questions (one per line, Arabic or English), engines (checkbox per engine; disabled with "add key in Settings" when its key is missing), runs (1 to 10, default 3), models (advanced; defaults from `ENGINES`).
 - Before running, show the call count and a cost note: questions × engines × runs calls.
 - Run with live log; result: mention rate with 95% interval, share of AI voice, average rank, site cited rate, per-engine and per-question tables, top cited domains, "gap" sources. Buttons: Open HTML report, Show in folder.
+- Every answer is saved with the model that gave it and the time (0.7.0). An empty answer is an error, not "brand not named".
 - Save / load configs per client as JSON in `reports/visibility-configs/`.
 
 ### 4.6 Reports
@@ -135,6 +140,7 @@ Reports folder; PageSpeed key; Places key; Knowledge Graph key; OpenAI, Gemini, 
 - M6: Client strategy (keyword research, topical map, gap, briefs).
 - M7: Content editor, GEO Lab, keyword data (engine 2.1, app 0.4.0). See `docs/PLAN-M7.md`.
 - M8: Home, grouped sidebar and client switcher, linked screens, Keyword research screen, Search Console, Claude sync folder (import and summaries), lead log statuses, notes and filter (app 0.5.0). See `docs/PLAN-M8.md`.
+- M9: accuracy (engine 2.2, app 0.7.0): rules after their sources, comparable scores, winnability from the real top 10, off the website, weekly Search Console snapshot. Evidence, data and measurements: `research/`.
 
 ## 10. Out of scope for v1
 Auto-update, code signing, WhatsApp automation, scraping Google Maps, multi-user accounts, cloud sync (the Claude sync folder is a local folder), macOS build.
