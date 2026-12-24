@@ -2,6 +2,7 @@
 // Runs in Node 18+ (cli.mjs, with linkedom) or inside a browser page (dist/seomena-browser.js).
 // Same-site crawl → technical, on-page, content, local & trust, AI-readiness and GEO (research-based AI-citation) checks → PageSpeed → scores 0–100.
 import { SeoGeo } from './geo.js';
+import { bodyText } from './decode.js';
 export const VERSION = '2.1.0';
 
 const now = () => (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now());
@@ -59,7 +60,7 @@ async function fetchPage(url, env, { method = 'GET', timeout = 20000, manual = f
     const ct = (res.headers.get('content-type') || '').toLowerCase();
     const isHtml = ct.includes('text/html') || ct.includes('application/xhtml');
     let body = '';
-    if (method === 'GET' && (isHtml || ct.includes('xml') || ct.includes('text/plain'))) body = await res.text();
+    if (method === 'GET' && (isHtml || ct.includes('xml') || ct.includes('text/plain'))) body = await bodyText(res);
     return { url, finalUrl: res.url || url, status: res.status, redirected: !!res.redirected, ct, isHtml, body, ms: Math.round(now() - t0), bytes: body.length, xrobots: res.headers.get('x-robots-tag') || '', location: res.headers.get('location') || '' };
   } catch (e) {
     return { url, finalUrl: url, status: 0, redirected: false, ct: '', isHtml: false, body: '', ms: Math.round(now() - t0), error: e && e.name === 'AbortError' ? 'timeout' : String((e && e.message) || e).slice(0, 120) };
@@ -67,6 +68,10 @@ async function fetchPage(url, env, { method = 'GET', timeout = 20000, manual = f
 }
 
 // ---------- robots.txt ----------
+/** One spelling for an address, so a rule matches however it was written (RFC 9309, 2.2.2): Arabic and other letters outside
+ *  ASCII as %XX in capitals, and %XX of plain letters, digits, - . _ ~ as the character itself. */
+export const samePath = (p) => String(p).replace(/[^\x00-\x7f]+/g, (s) => { try { return encodeURIComponent(s); } catch (e) { return s; } })
+  .replace(/%[0-9a-f]{2}/gi, (x) => { const c = String.fromCharCode(parseInt(x.slice(1), 16)); return /[A-Za-z0-9._~-]/.test(c) ? c : x.toUpperCase(); });
 function ruleRe(p) {
   const end = p.endsWith('$');
   const body = (end ? p.slice(0, -1) : p).split('*').map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*');
@@ -80,7 +85,7 @@ export function parseRobots(txt) {
     const k = m[1].toLowerCase(); const v = m[2].trim();
     if (k === 'sitemap') { if (v) sitemaps.push(v); continue; }
     if (k === 'user-agent') { if (!cur || cur.rules.length) { cur = { agents: [], rules: [] }; groups.push(cur); } cur.agents.push(v.toLowerCase()); continue; }
-    if ((k === 'disallow' || k === 'allow') && cur) cur.rules.push({ allow: k === 'allow', path: v, re: v ? ruleRe(v) : null });
+    if ((k === 'disallow' || k === 'allow') && cur) cur.rules.push({ allow: k === 'allow', path: samePath(v), re: v ? ruleRe(samePath(v)) : null });
   }
   return { groups, sitemaps };
 }
@@ -92,9 +97,9 @@ export function rulesFor(robots, agent) {
   return use.flatMap((g) => g.rules);
 }
 export function robotsAllowed(rules, path) {
-  let best = null;
+  let best = null; const asked = samePath(path);
   for (const r of rules) {
-    if (!r.re || !r.re.test(path)) continue;
+    if (!r.re || !r.re.test(asked)) continue;
     if (!best || r.path.length > best.path.length || (r.path.length === best.path.length && r.allow)) best = r;
   }
   return !best || best.allow;
@@ -242,15 +247,17 @@ export function psiFromJson(j, strategy = 'mobile') {
 export const psiUrl = (url, key, strategy = 'mobile') => 'https://www.googleapis.com/pagespeedonline/v5/runPagespeed?url=' + encodeURIComponent(url) + '&strategy=' + strategy +
   ['performance', 'accessibility', 'best-practices', 'seo'].map((c) => '&category=' + c).join('') + (key ? '&key=' + encodeURIComponent(key) : '');
 export async function pageSpeed(url, key, strategy = 'mobile') {
+  // Google can repeat the key in an error text, and that text goes into the report.
+  const clean = (m) => { let s = String(m); if (key) for (const k of new Set([key, encodeURIComponent(key)])) s = s.split(k).join('[key]'); return s.replace(/([?&]key=)[^&\s"']+/g, '$1[key]').slice(0, 160); };
   const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
   const timer = ctrl ? setTimeout(() => ctrl.abort(), 120000) : null;
   try {
     const res = await fetch(psiUrl(url, key, strategy), ctrl ? { signal: ctrl.signal } : {});
     const j = await res.json();
-    if (!res.ok) return { strategy, error: ((j && j.error && j.error.message) || 'HTTP ' + res.status).slice(0, 160) };
-    return psiFromJson(j, strategy);
+    if (!res.ok) return { strategy, error: clean((j && j.error && j.error.message) || 'HTTP ' + res.status) };
+    const out = psiFromJson(j, strategy); return out.error ? { ...out, error: clean(out.error) } : out;
   } catch (e) {
-    return { strategy, error: e && e.name === 'AbortError' ? 'timeout' : String((e && e.message) || e).slice(0, 160) };
+    return { strategy, error: e && e.name === 'AbortError' ? 'timeout' : clean((e && e.message) || e) };
   } finally { if (timer) clearTimeout(timer); }
 }
 

@@ -1,7 +1,8 @@
 // SEO MENA Engine — technical SEO + GEO toolbox (v2). Single-purpose tools in the spirit of technicalseo.com.
 // Most tools need Node (custom user-agents, any site). Functions return plain objects; cli.mjs prints them.
-import { parseRobots, rulesFor, robotsAllowed, cleanUrl } from './engine.js';
+import { parseRobots, rulesFor, robotsAllowed, samePath, cleanUrl } from './engine.js';
 import { SeoGeo } from './geo.js';
+import { bodyText } from './decode.js';
 
 export const UA = {
   'googlebot-smartphone': 'Mozilla/5.0 (Linux; Android 6.0.1; Nexus 5X Build/MMB29P) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)',
@@ -24,7 +25,7 @@ async function get(url, { ua = 'chrome-desktop', lang = '', method = 'GET', time
   try {
     const headers = { 'user-agent': UA[ua] || ua }; if (lang) headers['accept-language'] = lang;
     const r = await fetch(url, { method, headers, redirect: 'follow', signal: ctrl.signal });
-    const body = method === 'GET' ? await r.text() : '';
+    const body = method === 'GET' ? await bodyText(r) : '';
     return { url, final: r.url, status: r.status, ms: Date.now() - t0, ct: r.headers.get('content-type') || '', link: r.headers.get('link') || '', xrobots: r.headers.get('x-robots-tag') || '', vary: r.headers.get('vary') || '', body };
   } catch (e) { return { url, final: url, status: 0, ms: Date.now() - t0, error: e.name === 'AbortError' ? 'timeout' : String(e.message || e), body: '' }; } finally { clearTimeout(t); }
 }
@@ -50,7 +51,7 @@ export async function robotsTest(url, { ua = 'googlebot', robotsTxt = null, pars
   const rb = robotsTxt != null ? { status: 200, body: robotsTxt } : await get(u.origin + '/robots.txt');
   const R = rb.status === 200 && rb.body && !/<html/i.test(rb.body) ? parseRobots(rb.body) : null;
   const rules = rulesFor(R, ua); const path = u.pathname + u.search;
-  let match = null; for (const r of rules) if (r.re && r.re.test(path) && (!match || r.path.length > match.path.length || (r.path.length === match.path.length && r.allow))) match = r;
+  let match = null; for (const r of rules) if (r.re && r.re.test(samePath(path)) && (!match || r.path.length > match.path.length || (r.path.length === match.path.length && r.allow))) match = r;
   const out = { url, ua, robotsFound: !!R, allowed: robotsAllowed(rules, path), rule: match ? `${match.allow ? 'Allow' : 'Disallow'}: ${match.path}` : '(no rule — allowed)', sitemaps: R ? R.sitemaps : [], blockedResources: [] };
   if (parse) {
     const page = await get(url, { ua: 'googlebot-smartphone' });

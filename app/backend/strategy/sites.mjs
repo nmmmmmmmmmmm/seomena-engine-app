@@ -2,6 +2,7 @@
 // Follows robots.txt for our crawler. Used for the client's own site and for competitors (content gap).
 import { DOMParser } from 'linkedom';
 import { parseRobots, rulesFor, robotsAllowed } from '../../../engine/src/engine.js';
+import { bodyText } from '../../../engine/src/decode.js';
 
 const UA = 'Mozilla/5.0 (compatible; SEOMENAEngine/2.0; +https://seo-mena.com/)';
 const SKIP = /\.(pdf|jpe?g|png|gif|webp|svg|zip|mp4|mp3|docx?|xlsx?|pptx?)$|\/(tag|tags|author|page|feed|wp-json|cart|checkout|my-account|login)\b/i;
@@ -13,7 +14,7 @@ async function get(url, { fetch: f, signal, timeout = 20000 }) {
   const onAbort = () => ctrl.abort(); if (signal) signal.addEventListener('abort', onAbort, { once: true });
   try {
     const r = await f(url, { headers: { 'user-agent': UA, 'accept-language': 'ar,en;q=0.8' }, redirect: 'follow', signal: ctrl.signal });
-    return { status: r.status, url: r.url || url, ct: r.headers.get('content-type') || '', body: r.ok ? await r.text() : '' };
+    return { status: r.status, url: r.url || url, ct: r.headers.get('content-type') || '', body: r.ok ? await bodyText(r) : '' };
   } catch (e) {
     if (signal && signal.aborted) { const a = new Error('Cancelled'); a.name = 'AbortError'; throw a; }
     return { status: 0, url, ct: '', body: '', error: e.name === 'AbortError' ? 'timeout' : e.message };

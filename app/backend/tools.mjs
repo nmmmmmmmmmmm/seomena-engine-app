@@ -3,6 +3,7 @@ import { DOMParser } from 'linkedom';
 import { readFileSync, statSync } from 'node:fs';
 import { basename, extname } from 'node:path';
 import * as T from '../../engine/src/tools.js';
+import { bodyText } from '../../engine/src/decode.js';
 import { InputError } from './validate.mjs';
 
 const parse = (h) => new DOMParser().parseFromString(h, 'text/html');
@@ -49,7 +50,7 @@ export async function serpFromUrl(url, { timeout = 20000 } = {}) {
   try {
     const r = await fetch(url, { headers: { 'user-agent': T.UA['chrome-desktop'] }, redirect: 'follow', signal: ctrl.signal });
     if (!r.ok) throw new InputError(`The page returned HTTP ${r.status}.`);
-    html = await r.text(); final = r.url || url;
+    html = await bodyText(r); final = r.url || url;
   } catch (e) {
     if (e instanceof InputError) throw e;
     throw new InputError('Could not read that page: ' + (e.name === 'AbortError' ? 'timeout' : e.message));

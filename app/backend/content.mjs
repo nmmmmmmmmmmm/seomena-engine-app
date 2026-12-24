@@ -5,6 +5,7 @@ import { DOMParser } from 'linkedom';
 import { mkdirSync, writeFileSync, readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { join, basename } from 'node:path';
 import { parseRobots, rulesFor, robotsAllowed } from '../../engine/src/engine.js';
+import { bodyText } from '../../engine/src/decode.js';
 import { readPage, readDraft, toDraftText, finishPage } from '../../engine/src/page.js';
 import { buildModel } from '../../engine/src/terms.js';
 import { scoreDraft, competitorScores } from '../../engine/src/score.js';
@@ -22,7 +23,7 @@ async function get(url, { fetch: f, signal, timeout = 20000 }) {
   try {
     const r = await f(url, { headers: { 'user-agent': UA, 'accept-language': 'ar,en;q=0.8', accept: 'text/html,application/xhtml+xml' }, redirect: 'follow', signal: ctrl.signal });
     const ct = r.headers.get('content-type') || '';
-    return { status: r.status, url: r.url || url, ct, body: r.ok ? await r.text() : '' };
+    return { status: r.status, url: r.url || url, ct, body: r.ok ? await bodyText(r) : '' };
   } catch (e) {
     if (signal && signal.aborted) throw abortError();
     return { status: 0, url, ct: '', body: '', error: e.name === 'AbortError' ? 'no answer in 20 s' : e.message };

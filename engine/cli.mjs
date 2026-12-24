@@ -7,6 +7,7 @@ import { runAudit, summarize, VERSION } from './src/engine.js';
 import { renderReport, renderVisibility } from './src/report.js';
 import { trackVisibility, ENGINES } from './src/visibility.js';
 import * as T from './src/tools.js';
+import { bodyText } from './src/decode.js';
 
 const args = process.argv.slice(2);
 const cmd = args[0]; const arg1 = args[1];
@@ -61,7 +62,7 @@ async function main() {
     case 'robots': if (!arg1) break; return show(await T.robotsTest(site(arg1), { ua: flag('ua', 'googlebot'), parse }));
     case 'aibots': { if (!arg1) break; const r = await T.aiBotAccess(site(arg1), { parse }); table(r.rows, ['bot', 'robots', 'status', 'words', 'verdict']); return; }
     case 'serp': {
-      if (flag('url')) { const r = await fetch(site(flag('url'))); const h = parse(await r.text()); const m = Array.from(h.querySelectorAll('meta')).find((x) => (x.getAttribute('name') || '').toLowerCase() === 'description'); return show(T.serpPreview((h.querySelector('title') || {}).textContent || '', m ? m.getAttribute('content') : '', flag('url'))); }
+      if (flag('url')) { const r = await fetch(site(flag('url'))); const h = parse(await bodyText(r)); const m = Array.from(h.querySelectorAll('meta')).find((x) => (x.getAttribute('name') || '').toLowerCase() === 'description'); return show(T.serpPreview((h.querySelector('title') || {}).textContent || '', m ? m.getAttribute('content') : '', flag('url'))); }
       if (!arg1) break; return show(T.serpPreview(arg1, args[2] || ''));
     }
     case 'schema': { if (!arg1) break; const data = args[2] ? JSON.parse(readFileSync(args[2], 'utf8')) : {}; const r = T.makeSchema(arg1, data); console.log(`<script type="application/ld+json">\n${JSON.stringify(r.json, null, 2)}\n</script>`); if (r.missing && r.missing.length) console.error('Missing required: ' + r.missing.join(', ')); if (r.recommended && r.recommended.length) console.error('Recommended to add: ' + r.recommended.join(', ')); return; }
