@@ -109,6 +109,7 @@ test('sites that AI answers cite: only from a run, without the own website', () 
 });
 
 test('helpers: phone numbers and names in every spelling', () => {
+  for (const x of ['06%20551%200555', '+962%206%20551%200555', '+96265510555,101', '065510555/0790000001', '06–551–0555']) assert.equal(phoneOf(x), '65510555', x);
   assert.equal(phoneOf('+962 6 551 0555'), phoneOf('06-5510555')); assert.equal(phoneOf('0096279 000 0001'), phoneOf('٠٧٩٠٠٠٠٠٠١')); assert.equal(phoneOf('123'), '');
   assert.ok(namesIt('حجز موعد في عياده الياسمين لطب الاسنان، عمان', ['عيادة الياسمين لطب الأسنان'])); assert.ok(!namesIt('عيادة الورد', ['عيادة الياسمين']));
 });

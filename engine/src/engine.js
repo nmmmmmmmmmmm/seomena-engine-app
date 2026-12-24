@@ -530,7 +530,8 @@ export async function runAudit(opts, env) {
         const t = toSite(l); const k = keyOf(t);
         if (seen.has(k)) continue;
         seen.add(k);
-        if (okToCrawl(t, false)) { queue.push(t); if (pg.depth != null) depth.set(t, pg.depth + 1); } else if (!SKIP_EXT.test(new URL(t).pathname)) skipped++;
+        // The contact page is read right after the home page: phone, WhatsApp and map often stand only there.
+        if (okToCrawl(t, false)) { if (CONTACT_PATH.test(safeDecode(new URL(t).pathname))) queue.unshift(t); else queue.push(t); if (pg.depth != null) depth.set(t, pg.depth + 1); } else if (!SKIP_EXT.test(new URL(t).pathname)) skipped++;
       }
     }
     if (!sitemapAdded) {
@@ -942,8 +943,8 @@ function analyze(R, rawPages) {
     if (miss.length) siteWide('schema_incomplete', { x: miss.join(', ') }, small ? 'info' : 'low'); if (!E.sameAs) siteWide('no_sameas');
   }
   add('schema_errors', pick((p) => p.schemaErr > 0));
-  // The contact page can hold all three. Was it not read, nothing is called missing.
-  const contactUnread = pages.some((p) => (p._contact || []).some((u) => !at.has(keyOf(u)) && rawPages.every((q) => keyOf(q.url) !== keyOf(u) || REFUSED.has(q.status))));
+  // The contact page can hold all three. When there is one and none was read, nothing is called missing.
+  const contacts = [...new Set(pages.flatMap((p) => p._contact || []))]; const contactUnread = contacts.length > 0 && !contacts.some((u) => at.has(keyOf(u))) && !pages.some((p) => CONTACT_PATH.test(pathOf(p)));
   if (!contactUnread) { if (!pages.some((p) => p.tel > 0)) siteWide('no_tel'); if (!pages.some((p) => p.wa > 0)) siteWide('no_whatsapp'); if (!pages.some((p) => p.map > 0)) siteWide('no_map'); }
   const phones = new Set(pages.flatMap((p) => p.phones || []));
   if (phones.size > 3) add('phones_many', null, { x: phones.size });

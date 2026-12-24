@@ -84,6 +84,43 @@ test('canonical: pages that name another page as the original, and copies that r
   const head = await auditOf({ '/a/': html(page({ title: 'زراعة الأسنان', body: text(80, 'زرع') }), 200, { link: `<${O}/a/>; rel="canonical"` }) }); assert.ok(!of(head, 'canonical_missing').examples.includes(O + '/a/'));
 });
 
+test('articles: lists of posts in the addresses of Shopify, Wix and Laravel are none; questions and names are told from words that look like them', async () => {
+  const post = (t) => page({ title: t, body: text(260, 'خبر') }); const list = (t) => page({ title: t, body: '<div><h2><a href="/blogs/news/one">واحد</a></h2></div>' + text(200, 'قائم') });
+  const R = await auditOf({ '/': page({ body: '<a href="/blogs/news">المدونة</a>' }), '/blogs/news': list('المدونة'), '/blogs/news/one': post('العناية بعد الخلع'), '/blogs/news/tagged/care': list('وسم العناية'), '/blog?category=care': list('قسم العناية'), '/blog/archive/2026': list('أرشيف'), '/sitemap.xml': xml(['/', '/blogs/news', '/blogs/news/one', '/blogs/news/tagged/care', '/blog?category=care', '/blog/archive/2026']) });
+  assert.deepEqual([of(R, 'no_author').count, of(R, 'no_author').examples], [1, [O + '/blogs/news/one']]);
+  const faq = async (body) => !of(await auditOf({ '/': page({ body }) }), 'no_faq'); assert.equal(await faq('<h2>Who we are</h2><h2>What we do</h2><h2>Why choose us</h2>'), false); assert.equal(await faq('<h2>ما يميزنا</h2><h2>ما نقدمه لكم</h2><h2>ما يقوله مرضانا</h2>'), false);
+  const four = ['هل زراعة الأسنان مؤلمة؟', 'كم تستغرق العملية؟', 'متى أعود إلى العمل؟']; assert.equal(await faq(`<ul>${four.map((q) => `<li>${q} نعم، ونشرح ذلك في الزيارة.</li>`).join('')}</ul>`), true); assert.equal(await faq(four.map((q) => `<p>س: ${q}</p><p>ج: نعم.</p>`).join('')), true); assert.equal(await faq('<h2>أسئلة يسألها مرضانا</h2>'), true); assert.equal(await faq('<a href="/faq/">الأسئلة الشائعة</a>'), true, 'a page of its own that was not read');
+  const who = async (h) => !of(await auditOf({ '/': page({ title: 'Dental care Amman', lang: 'en', body: h + english(200) }), '/a/': page({ title: 'x', lang: 'en' }), '/b/': page({ title: 'y', lang: 'en' }), '/c/': page({ title: 'z', lang: 'en' }) }), 'geo_no_author'); assert.deepEqual([await who('<h2>Professional dental care</h2><h2>Dream smile</h2>'), await who('<h2>Dr. Lina Haddad</h2>')], [false, true]);
+});
+
+test('the contact page is read first, and without it nothing is called missing', async () => {
+  const many = Object.fromEntries(Array.from({ length: 8 }, (_, i) => [`/s${i}/`, page({ title: `خدمة رقم ${i}` })])); const home = page({ body: Object.keys(many).map((p) => `<a href="${p}">x</a>`).join('') + '<a href="/contact-us/">اتصل بنا</a>' });
+  const read = await auditOf({ '/': home, ...many, '/contact-us/': page({ title: 'اتصل بنا', body: '<a href="tel:065001234">x</a> <a href="https://wa.me/962790000000">w</a>' }) }, { maxPages: 5 }); assert.ok(read.pages.some((p) => p.url.endsWith('/contact-us/'))); assert.deepEqual(['no_tel', 'no_whatsapp', 'no_map'].map((id) => !!of(read, id)), [false, false, true]);
+  const shut = await auditOf({ '/': home, ...many, '/contact-us/': html('no', 403) }); assert.deepEqual(['no_tel', 'no_whatsapp', 'no_map'].filter((id) => of(shut, id)), []);
+});
+
+test('robots.txt: closed on purpose, closed to this checker only, one bad moment, and counts that are not cut off', async () => {
+  const closed = { '/': page({ body: ['results', 'bills', 'profile', 'visits'].map((x) => `<a href="/patients/${x}">x</a>`).join('') + '<a href="/?lightbox=a1">p</a>' }) }; assert.equal(of(await auditOf({ ...closed, '/robots.txt': robots('User-agent: *\nDisallow: /patients/\nDisallow: *?lightbox=') }), 'robots_blocks_pages'), undefined);
+  const ours = await auditOf({ '/robots.txt': robots('User-agent: Googlebot\nAllow: /\n\nUser-agent: *\nDisallow: /') }); assert.deepEqual([ours.crawl.closedToUs, ours.coverage.known, ours.scores.overall], [3, false, null]); assert.ok(of(ours, 'pages_unchecked') && !of(ours, 'no_tel'));
+  let n = 0; const moment = await auditOf({ '/robots.txt': () => (++n === 1 ? html('x', 502) : robots('User-agent: *\nAllow: /')) }); assert.equal(of(moment, 'robots_error'), undefined);
+  const list = Array.from({ length: 70 }, (_, i) => `/item-${i}`); const shop = await auditOf({ '/robots.txt': robots('User-agent: *\nDisallow: /item-\nSitemap: https://clinic.example/sitemap.xml'), '/sitemap.xml': xml(['/', ...list]) }); assert.equal(of(shop, 'robots_blocks_pages').vars.x, 70);
+  const script = (v) => `<script src="/closed/a.js?v=${v}"></script>`; const files = await auditOf({ '/': page({ head: script(1) }), '/a/': page({ title: 'أ', head: script(2) }), '/robots.txt': robots('User-agent: *\nDisallow: /closed/') }); assert.equal(of(files, 'resources_blocked').vars.x, 1, 'one file, two time stamps');
+  const asked = new Set(); await auditOf({ '/': page({ body: '<a href="/patients/logout">x</a>' }), '/patients/logout': (m) => { asked.add(m); return html('x'); }, '/robots.txt': robots('User-agent: *\nDisallow: /patients/') }); assert.equal(asked.size, 0, 'the link check follows robots.txt too');
+});
+
+test('sitemaps: not needed when all pages are linked, empty, made for another address, or full of old addresses', async () => {
+  assert.equal(level(await auditOf({}), 'sitemap_missing'), 'info'); const away = await auditOf({ '/sitemap.xml': { ...xml([]), h: '<?xml version="1.0"?><urlset><url><loc>https://staging.clinic.example/</loc></url></urlset>' } }); assert.deepEqual([level(away, 'sitemap_missing'), of(away, 'sitemap_missing').variant, of(away, 'sitemap_missing').vars.x], ['low', 'away', 'staging.clinic.example']);
+  assert.equal(of(await auditOf({ '/sitemap.xml': xml([]) }), 'sitemap_missing').variant, 'empty'); const old = await auditOf({ '/old-a': { to: '/a/' }, '/old-b': { to: '/b/' }, '/sitemap.xml': xml(['/', '/old-a', '/old-b']) }); assert.equal(of(old, 'orphan_pages'), undefined, 'both lead to pages of the menu');
+  const system = await auditOf({ '/author/admin/': page({ title: 'admin' }), '/thank-you/': page({ title: 'شكراً لتواصلك' }), '/sitemap.xml': xml(['/', '/author/admin/', '/thank-you/']) }); assert.equal(of(system, 'orphan_pages'), undefined);
+});
+
+test('links and hosts: https in the second step, a website on a subdomain, a switch that needs the last page, page 2 of a list', async () => {
+  const H = 'http://clinic.example'; const two = await auditOf({}, { hosts: { [H + '/']: { h: '', status: 302, headers: { location: H + '/ar' } }, [H + '/ar']: { h: '', status: 301, headers: { location: O + '/' } } } }); assert.equal(of(two, 'http_no_redirect'), undefined); const never = await auditOf({}, { hosts: { [H + '/']: html(page()) } }); assert.ok(of(never, 'http_no_redirect'));
+  const switcher = await auditOf({ '/': page({ body: '<a href="/SetLanguage/ar">ع</a> <a href="/SetCountry/jordan">الأردن</a>' }), '/SetLanguage/ar': html('x', 500), '/SetCountry/jordan': html('x', 500) }); assert.deepEqual([of(switcher, 'pages_error'), of(switcher, 'broken_links')], [undefined, undefined]);
+  const hops = await auditOf({ '/': page({ body: '<a href="/x1/">1</a> <a href="/x2/">2</a>' }), '/x1/': { to: '/a/' }, '/x2/': { to: '/b/' } }); assert.equal(of(hops, 'redirect_links').examples.length, 2, 'the links are named'); assert.equal(of(await auditOf({ '/news/?pg=2': page({ title: 'أخبار' }), '/news/': page({ title: 'أخبار', body: '<a href="/news/?pg=2">2</a>' }), '/': page({ body: '<a href="/news/">x</a>' }) }), 'title_duplicate'), undefined);
+  const dead = await auditOf({ '/': page({ body: '<a href="/offers">x</a>' }), '/sitemap.xml': xml(['/', '/offers/']) }); assert.deepEqual([of(dead, 'pages_error'), of(dead, 'broken_links').count], [undefined, 1], 'one dead page, told once');
+});
+
 test('canonical: a tag with the www address that redirects back is a small slip', async () => {
   const w = 'https://www.clinic.example/'; const hosts = { [w]: { h: '', status: 301, headers: { location: O + '/' } } };
   const R = await auditOf({ '/': page({ canonical: w }), '/a/': page({ title: 'زراعة', canonical: w + 'a/' }) }, { hosts }); assert.deepEqual([level(R, 'canonical_redirect'), of(R, 'canonical_redirect').count], ['low', 2]); assert.match(of(R, 'canonical_redirect').en, /www\.clinic\.example, which redirects to clinic\.example/); assert.equal(of(R, 'canonical_cross'), undefined);
