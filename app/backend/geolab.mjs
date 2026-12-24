@@ -2,6 +2,7 @@
 // saves JSON + an HTML report, and gives a cost estimate before the run. Your page can be a live URL or the Content Editor
 // draft; an edited draft can run as version B on exactly the same source orders (paired comparison).
 import { DOMParser } from 'linkedom';
+import { wholePage } from '../../engine/src/decode.js';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { runLab, estimateLab } from '../../engine/src/geolab.js';
@@ -13,7 +14,7 @@ import { createLlm, priceOf, roundUsd, isGen5 } from './strategy/llm.mjs';
 // Claude Haiku 5.5: the current fast model, $0.10 / $0.50 per million tokens (Dec 2026), so 12-16 runs per version stay cheap.
 export const LAB_DEFAULT_MODEL = 'claude-haiku-5-5';
 export const MAX_COMPETITORS = 7;
-const parse = (h) => new DOMParser().parseFromString(h, 'text/html');
+const parse = (h) => new DOMParser().parseFromString(wholePage(h), 'text/html');
 const same = (a, b) => { try { const x = new URL(a); const y = new URL(b); return x.host.replace(/^www\./, '') === y.host.replace(/^www\./, '') && x.pathname.replace(/\/$/, '') === y.pathname.replace(/\/$/, ''); } catch { return false; } };
 
 /** Calls, tokens and an approximate USD cost before a run. */

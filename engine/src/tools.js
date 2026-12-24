@@ -2,7 +2,7 @@
 // Most tools need Node (custom user-agents, any site). Functions return plain objects; cli.mjs prints them.
 import { parseRobots, rulesFor, robotsAllowed, samePath, cleanUrl } from './engine.js';
 import { SeoGeo } from './geo.js';
-import { bodyText } from './decode.js';
+import { bodyText, wholePage } from './decode.js';
 
 export const UA = {
   'googlebot-smartphone': 'Mozilla/5.0 (Linux; Android 6.0.1; Nexus 5X Build/MMB29P) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)',
@@ -32,7 +32,7 @@ async function get(url, { ua = 'chrome-desktop', lang = '', method = 'GET', time
 const txt = (el) => (el && el.textContent ? el.textContent.replace(/\s+/g, ' ').trim() : '');
 function digest(html, url, parse) {
   if (!html || !/<[a-z!]/i.test(html)) return null;
-  let doc; try { doc = parse(html); } catch (e) { return null; }
+  let doc; try { doc = parse(wholePage(html)); } catch (e) { return null; }
   if (!doc || !doc.documentElement) return null;
   const q = (s) => doc.querySelector(s);
   const meta = (n) => { const m = Array.from(doc.querySelectorAll('meta')).find((x) => (x.getAttribute('name') || '').toLowerCase() === n); return m ? m.getAttribute('content') || '' : null; };
@@ -55,7 +55,7 @@ export async function robotsTest(url, { ua = 'googlebot', robotsTxt = null, pars
   const out = { url, ua, robotsFound: !!R, allowed: robotsAllowed(rules, path), rule: match ? `${match.allow ? 'Allow' : 'Disallow'}: ${match.path}` : '(no rule — allowed)', sitemaps: R ? R.sitemaps : [], blockedResources: [] };
   if (parse) {
     const page = await get(url, { ua: 'googlebot-smartphone' });
-    if (page.body) { const doc = parse(page.body); const seen = new Set();
+    if (page.body) { const doc = parse(wholePage(page.body)); const seen = new Set();
       for (const el of Array.from(doc.querySelectorAll('script[src],link[rel~=stylesheet][href],img[src]'))) { const a = cleanUrl(el.getAttribute('src') || el.getAttribute('href'), url); if (!a) continue; const x = new URL(a); if (x.host !== u.host || seen.has(x.pathname)) continue; seen.add(x.pathname); if (!robotsAllowed(rulesFor(R, 'googlebot'), x.pathname)) out.blockedResources.push(x.pathname); } }
   }
   return out;
@@ -193,7 +193,7 @@ export async function kgSearch(query, key, languages = 'ar,en') {
 export async function geoCheck(target, { parse, html = null, as = 'chrome-desktop', now } = {}) {
   let body = html; let url = target; let status = 200;
   if (body == null) { const r = await get(target, { ua: as }); if (!r.body) return { url: target, error: r.error || 'HTTP ' + r.status }; body = r.body; url = r.final || target; status = r.status; }
-  const g = SeoGeo.page(parse(body), url, { html: body, now });
+  const g = SeoGeo.page(parse(wholePage(body)), url, { html: body, now });
   const P = Object.fromEntries(SeoGeo.PILLARS.map((p) => [p.id, p]));
   return {
     url, status, score: g.G, pillarsHit: g.hits + '/16', pass: g.pass,

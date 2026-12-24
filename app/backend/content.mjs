@@ -5,7 +5,7 @@ import { DOMParser } from 'linkedom';
 import { mkdirSync, writeFileSync, readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { join, basename } from 'node:path';
 import { parseRobots, rulesFor, robotsAllowed } from '../../engine/src/engine.js';
-import { bodyText } from '../../engine/src/decode.js';
+import { bodyText, wholePage } from '../../engine/src/decode.js';
 import { readPage, readDraft, toDraftText, finishPage } from '../../engine/src/page.js';
 import { buildModel } from '../../engine/src/terms.js';
 import { scoreDraft, competitorScores } from '../../engine/src/score.js';
@@ -14,7 +14,7 @@ import { langOf, stems } from '../../engine/src/text.js';
 import { createLlm } from './strategy/llm.mjs';
 
 export const UA = 'Mozilla/5.0 (compatible; SEOMENAEngine/2.1; +https://seo-mena.com/)';
-const parse = (h) => new DOMParser().parseFromString(h, 'text/html');
+const parse = (h) => new DOMParser().parseFromString(wholePage(h), 'text/html');
 const abortError = () => { const e = new Error('Cancelled'); e.name = 'AbortError'; return e; };
 
 async function get(url, { fetch: f, signal, timeout = 20000 }) {

@@ -139,6 +139,6 @@ test('AI test: when an answer cannot be saved, every engine stops and nothing mo
   const until = sent; await new Promise((r) => setTimeout(r, 60)); assert.equal(sent, until); assert.ok(sent <= 6, `${sent} questions sent`);
 });
 
-test('the list of engine problems found while preparing: five, each one shown by a run of the engine', async () => {
-  const rows = await knownProblems(); assert.equal(rows.length, 5); for (const r of rows) { assert.equal(typeof r.there, 'boolean', r.problem); assert.ok(r.shown.length > 20, r.problem); }
+test('the list of engine problems found while preparing: six, each one shown by a run of the engine', async () => {
+  const rows = await knownProblems(); assert.equal(rows.length, 6); for (const r of rows) { assert.equal(typeof r.there, 'boolean', r.problem); assert.ok(r.shown.length > 20, r.problem); }
 });

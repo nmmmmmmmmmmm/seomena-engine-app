@@ -2,11 +2,11 @@
 // Follows robots.txt for our crawler. Used for the client's own site and for competitors (content gap).
 import { DOMParser } from 'linkedom';
 import { parseRobots, rulesFor, robotsAllowed } from '../../../engine/src/engine.js';
-import { bodyText } from '../../../engine/src/decode.js';
+import { bodyText, wholePage } from '../../../engine/src/decode.js';
 
 const UA = 'Mozilla/5.0 (compatible; SEOMENAEngine/2.0; +https://seo-mena.com/)';
 const SKIP = /\.(pdf|jpe?g|png|gif|webp|svg|zip|mp4|mp3|docx?|xlsx?|pptx?)$|\/(tag|tags|author|page|feed|wp-json|cart|checkout|my-account|login)\b/i;
-const parse = (h) => new DOMParser().parseFromString(h, 'text/html');
+const parse = (h) => new DOMParser().parseFromString(wholePage(h), 'text/html');
 const txt = (el) => (el && el.textContent ? el.textContent.replace(/\s+/g, ' ').trim() : '');
 
 async function get(url, { fetch: f, signal, timeout = 20000 }) {

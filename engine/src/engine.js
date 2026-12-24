@@ -2,7 +2,7 @@
 // Runs in Node 18+ (cli.mjs, with linkedom) or inside a browser page (dist/seomena-browser.js).
 // Same-site crawl → technical, on-page, content, local & trust, AI-readiness and GEO (research-based AI-citation) checks → PageSpeed → scores 0–100.
 import { SeoGeo } from './geo.js';
-import { bodyText } from './decode.js';
+import { bodyText, wholePage } from './decode.js';
 import { finalize } from './scoring.js';
 export { finalize, SEV_POINTS, WEIGHTS, SCORING, comparable, scoreOn } from './scoring.js';
 export const VERSION = '2.2.0';
@@ -366,7 +366,7 @@ export async function runAudit(opts, env) {
       if (pg.redirected && finals.has(fk)) pg.dupOf = r.finalUrl; // redirect to a page we already have
       else if (r.isHtml && r.body && r.status < 400 && !pg.offsite) {
         finals.add(fk); seen.add(fk);
-        try { Object.assign(pg, extractPage(env.parse(r.body), r.finalUrl, r, site)); } catch (e) { pg.parseError = String(e.message || e).slice(0, 100); }
+        try { Object.assign(pg, extractPage(env.parse(wholePage(r.body)), r.finalUrl, r, site)); } catch (e) { pg.parseError = String(e.message || e).slice(0, 100); }
       }
       results.push(pg);
     }
@@ -711,7 +711,7 @@ function analyze(R, rawPages) {
   const avg = (f) => Math.round(pages.reduce((s, p) => s + (f(p) || 0), 0) / N);
   R.stats = {
     pagesOk: pages.length, avgWords: avg((p) => p.words), avgMs: avg((p) => p.ms), images: pages.reduce((s, p) => s + (p.imgs || 0), 0), imagesNoAlt: noAlt,
-    schemaTypes: [...new Set(pages.flatMap((p) => p.schema || []))].slice(0, 20), phones: [...phones].slice(0, 8),
+    schemaTypes: [...new Set(pages.flatMap((p) => p.schema || []))].slice(0, 20), phones: [...phones].slice(0, 40),
     whatsapp: pages.some((p) => p.wa > 0), clickToCall: pages.some((p) => p.tel > 0), map: pages.some((p) => p.map > 0), faq: pages.some((p) => p.faq),
     arabicPages: arPages, englishPages: enPages,
   };

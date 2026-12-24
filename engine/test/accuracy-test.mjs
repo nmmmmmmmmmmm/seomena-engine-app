@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DOMParser } from 'linkedom';
-import { decodeBytes, declaredCharset, bodyText } from '../src/decode.js';
+import { decodeBytes, declaredCharset, bodyText, wholePage } from '../src/decode.js';
 import { runAudit, parseRobots, rulesFor, robotsAllowed, pageSpeed } from '../src/engine.js';
 import { robotsTest } from '../src/tools.js';
 import { comparable, scoreOn, finalize, SCORING, WEIGHTS } from '../src/scoring.js';
@@ -32,6 +32,18 @@ test('decode: header, page, byte order mark, nothing declared', () => {
 test('bodyText: a fetch answer, and one that only has text()', async () => {
   assert.equal(await bodyText(new Response(to1256(AR), { headers: { 'content-type': 'text/html; charset=windows-1256' } })), AR);
   assert.equal(await bodyText({ text: async () => 'x' }), 'x');
+});
+
+test('outer tags: an ordinary page stays as it is, a page without them is read as a browser reads it', () => {
+  const same = ['<!doctype html><html lang="ar"><head><title>T</title></head><body><h1>H</h1></body></html>', '<!-- cache --><!DOCTYPE HTML><HTML><HEAD></HEAD><BODY><P>x</P></BODY></HTML><!-- served -->',
+    '<!doctype html><!--[if IE 7]><html class="ie7"><![endif]--><!--[if !IE]><!--><html lang="ar"><!--<![endif]--><head><script>document.write("<body>")</script></head><body><p>x</p></body><script>1</script></html>', '<html><head></head><body><!-- never closed <p>x</p></body></html>', 'no tags at all', ''];
+  for (const h of same) assert.equal(wholePage(h), h);
+  const read = (h) => { const d = new DOMParser().parseFromString(wholePage(h), 'text/html'); return { lang: d.documentElement.getAttribute('lang'), title: d.querySelector('head title') && d.querySelector('head title').textContent, metas: d.querySelectorAll('head meta').length, text: d.body.textContent.replace(/\s+/g, ' ').trim() }; };
+  const want = { lang: 'ar', title: 'T', metas: 1, text: 'H one two' }; const top = '<title>T</title><meta name="description" content="d">'; const main = '<h1>H</h1> <p>one <a href="/x">two</a></p>';
+  for (const h of [`<!doctype html><html lang="ar">${top}${main}</html>`, `<!doctype html><html lang="ar"><head>${top}</head>${main}`, `<html lang="ar">${top}<body>${main}`, `<script></script>\n<!doctype html><html lang="ar"><head>${top}</head><body>${main}</body></html>`, `<!doctype html><html lang="ar"><head>${top}</head><body><h1>H</h1> </body><body><p>one two</p></body></html>`]) assert.deepEqual(read(h), want, h.slice(0, 60));
+  assert.equal(read(`<!doctype html>${top}${main}`).text, 'H one two'); assert.equal(read(`<br><b>Warning</b> <html lang="ar"><head>${top}</head><body>${main}</body></html>`).text, 'Warning H one two');
+  assert.equal(read(`<html lang="ar"><head>${top}</head><body>${main}</body> <div>Call us</div></html>`).text, 'H one two Call us');
+  assert.equal(wholePage(wholePage(top + main)), wholePage(top + main)); const t = Date.now(); for (const bad of ['<!-- ', '<script>', '<html ', '<title>', '<noscript>']) wholePage('<p>' + bad.repeat(30000)); assert.ok(Date.now() - t < 2000, 'a broken page costs no extra time');
 });
 
 test('audit: a page in windows-1256 gives the same findings as in UTF-8', async () => {

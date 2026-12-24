@@ -1,11 +1,12 @@
 // GEO check: one page's AI-citation readiness. Calls the engine's tools.geoCheck the same way engine/cli.mjs does.
 import { DOMParser } from 'linkedom';
+import { wholePage } from '../../engine/src/decode.js';
 import { readFileSync, statSync } from 'node:fs';
 import { basename, extname } from 'node:path';
 import { geoCheck } from '../../engine/src/tools.js';
 import { InputError } from './validate.mjs';
 
-const parse = (h) => new DOMParser().parseFromString(h, 'text/html');
+const parse = (h) => new DOMParser().parseFromString(wholePage(h), 'text/html');
 export const MAX_HTML_BYTES = 5 * 1024 * 1024;
 
 // AutoGEO rules (Wu et al. 2025), in the engine's order.

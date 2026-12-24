@@ -7,12 +7,12 @@ import { runAudit, summarize, VERSION } from './src/engine.js';
 import { renderReport, renderVisibility } from './src/report.js';
 import { trackVisibility, ENGINES } from './src/visibility.js';
 import * as T from './src/tools.js';
-import { bodyText } from './src/decode.js';
+import { bodyText, wholePage } from './src/decode.js';
 
 const args = process.argv.slice(2);
 const cmd = args[0]; const arg1 = args[1];
 const flag = (name, def) => { const i = args.indexOf('--' + name); if (i === -1) return def; const v = args[i + 1]; return !v || v.startsWith('--') ? true : v; };
-const parse = (h) => new DOMParser().parseFromString(h, 'text/html');
+const parse = (h) => new DOMParser().parseFromString(wholePage(h), 'text/html');
 const site = (s) => (/^https?:\/\//i.test(s) ? s : 'https://' + s);
 const show = (o) => console.log(JSON.stringify(o, null, 2));
 const table = (rows, cols) => { console.log(cols.join('\t')); for (const r of rows) console.log(cols.map((c) => (r[c] == null ? '' : String(r[c]))).join('\t')); };

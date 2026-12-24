@@ -30,6 +30,14 @@ async function encoding() {
   return { there: a.words !== b.words, shown: `the same page: ${a.words} words and score ${a.score} in UTF-8, ${b.words} words and score ${b.score} in windows-1256${extra.length ? `; findings only there: ${extra.join(', ')}` : ''}` };
 }
 
+async function outerTags() {
+  const text = 'تقدم العيادة خدمة العلاج الطبيعي في عمان مع شرح خطوات العلاج ومدة الجلسة وما يحتاجه المريض قبل الموعد. '.repeat(20); const head = '<meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>عيادة العلاج الطبيعي في عمان</title>'; const body = `<div><h1>عيادة العلاج الطبيعي</h1><p>${text}</p></div>`;
+  const forms = { 'all tags': `<!doctype html><html lang="ar" dir="rtl"><head>${head}</head><body>${body}</body></html>`, 'no head and body tags': `<!doctype html><html lang="ar" dir="rtl">${head}${body}</html>`, 'a script in front': `<script>var a=1</script><!doctype html><html lang="ar" dir="rtl"><head>${head}</head><body>${body}</body></html>` };
+  const words = {}; const ids = {}; for (const [k, h] of Object.entries(forms)) { const { result: r } = await auditWith(async (u) => (new URL(u).pathname === '/' ? html(h) : html('no', 'text/html', 404))); words[k] = r.pages[0].words; ids[k] = r.issues.map((i) => i.id); }
+  const extra = [...new Set(Object.values(ids).flat())].filter((i) => !ids['all tags'].includes(i));
+  return { there: new Set(Object.values(words)).size > 1, shown: `the same page: ${Object.entries(words).map(([k, n]) => `${n} words with ${k}`).join(', ')}${extra.length ? `; findings only without the tags: ${extra.join(', ')}` : ''}` };
+}
+
 function verdicts() {
   const signals = demandSignals(readJson('autocomplete-jo-2026-12-23.json')); const rows = readJson('searches.json').searches.map((s) => ({ q: s.q, ...todaysVerdict(s.q, signals) })); return rows;
 }
@@ -55,6 +63,7 @@ export async function knownProblems() {
     { problem: 'Searches for a treatment in Amman are read as questions, not as patients looking for a clinic', there: odd.length > 0, shown: odd.length ? odd.map((r) => `«${r.q}» ${r.intent}, ${r.verdict} ${r.score}`).join('; ') : 'all of them are read as local' },
     { problem: 'Rules in robots.txt about Arabic addresses are not always followed', ...robots() },
     { problem: 'A PageSpeed error text can carry the API key into the report', ...await keyInReport() },
+    { problem: 'A page that leaves out the html, head or body tag, or prints something in front of them, is read as a page without text', ...await outerTags() },
   ];
 }
 

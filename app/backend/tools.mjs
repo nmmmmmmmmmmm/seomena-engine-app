@@ -3,10 +3,10 @@ import { DOMParser } from 'linkedom';
 import { readFileSync, statSync } from 'node:fs';
 import { basename, extname } from 'node:path';
 import * as T from '../../engine/src/tools.js';
-import { bodyText } from '../../engine/src/decode.js';
+import { bodyText, wholePage } from '../../engine/src/decode.js';
 import { InputError } from './validate.mjs';
 
-const parse = (h) => new DOMParser().parseFromString(h, 'text/html');
+const parse = (h) => new DOMParser().parseFromString(wholePage(h), 'text/html');
 
 // robots.txt user agents. The value is the robots.txt token.
 export const ROBOTS_UAS = [
