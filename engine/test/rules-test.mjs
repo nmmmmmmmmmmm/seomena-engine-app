@@ -186,7 +186,7 @@ test('hidden lists of search phrases and hidden links to other websites are spam
   const kinds = ['زراعة', 'تقويم', 'تبييض', 'تنظيف', 'حشوات', 'خلع', 'تجميل', 'تلبيس', 'جسور', 'أطقم', 'عصب', 'أشعة']; assert.deepEqual(risks(`<main><p>${LONG}</p></main><p style="display:none">${kinds.map((k) => `أفضل عيادة ${k} أسنان في عمان`).join('، ')}</p>`), ['hidden!'], 'with commas in one paragraph');
   // Natural lists in the other language of the page: services, prices, a menu of links to real pages.
   for (const list of [kinds.map((k) => `<li>${k} الأسنان</li>`), kinds.map((k, i) => `<li>سعر ${k}: ${i + 20} دينار</li>`), KEYS.map((k) => `<li><a href="/${k}">Best ${k} in Amman</a></li>`)]) assert.deepEqual(risks(`<main><p>${LONG}</p></main><div style="display:none"><p>${LONG}</p><ul>${list.join('')}${list.join('')}</ul></div>`), []);
-  const out = (n) => Array.from({ length: n }, (_, i) => `<a href="https://casino${i}.example/">online casino bonus</a>`).join(' ');
+  const out = (n) => Array.from({ length: n }, (_, i) => `<a href="https://partner${i}.example/">our partner number ${i}</a>`).join(' ');
   assert.deepEqual(risks(`<main><p>${LONG}</p></main><div style="position:absolute;left:-9999px">${out(12)}</div>`), ['links!']); assert.deepEqual(risks(`<main><p>${LONG}</p></main><div style="display:none">${out(12)}</div>`), ['links!']);
   // Partners in a closed menu, social buttons and links inside the site are normal.
   assert.deepEqual(risks(`<main><p>${LONG}</p></main><div style="display:none">${out(4)}</div>`), []); assert.deepEqual(risks(`<nav><div class="hidden">${out(12)}</div></nav>`), []);

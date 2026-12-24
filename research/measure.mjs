@@ -68,8 +68,8 @@ export function scoresReport({ label, data, P, K, A, L }) {
     '## The same search with the location set to Amman', '', ...(L.length ? ['| # | Search | Shared websites | Same in the top 3 | Mean move |', '| --- | --- | --- | --- | --- |', ...L.map((x) => `| ${x.n} | ${x.q} | ${x.shared} of ${x.of} | ${x.sameTop3} of 3 | ${x.meanMove ?? '-'} |`)] : ['Not measured.']), ''].join('\n');
 }
 
-export function falseAlarmReport({ label, F, date }) {
-  return [`# False alarms: ${label}`, '', `Engine ${ENGINE}, checked ${date}. ${F.all.n} findings with a clear answer, ${F.all.unclear} unclear. A false alarm = the problem the engine reports is not there.`, '',
+export function falseAlarmReport({ label, F, date, engine = ENGINE }) {
+  return [`# False alarms: ${label}`, '', `Engine ${engine}, checked ${date}. ${F.all.n} findings with a clear answer, ${F.all.unclear} unclear. A false alarm = the problem the engine reports is not there.`, '',
     `**False alarms: ${F.all.k} of ${F.all.n} = ${pct(F.all.rate)}** (95% interval ${pct(F.all.low)} to ${pct(F.all.high)}). Corrected for how often each rule fires: ${pct(F.all.weighted)}.`, '',
     '| Rule | Fired on | Checked | False alarms | 95% interval |', '| --- | --- | --- | --- | --- |', ...F.rules.map((r) => `| \`${r.rule}\` | ${r.fired} sites | ${r.n}${r.unclear ? ` (+${r.unclear} unclear)` : ''} | ${r.k} (${pct(r.rate)}) | ${pct(r.low)} to ${pct(r.high)} |`), ''].join('\n');
 }
@@ -106,7 +106,7 @@ export async function main(argv = process.argv.slice(2)) {
     const old = opt('reuse', '') ? readJson(opt('reuse', '')) : []; const same = (f) => old.find((o) => o.verdict && o.host === f.host && o.rule === f.rule && o.says === f.says && JSON.stringify(o.examples) === JSON.stringify(f.examples));
     const list = drawFindings(allFindings(data.results)); writeFileSync(file, JSON.stringify(list.map((f) => { const o = same(f); return { ...f, verdict: o ? o.verdict : null, why: o ? o.why : '', ...(o ? { page: o.page, reused: true } : {}) }; }), null, 1)); console.log(`${list.length} findings of ${new Set(list.map((f) => f.rule)).size} rules on ${new Set(list.map((f) => f.host)).size} websites: ${file}`); return 0;
   }
-  if (cmd === 'false-alarms') { const checked = readJson(join(checks, 'findings.json')); const F = falseAlarms(checked, allFindings(data.results)); save('false-alarms', F, falseAlarmReport({ label, F, date: opt('date', new Date().toISOString().slice(0, 10)) })); return 0; }
+  if (cmd === 'false-alarms') { const checked = readJson(join(checks, 'findings.json')); const F = falseAlarms(checked, allFindings(data.results)); save('false-alarms', F, falseAlarmReport({ label, F, date: opt('date', new Date().toISOString().slice(0, 10)), engine: [...new Set(data.rows.map((r) => r.engine).filter(Boolean))].join(', ') || ENGINE })); return 0; }
   if (cmd === 'compare') {
     const other = loadData(opt('with', ''), checks); const extra = new Map(other.rows.map((r) => [r.host, r.missing || 0])); const C = compare(data.results, other.results.map((r) => ({ ...r, missing: extra.get(r.host) })));
     save('compare', C, compareReport(C, { label, enginesBefore: [...new Set(data.rows.map((r) => r.engine).filter(Boolean))].join(', '), engineAfter: [...new Set(other.rows.map((r) => r.engine).filter(Boolean))].join(', '), date: [...new Set(data.rows.map((r) => (r.startedAt || '').slice(0, 10)).filter(Boolean))].sort().join(', ') })); return 0;

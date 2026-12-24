@@ -94,6 +94,63 @@ test('noindex: every tag and header counts, for Google only, and legal pages and
   const services = await auditOf({ '/a/': p(no), '/b/': page({ title: 'تقويم', head: no }), '/c/': page({ title: 'تبييض', head: no }) }); assert.deepEqual([level(services, 'noindex'), of(services, 'noindex').variant], ['critical', 'main'], 'three of four main pages');
 });
 
+test('noindex: a page of the main menu is a mistake, one linked from the home page a question worth points', async () => {
+  const no = page({ title: 'تصحيح النظر بالليزك', head: '<meta name="robots" content="noindex">' }); const inMenu = await auditOf({ '/a/': no }); assert.deepEqual([level(inMenu, 'noindex'), of(inMenu, 'noindex').variant], ['high', 'menu']);
+  const near = await auditOf({ '/': page({ body: '<a href="/lasik/">الليزك</a>' }), '/lasik/': no }); assert.deepEqual([level(near, 'noindex'), of(near, 'noindex').variant], ['medium', 'home']);
+  const deep = await auditOf({ '/a/': page({ title: 'زراعة', body: '<a href="/lasik/">x</a>' }), '/lasik/': no }); assert.equal(level(deep, 'noindex'), 'info');
+});
+
+test('robots.txt that names a sitemap which is not there: the address is told', async () => {
+  const R = await auditOf({ '/robots.txt': robots('User-agent: *\nSitemap: https://clinic.example/old.xml') }); assert.equal(of(R, 'sitemap_missing').variant, 'named'); assert.match(of(R, 'sitemap_missing').en, /does not open \(https:\/\/clinic\.example\/old\.xml\)/);
+  const other = await auditOf({ '/robots.txt': robots('User-agent: *\nSitemap: https://clinic.example/old.xml'), '/sitemap.xml': xml(['/', '/a/']) }); assert.equal(of(other, 'sitemap_missing'), undefined); assert.equal(of(other, 'sitemap_not_in_robots').variant, 'wrong');
+  const shy = await auditOf({ '/robots.txt': robots('User-agent: *\nSitemap: https://clinic.example/map.xml'), '/map.xml': html('no', 403) }); assert.equal(of(shy, 'sitemap_missing').variant, undefined, 'a refusal proves nothing');
+});
+
+test('a website JavaScript builds from an outline: nothing is called missing', async () => {
+  const outline = (t, more = '') => `<!doctype html><html lang="en"><head><title>${t}</title><script type="module" src="/assets/index-B5Qml.js"></script></head><body><div id="root"><main><nav><a href="/">Home</a> <a href="/about">About</a> <a href="/blog/1">Blog</a> <a href="/contact">Contact</a></nav><h1>${t}</h1><p>Expert dental care in Amman.</p>${more}</main></div></body></html>`;
+  const site = { '/': outline('Dental clinic in Amman'), '/about': outline('About the clinic'), '/contact': outline('Contact the clinic'), '/blog/1': outline('Sensitive teeth', english(260)) }; const R = await auditOf(site);
+  assert.deepEqual([level(R, 'js_only'), of(R, 'js_only').variant, R.coverage.known, R.scores.overall], ['medium', 'outline', false, null]); assert.deepEqual(['no_whatsapp', 'no_tel', 'no_map', 'no_faq', 'no_entity_schema', 'thin_content', 'geo_no_date'].filter((id) => of(R, id)), []);
+  // The same program behind pages the server sends complete (Next.js, Nuxt): judged like any other website.
+  const full = Object.fromEntries(Object.entries(site).map(([k, v]) => [k, v.replace('</main>', english(300) + '</main>')])); const F = await auditOf(full); assert.equal(of(F, 'js_only'), undefined); assert.ok(F.scores.overall > 0 && of(F, 'no_whatsapp'));
+});
+
+test('business markup: several blocks for one business, and a block with a slip', async () => {
+  const one = ld({ '@type': ['Dentist', 'Organization'], '@id': '#o', name: 'AbuNour Dental Center', openingHours: ['Mo-Su 09:00-17:00'] }); const two = ld({ '@type': 'Dentist', name: 'Abunour  dental center', address: 'Zahran St', telephone: '+96265001234' });
+  const R = await auditOf({ '/': page({ head: one }), '/a/': page({ title: 'زراعة', head: two }) }); assert.match(of(R, 'schema_incomplete').en, /missing: geo$/);
+  const slip = '<script type="application/ld+json">{"@type":"MedicalClinic","name":"عيادة النور","address":"خلدا","telephone":"+96265001234","openingHours":"Sa-Th 09:00-19:00","geo":{"latitude":31,"longitude":35},"sameAs":["https://facebook.com/x",],}</script>'; const S = await auditOf({ '/': page({ head: slip }) });
+  assert.equal(level(S, 'schema_errors'), 'low'); assert.deepEqual(['no_entity_schema', 'org_not_local', 'schema_incomplete', 'no_sameas'].filter((id) => of(S, id)), [], 'the error is told once');
+});
+
+test('business markup: an organisation in a review, a school or a membership is not the business; microdata beside other markup is', async () => {
+  const review = ld({ '@type': 'Review', author: { '@type': 'Organization', name: 'Patients group' }, reviewBody: 'x' }); const doctor = ld({ '@type': 'Person', name: 'د. ليلى', alumniOf: { '@type': 'EducationalOrganization', name: 'University of Jordan' } });
+  assert.equal(level(await auditOf({ '/a/': page({ title: 'زراعة', head: review + doctor }) }), 'no_entity_schema'), 'low'); const micro = await auditOf({ '/': page({ head: ld({ '@type': 'WebSite', name: 'x' }), body: '<div itemscope itemtype="https://schema.org/Dentist"><span itemprop="name">النور</span></div>' }) }); assert.equal(of(micro, 'no_entity_schema'), undefined); assert.equal(of(micro, 'org_not_local'), undefined);
+});
+
+test('unlinked pages: a blog overview that JavaScript fills says nothing about its articles, a leftover shop page is still told', async () => {
+  const map = xml(['/', '/a/', '/b/', '/c/', '/blog-list', '/post-one', '/post-two', '/wooden-chair']); const nav = page({ body: '<a href="/blog-list">المدونة</a>' }); const pages = { '/': nav, '/blog-list': page({ title: 'المدونة' }), '/post-one': page({ title: 'ألم الظهر', body: text(200, 'ظهر') }), '/post-two': page({ title: 'ألم الركبة', body: text(200, 'ركب') }), '/wooden-chair': page({ title: 'Wooden chair', body: '<p>كرسي خشبي</p>' }), '/sitemap.xml': map };
+  assert.deepEqual(of(await auditOf(pages), 'orphan_pages').examples, [O + '/wooden-chair']); const listed = await auditOf({ ...pages, '/blog-list': page({ title: 'المدونة', body: '<a href="/post-one">1</a>' }) }); assert.deepEqual(of(listed, 'orphan_pages').examples, [O + '/post-two', O + '/wooden-chair']);
+});
+
+test('a hacked website: one hidden link to a pill shop, a casino page, never a specialist or a page about a medicine', async () => {
+  const real = ["<marquee style='position: absolute; width: 0px;'><a href=\"https://www.creative.example/lyrica-online/\">get lyrica online</a></marquee>", '<div style="position:absolute;left:-8985px;">clonazepam pharmacy <a href="https://www.psychcare.example/care-with-clonazepam-online/">https://www.psychcare.example/care-with-clonazepam-online/</a></div>', '<div name="difgjkqrth" style="height: 0px;width: 0px;overflow:hidden;"><a title="isotretinoin" href="https://www.keloid.example/accutane-isotretinoin/">https://www.keloid.example/accutane-isotretinoin/</a></div>'];
+  for (const x of real) { const R = await auditOf({ '/a/': page({ title: 'تقويم الأسنان', body: `<p>${words(60)}</p>${x}` }) }); assert.deepEqual([level(R, 'hacked'), of(R, 'hacked').examples, of(R, 'geo_hidden_links')], ['critical', [O + '/a/'], undefined], x); assert.match(of(R, 'hacked').en, /\((creative|psychcare|keloid)\.example\)/); assert.ok(R.scores.overall <= 40); }
+  const plain = await auditOf({ '/a/': page({ title: 'تقويم', body: '<a href="https://bet.example/">best online casino</a>' }) }); assert.equal(level(plain, 'hacked'), 'critical'); assert.equal(level(await auditOf({ '/a/': page({ title: 'Online casino bonus 2026' }) }), 'hacked'), 'critical'); assert.equal(level(await auditOf({ '/a/': page({ title: '激安ブランドバッグ コピー' }) }), 'hacked'), 'critical');
+  const fine = ['<p>The only board certified specialist in Jordan. <a href="https://board.example/specialist/">Specialist register</a></p>', '<p>Isotretinoin for acne: <a href="https://drugs.example/isotretinoin.html">read about isotretinoin</a></p>', '<a style="position:absolute;left:-9999px" href="#content">Skip to content</a>', '<div style="position:absolute;left:-9999px"><a href="https://facebook.com/x">Facebook</a></div>', '<nav style="left:-320px"><a href="https://booking.example/clinic">Book online</a><a href="/a/">أ</a></nav>'];
+  for (const x of fine) { const R = await auditOf({ '/a/': page({ title: 'علاج حب الشباب', body: `<p>${words(60)}</p>${x}` }) }); assert.deepEqual([of(R, 'hacked'), of(R, 'geo_hidden_links')], [undefined, undefined], x); }
+  // Another hidden link to a stranger's website is spam too, but no proof of a hack.
+  assert.equal(level(await auditOf({ '/a/': page({ title: 'تقويم', body: `<p>${words(60)}</p><div style="position:absolute;top:-5000px"><a href="https://themes.example/">free themes</a></div>` }) }), 'geo_hidden_links'), 'high'); assert.equal(level(await auditOf({ '/a/': page({ title: 'تقويم', head: '<style>.qx{position:absolute;left:-7000px}</style>', body: `<p>${words(60)}</p><p class="qx"><a href="https://themes.example/">free themes</a></p>` }) }), 'geo_hidden_links'), 'high');
+});
+
+test('phone numbers come from what visitors read, not from scripts', async () => {
+  const R = await auditOf({ '/': page({ body: '<p>اتصل على 0791234567 أو 065001234</p><script>var a=[1764390532,1761463510,1762233481,1762512671,"0796661234"];</script>' }) }); assert.equal(R.stats.phones.length, 2); assert.equal(of(R, 'phones_many'), undefined);
+});
+
+test('articles: a page of the main menu or a WordPress page is none, although a plug-in says so', async () => {
+  const art = (t, more = {}) => page({ title: t, head: ld({ '@type': 'Article', headline: t }), body: text(320, 'علم'), ...more }); const none = (R) => ['no_author', 'geo_no_date'].filter((id) => of(R, id)).length;
+  assert.equal(none(await auditOf({ '/a/': art('فعاليات المركز') })), 0, 'linked in the menu'); assert.equal(none(await auditOf({ '/': page({ body: '<a href="/x/">x</a>' }), '/x/': art('تأمين').replace('<body>', '<body class="page-template page page-id-37">') })), 0); assert.equal(none(await auditOf({ '/': page({ body: '<a href="/x/">x</a>' }), '/x/': art('كيف أعتني بأسناني') })), 2);
+  const list = page({ title: 'أبحاث', head: ld({ '@type': 'CollectionPage', about: { '@type': 'MedicalScholarlyArticle', headline: 'x' } }), body: text(320, 'علم') }); assert.equal(none(await auditOf({ '/': page({ body: '<a href="/x/">x</a>' }), '/x/': list })), 0);
+});
+
 test('links are read from the <base> address, and http links of an https website are hops', async () => {
   const based = await auditOf({ '/': `<!doctype html><html lang="ar"><head><base href="${O}/site/"><title>عيادة النور في عمّان</title></head><body><a href="one.html">1</a> <a href="two.html">2</a> <a href="/a/">a</a>${text(60)}</body></html>`, '/site/one.html': page({ title: 'واحد من الخدمات' }), '/site/two.html': page({ title: 'اثنان من الخدمات' }) }); assert.ok(based.pages.some((p) => p.url === O + '/site/one.html' && p.status === 200)); assert.equal(of(based, 'broken_links'), undefined);
   const plain = O.replace('https', 'http'); const R = await auditOf({ '/': page({ body: `<a href="${plain}/a/">1</a> <a href="${plain}/b/">2</a>` }) }); assert.deepEqual([level(R, 'redirect_links'), of(R, 'redirect_links').count], ['low', 2]);

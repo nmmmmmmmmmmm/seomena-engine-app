@@ -52,6 +52,7 @@ export const SeoGeo = (() => {
     bidi: ['medium', 'Bidirectional override characters that hide or reverse text', 'رموز تحكم باتجاه النص تُخفي أو تعكس الكلام'],
     hidden: ['high', 'Hidden list of search phrases', 'قائمة مخفية من عبارات البحث'],
     links: ['high', 'Hidden links to other websites', 'روابط مخفية إلى مواقع أخرى'],
+    hack: ['critical', 'Links to pill shops, casinos or similar websites, as hackers place them', 'روابط إلى متاجر أدوية أو مواقع قمار كالتي يزرعها المخترقون'],
     zw: ['medium', 'Clusters of zero-width characters inside text', 'تجمعات رموز صفرية العرض داخل النص'],
   };
 
@@ -120,8 +121,15 @@ export const SeoGeo = (() => {
   const FLAT = /(?:^|;)\s*(?:max-)?(?:height|width)\s*:\s*[01](?:px)?\s*(?:!important)?\s*(?:;|$)/i; // 0 or 1 px high; only with overflow:hidden
   const HIDE_STYLE = /display\s*:\s*none|visibility\s*:\s*hidden|font-size\s*:\s*0(?:px|em|rem|pt)?\s*(;|$)|opacity\s*:\s*0(?:\.0+)?\s*(;|$)|(?:left|top|text-indent|margin-left)\s*:\s*-\d{3,}px|clip\s*:\s*rect\(\s*0|transform\s*:\s*scale\(\s*0\s*\)/i;
   const AWAY = /font-size\s*:\s*0(?:px|em|rem|pt)?\s*(;|$)|(?:left|top|right|text-indent|margin-left)\s*:\s*-\d{3,}px|clip\s*:\s*rect\(\s*0/i;
+  const OFF = /(?:^|[;\s])(?:left|top|right|text-indent|margin-left|margin-top)\s*:\s*-(?:\d{3,}(?:\.\d+)?(?:px|em|rem)|[1-9]\d{2,}(?:%|vw|vh))/i; const ZERO = /(?=.*(?:^|[;\s])(?:max-)?height\s*:\s*[01](?:px)?\s*(?:!important)?\s*(?:;|$))(?=.*(?:^|[;\s])(?:max-)?width\s*:\s*[01](?:px)?\s*(?:!important)?\s*(?:;|$))/i;
   const HIDE_CLASS = /(^|\s)(hidden|d-none|hide|is-hidden|visually-hidden|sr-only|screen-reader-text|invisible)(\s|$)/i;
   const UI_WIDGET = /(accordion|collapse|tab|panel|faq|answer|modal|dialog|dropdown|menu|drawer|offcanvas|popup|tooltip|carousel|slide|mobile-nav|navbar|cookie)/i;
+
+  // Links that hackers put into websites. Whole words only: "cialis" also stands in "specialist". A doctor may link to a page about a medicine, so in plain sight a
+  // medicine counts only together with a word of a shop; in a hidden place it always does. Seen on 24 Dec 2026: three pages of a dental clinic in Amman, one hidden link each.
+  const word = (list) => new RegExp(`(?<![a-z])(?:${list})(?![a-z])`, 'i'); const PILLS = 'viagra|cialis|levitra|sildenafil|tadalafil|tramadol|xanax|alprazolam|clonazepam|klonopin|diazepam|valium|ambien|zolpidem|lyrica|pregabalin|accutane|isotretinoin|modafinil|provigil|adderall|phentermine|oxycodone|hydrocodone|codeine';
+  const PILL = word(PILLS); const SHOP = word('buy|cheap|cheapest|online|order|generic|shop|store|rx|pharmacy|prescription'); const BET = word('casinos?|gacor|togel|judi|slot-?online|online-?slots?|sportsbook|porn|porno|pornhub|xxx|escorts?|payday-?loans?');
+  const spamLink = (x, hidden) => { const s = x.toLowerCase().replace(/%20|[_+]/g, ' '); return BET.test(s) || (PILL.test(s) && (hidden || SHOP.test(s))); };
 
   // The pieces of text of an element, one for every block, with the tag they stand in: a phrase never runs from one list item into the next.
   const SILENT = new Set(['script', 'style', 'noscript', 'template', 'svg']); const EDGE = new Set(('p div li ul ol dl dt dd h1 h2 h3 h4 h5 h6 table thead tbody tr td th section article header footer nav main aside figure figcaption blockquote summary details form fieldset label button option address br hr').split(' '));
@@ -189,23 +197,32 @@ export const SeoGeo = (() => {
     // sections that fade in. Google's rules are about text and links placed only for search engines: lists of search phrases, links to other websites.
     // aria-hidden hides text from screen readers only: visitors see it, so it is not hidden text.
     const own = host(pageUrl || ''); const NOISE = 'script,style,noscript,template,svg';
+    const outside = (el) => Array.from(el.querySelectorAll('a[href]')).map((a) => { try { const u = new URL(at(a, 'href'), pageUrl || 'https://x.invalid/'); const h = host(u.href); return /^https?:$/.test(u.protocol) && !same(h, own) && !SOCIAL.test(h) && !CHAT.test(u.href) ? { h, w: wordsOf(t(a)).length, what: `${u.host}${u.pathname} ${t(a)} ${at(a, 'title')}` } : null; } catch (e) { return null; } }).filter(Boolean);
+    const planted = new Set(outside(body).filter((x) => spamLink(x.what, false)).map((x) => x.h));
+    // Classes of the page's own style block that move something off the screen.
+    const moved = new Set(); for (const s of Array.from(doc.querySelectorAll('style'))) for (const m of (s.textContent || '').slice(0, 400000).matchAll(/([.#])([\w-]{1,60})\s*\{([^{}]{1,300})\}/g)) if (OFF.test(m[3])) moved.add(m[1] + m[2]);
     for (const el of Array.from(body.querySelectorAll('[style],[hidden],[class]'))) {
       const tag = (el.tagName || '').toLowerCase();
       if (['script', 'style', 'template', 'noscript', 'svg', 'path', 'dialog', 'option', 'iframe'].includes(tag)) continue;
       const cls = at(el, 'class');
       const css = at(el, 'style'); const flat = FLAT.test(css) && /overflow\s*:\s*hidden/i.test(css); const hiddenNow = flat || HIDE_STYLE.test(css) || el.hasAttribute('hidden') || (HIDE_CLASS.test(cls) && !/(^|\s)(sm|md|lg|xl|2xl):(block|flex|grid|inline|inline-block|table|contents)|d-(sm|md|lg|xl|xxl)-(block|flex|grid|inline)/.test(cls));
-      if (!hiddenNow) continue;
+      const marquee = tag === 'marquee' && (FLAT.test(css) || (at(el, 'width') && +at(el, 'width') <= 1) || (at(el, 'height') && +at(el, 'height') <= 1)); const gone = OFF.test(css) || marquee || (flat && ZERO.test(css)) || (moved.size > 0 && (moved.has('#' + at(el, 'id')) || cls.split(/\s+/).some((c) => moved.has('.' + c))));
+      if (!hiddenNow && !gone) continue;
+      const out = outside(el); for (const x of out) if (spamLink(x.what, true)) planted.add(x.h);
       const pieces = piecesOf(el); const txt = pieces.map((p) => p.x).join(' '); if (!txt) continue;
       const order = orderIn(txt, true); if (order) { add('injection', txt.slice(Math.max(0, txt.indexOf(order) - 40)), true); continue; }
       const g = garbageRun(txt); if (g) { add('garbage', g, true); continue; }
       if (isWidget(el)) continue;
-      const words = pieces.reduce((n, p) => n + wordsOf(p.x).length, 0); if (words < 9) continue;
+      const words = pieces.reduce((n, p) => n + wordsOf(p.x).length, 0); const linkW = out.reduce((n, x) => n + x.w, 0);
+      // Off the screen or no size at all: no button shows it again. One link with hardly any other words is enough there.
+      if (gone && out.length && (words <= 12 || linkW * 2 >= words)) add('links', [...new Set(out.map((x) => x.h))].slice(0, 5).join(', '), true);
+      if (words < 9) continue;
       const plain = words >= 30 ? piecesOf(el, PLAIN) : []; const lines = searchLines(plain); const rep = repeated(plain); // a closed menu is full of links, a list of search phrases is not
       if (lines.length) add('hidden', lines.slice(0, 3).map((x) => x.trim()).join(' | '), true); else if (stuffed(rep)) add('hidden', rep.phrase, true);
-      const out = Array.from(el.querySelectorAll('a[href]')).map((a) => { try { const u = new URL(at(a, 'href'), pageUrl || 'https://x.invalid/'); return /^https?:$/.test(u.protocol) && !same(host(u.href), own) && !SOCIAL.test(host(u.href)) && !CHAT.test(u.href) ? { h: host(u.href), w: wordsOf(t(a)).length } : null; } catch (e) { return null; } }).filter(Boolean);
-      const sites = new Set(out.map((x) => x.h)).size; const linkW = out.reduce((n, x) => n + x.w, 0); const away = flat || AWAY.test(css); // moved off the screen or made 0 px high: no button shows it again
+      const sites = new Set(out.map((x) => x.h)).size; const away = flat || AWAY.test(css); // moved off the screen or made 0 px high: no button shows it again
       if (sites >= (away ? 3 : 6) && out.length >= (away ? 3 : 10) && linkW * 2 >= words) add('links', [...new Set(out.map((x) => x.h))].slice(0, 5).join(', '), true);
     }
+    if (planted.size) { add('hack', [...planted].slice(0, 5).join(', '), true); risks.splice(risks.findIndex((r) => r.type === 'links') >>> 0, 1); }
     const bc = body.cloneNode(true); for (const el of Array.from(bc.querySelectorAll(NOISE + ',code,pre,textarea'))) el.remove();
     const g = garbageRun(t(bc));
     if (g) add('garbage', g, false);
