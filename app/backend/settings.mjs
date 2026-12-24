@@ -3,6 +3,7 @@
 import { readFileSync, writeFileSync, mkdirSync, existsSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { InputError } from './validate.mjs';
+import { ENGINES, currentModel } from '../../engine/src/visibility.js';
 
 export const KEY_NAMES = ['psi', 'places', 'kg', 'openai', 'gemini', 'perplexity', 'anthropic', 'serper', 'opr', 'gsc'];
 export const KEY_LABELS = {
@@ -19,7 +20,7 @@ export function defaults(documents) {
     psi: true,
     visibilityRuns: 3,
     strategyModel: 'claude-sonnet-5-5',
-    models: { openai: 'gpt-4.1-mini', gemini: 'gemini-2.5-flash', perplexity: 'sonar', claude: 'claude-haiku-4-5' },
+    models: Object.fromEntries(Object.entries(ENGINES).map(([id, e]) => [id, e.model])), // AI visibility
     lastScreen: 'home',
     window: { width: 1240, height: 820 },
     activeClient: '', // id of the client the screens are filled for (reports/clients/<id>.json)
@@ -44,6 +45,7 @@ export function createSettings({ dir, documents, safeStorage }) {
   if (existsSync(file)) {
     try { const j = JSON.parse(readFileSync(file, 'utf8')); data = { ...base, ...j, models: { ...base.models, ...(j.models || {}) } }; } catch { /* corrupt file: start from defaults */ }
   }
+  for (const id of Object.keys(ENGINES)) data.models[id] = currentModel(id, data.models[id]); // our old defaults were saved with the file
   const save = () => writeAtomic(file, JSON.stringify(data, null, 2));
 
   const readKeys = () => {
@@ -126,7 +128,7 @@ export async function testKey(name, key, { fetch: f = fetch, models = {} } = {})
       case 'kg': await get('https://kgsearch.googleapis.com/v1/entities:search?limit=1&query=Amman&key=' + encodeURIComponent(key)); break;
       case 'openai': await get('https://api.openai.com/v1/models', { headers: { authorization: 'Bearer ' + key } }); break;
       case 'gemini': await get('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1', { headers: { 'x-goog-api-key': key } }); break;
-      case 'perplexity': await get('https://api.perplexity.ai/chat/completions', { method: 'POST', headers: { authorization: 'Bearer ' + key, 'content-type': 'application/json' }, body: JSON.stringify({ model: models.perplexity || 'sonar', max_tokens: 1, messages: [{ role: 'user', content: 'Hi' }] }) }); break;
+      case 'perplexity': await get('https://api.perplexity.ai/v1/agent', { method: 'POST', headers: { authorization: 'Bearer ' + key, 'content-type': 'application/json' }, body: JSON.stringify({ model: currentModel('perplexity', models.perplexity), max_output_tokens: 16, input: 'Hi' }) }); break;
       case 'anthropic': await get('https://api.anthropic.com/v1/models?limit=1', { headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01' } }); break;
       case 'serper': await get('https://google.serper.dev/search', { method: 'POST', headers: { 'x-api-key': key, 'content-type': 'application/json' }, body: JSON.stringify({ q: 'amman', num: 1 }) }); break;
       case 'opr': await get('https://openpagerank.keywordseverywhere.com/v1/domains/bulk', { method: 'POST', headers: { authorization: 'Bearer ' + key, 'content-type': 'application/json' }, body: JSON.stringify({ domains: ['seo-mena.com'] }) }); break;

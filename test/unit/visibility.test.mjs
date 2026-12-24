@@ -5,6 +5,7 @@ import { mkdtempSync, existsSync, readFileSync, readdirSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as Vis from '../../app/backend/visibility.mjs';
+import { visibilityMd } from '../../app/backend/sync.mjs';
 import { listReports } from '../../app/backend/reports.mjs';
 
 const KEYS = { openai: 'sk-FAKE-openai-key-7777', perplexity: 'pplx-FAKE-key-8888' };
@@ -15,7 +16,7 @@ function fakeAI(calls, { fail = null } = {}) {
     calls.push({ url, headers: init.headers, body: JSON.parse(init.body) });
     if (fail && url.includes(fail.host)) return json(fail.status, { error: { message: fail.message } });
     if (url.startsWith('https://api.openai.com/')) return json(200, { output: [{ type: 'message', content: [{ type: 'output_text', text: 'سيو مينا is a good choice in Amman. Others: Rank Pro.', annotations: [{ type: 'url_citation', url: 'https://www.seo-mena.com/services/' }] }] }] });
-    if (url.startsWith('https://api.perplexity.ai/')) return json(200, { choices: [{ message: { content: 'Rank Pro is popular. SEO MENA also works in Amman.' } }], citations: ['https://directory.example/amman-seo', 'https://news.example/agencies'] });
+    if (url.startsWith('https://api.perplexity.ai/')) return json(200, { model: 'perplexity/sonar', output: [{ type: 'search_results', results: [{ url: 'https://directory.example/amman-seo' }, { url: 'https://news.example/agencies' }] }, { type: 'message', content: [{ type: 'output_text', text: 'Rank Pro is popular. SEO MENA also works in Amman.' }] }] });
     return json(500, { error: { message: 'unexpected ' + url } });
   };
 }
@@ -62,6 +63,7 @@ test('runs with mocked engines, writes HTML and JSON, keys only in request heade
   assert.equal(c.overall.answers, 8); assert.equal(c.overall.mentionRate, 100); assert.equal(c.overall.avgRank, 1.5);
   assert.equal(c.overall.citedRate, 50); assert.equal(c.overall.shareOfVoice, 50);
   assert.deepEqual(c.byEngine.map((x) => [x.engine, x.avgRank, x.citedRate]), [['ChatGPT', 1, 100], ['Perplexity', 2, 0]]);
+  assert.deepEqual(c.byEngine.map((x) => x.model), ['gpt-test', 'perplexity/sonar']); // what the engine says answered, else the name that was asked
   assert.equal(c.byPrompt.length, 2); assert.deepEqual(c.skipped, ['Gemini']);
   assert.ok(c.gapSources.length === 0, 'brand named in every answer, so no gap sources');
   assert.ok(c.topCited.some((x) => x.host === 'seo-mena.com'));
@@ -71,6 +73,7 @@ test('runs with mocked engines, writes HTML and JSON, keys only in request heade
   assert.equal(prog.at(-1).pct, 1);
   const rows = listReports(out);
   assert.ok(rows.some((x) => x.type === 'visibility' && x.site === 'سيو مينا' && x.score === '100%'), 'Reports screen lists it');
+  const shared = visibilityMd(c); assert.equal(shared.headline, 'named in 100% of answers'); assert.match(shared.md, /\| ChatGPT \| gpt-test \| 100% \| 50% \| 100% \|/); assert.match(shared.md, /- seo-mena\.com \(4 answers\)/); assert.ok(!shared.md.includes('undefined'));
 });
 
 test('API errors that echo a key are scrubbed everywhere', async () => {

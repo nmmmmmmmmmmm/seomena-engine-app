@@ -133,11 +133,11 @@ export function auditMd(result, { client = '' } = {}) {
     '', '## Top fixes', ...(s.top || []).slice(0, 8).map((i) => `- (${i.sev}) ${i.en}${i.pages ? ` (${i.pages} pages)` : ''}`)].filter((x) => x !== '')) };
 }
 export function visibilityMd(card, { client = '' } = {}) {
-  const o = card.overall || {};
-  return { kind: 'ai-visibility', title: card.brand, client, headline: `named in ${o.mentionRate ?? '—'} of answers`, md: head(`AI visibility: ${card.brand}`, [
-    `- Date: ${String(card.at || '').slice(0, 10)} · ${o.answers ?? 0} answers, ${card.runs} runs per question`, `- Mention rate **${o.mentionRate ?? '—'}** (95% interval ${(o.ci95 || []).join('–')}), share of AI voice ${o.shareOfVoice ?? '—'}, site cited ${o.citedRate ?? '—'}`,
-    '', '| Engine | Mention rate | Share of voice | Cited |', '|---|---|---|---|', ...(card.byEngine || []).map((e) => `| ${e.engine} | ${e.mentionRate} | ${e.shareOfVoice} | ${e.citedRate} |`),
-    '', '## Most cited domains', ...(card.topCited || []).slice(0, 8).map((d) => `- ${d.domain || d[0]} (${d.count ?? d[1]})`)]) };
+  const o = card.overall || {}; const p100 = (x) => (x == null ? '—' : `${x}%`);
+  return { kind: 'ai-visibility', title: card.brand, client, headline: `named in ${p100(o.mentionRate)} of answers`, md: head(`AI visibility: ${card.brand}`, [
+    `- Date: ${String(card.at || '').slice(0, 10)} · ${o.answers ?? 0} answers, ${card.runs} runs per question`, `- Mention rate **${p100(o.mentionRate)}** (95% interval ${(o.ci95 || []).join('–')}%), share of AI voice ${p100(o.shareOfVoice)}, site cited ${p100(o.citedRate)}`, '- Do not compare results from different models.',
+    '', '| Engine | Model | Mention rate | Share of voice | Cited |', '|---|---|---|---|---|', ...(card.byEngine || []).map((e) => `| ${e.engine} | ${e.model || 'not saved'} | ${p100(e.mentionRate)} | ${p100(e.shareOfVoice)} | ${p100(e.citedRate)} |`),
+    '', '## Most cited domains', ...(card.topCited || []).slice(0, 8).map((d) => `- ${d.host} (${d.answers} ${d.answers === 1 ? 'answer' : 'answers'})`)]) };
 }
 export function strategyMd(card, { client = '' } = {}) {
   const c = card.counts || {};

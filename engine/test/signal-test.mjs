@@ -28,7 +28,7 @@ if (R.crawl.fetched !== 5) { fail++; console.log('uncancelled run fetched', R.cr
 server.close();
 
 // trackVisibility / askEngine cancel: a fake AI API answers slowly; aborting rejects with AbortError and stops further calls.
-const fakeAnswer = () => new Response(JSON.stringify({ choices: [{ message: { content: 'Try SEO MENA in Amman.' } }], citations: ['https://seo-mena.com/'] }), { status: 200, headers: { 'content-type': 'application/json' } });
+const fakeAnswer = () => new Response(JSON.stringify({ model: 'perplexity/sonar', output: [{ type: 'search_results', results: [{ url: 'https://seo-mena.com/' }] }, { type: 'message', content: [{ type: 'output_text', text: 'Try SEO MENA in Amman.' }] }] }), { status: 200, headers: { 'content-type': 'application/json' } });
 let calls = 0;
 const slowFetch = (url, init) => new Promise((ok, no) => { calls++; const t = setTimeout(() => ok(fakeAnswer()), 80); init.signal.addEventListener('abort', () => { clearTimeout(t); const e = new Error('aborted'); e.name = 'AbortError'; no(e); }, { once: true }); });
 const cfg = { brand: { name: 'SEO MENA', domain: 'seo-mena.com' }, prompts: ['q1', 'q2', 'q3'], engines: ['perplexity'], runs: 3 };

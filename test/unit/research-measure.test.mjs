@@ -95,15 +95,16 @@ test('the measuring command reads what the collector saves: strength, correction
 
 const KEYS = { openai: 'OPENAI-secret-1234567', gemini: 'GEMINI-secret-1234567', claude: 'CLAUDE-secret-1234567', perplexity: '' };
 const plan = { runs: 2, questions: [{ n: 1, lang: 'ar', text: 'مين افضل دكتور؟' }, { n: 2, lang: 'en', text: 'Best dentist?' }] };
-const reply = (url) => (/openai/.test(url) ? { model: 'gpt-4.1-mini-2025-04-14', output: [{ type: 'web_search_call' }, { type: 'message', content: [{ type: 'output_text', text: 'A', annotations: [{ url: 'https://a.example/' }] }] }], usage: { input_tokens: 300, output_tokens: 400 } }
+const reply = (url) => (/openai/.test(url) ? { model: 'gpt-6-luna', output: [{ type: 'web_search_call' }, { type: 'message', content: [{ type: 'output_text', text: 'A', annotations: [{ url: 'https://a.example/' }] }] }], usage: { input_tokens: 300, output_tokens: 400 } }
   : /googleapis/.test(url) ? { modelVersion: 'gemini-3.5-flash-lite', candidates: [{ content: { parts: [{ text: 'B' }] }, groundingMetadata: { webSearchQueries: ['x', 'y'], groundingChunks: [{ web: { uri: 'https://v.example/1', title: 'b.example' } }] } }], usageMetadata: { promptTokenCount: 20, candidatesTokenCount: 500 } }
-    : { model: 'claude-haiku-4-5', content: [{ type: 'text', text: 'C' }], usage: { input_tokens: 9000, output_tokens: 300, server_tool_use: { web_search_requests: 1 } } });
+    : { model: 'claude-haiku-5-5', content: [{ type: 'text', text: 'C' }], usage: { input_tokens: 9000, output_tokens: 300, server_tool_use: { web_search_requests: 1 } } });
 const quiet = { sleep: async () => {} };
 
 test('AI test: the cost is shown before anything is sent, and nothing runs without an approved amount', async () => {
   const S = createStore(mkdtempSync(join(tmpdir(), 'seomena-ai-')), { secrets: Object.values(KEYS) }); const C = aiCost({ plan, keys: KEYS, store: S });
   assert.deepEqual(C.rows.map((r) => [r.engine, r.calls]), [['openai', 4], ['gemini', 4], ['claude', 4]]); assert.ok(C.low > 0 && C.high > C.low); assert.deepEqual(C.noPrice, []);
-  const other = aiCost({ plan, keys: KEYS, models: { openai: 'gpt-5.5', claude: 'claude-sonnet-5-6' }, store: S }); assert.deepEqual(other.noPrice, ['ChatGPT (OpenAI) (gpt-5.5)'], 'a model without a known price is never asked'); assert.ok(other.rows.find((r) => r.engine === 'claude').high > 2 * C.rows.find((r) => r.engine === 'claude').high - 0.2);
+  const other = aiCost({ plan, keys: KEYS, models: { openai: 'gpt-5.5', claude: 'claude-sonnet-5-6' }, store: S }); assert.deepEqual(other.noPrice, ['ChatGPT (OpenAI) (gpt-5.5)'], 'a model without a known price is never asked'); assert.ok(other.rows.find((r) => r.engine === 'claude').high > 2 * C.rows.find((r) => r.engine === 'claude').high);
+  assert.deepEqual(aiCost({ plan, keys: KEYS, models: { openai: 'gpt-4.1-mini', gemini: 'gemini-2.5-flash', claude: 'claude-haiku-4-5' }, store: S }).rows, C.rows, 'a saved old default means the default of today');
   let sent = 0; await collectAi({ plan, keys: { openai: KEYS.openai }, models: { openai: 'gpt-5.5' }, maxUsd: 9, fetch: async () => { sent++; }, store: S, ...quiet }); assert.equal(sent, 0);
   let asked = 0; await assert.rejects(collectAi({ plan, keys: KEYS, maxUsd: 0, fetch: async () => { asked++; }, store: S, ...quiet }), /not approved/); assert.equal(asked, 0);
 });
@@ -112,23 +113,24 @@ test('AI test: answers, sources, real model and cost are saved, no key in any fi
   const dir = mkdtempSync(join(tmpdir(), 'seomena-ai-')); const S = createStore(dir, { secrets: Object.values(KEYS) }); let asked = 0;
   const f = async (url) => { asked++; return new Response(JSON.stringify({ ...reply(url), echo: `key ${KEYS.openai}` }), { status: 200 }); };
   const r = await collectAi({ plan, keys: KEYS, maxUsd: 5, fetch: f, store: S, ...quiet }); assert.equal(asked, 12); assert.equal(r.saved, 12); assert.deepEqual(r.stopped, {});
-  const one = readAi(S).find((x) => x.engine === 'gemini'); assert.equal(one.asked, 'gemini-2.5-flash'); assert.equal(one.answered, 'gemini-3.5-flash-lite'); assert.deepEqual(one.urls, ['https://b.example/']); assert.equal(one.usage.searches, 2);
-  near(readAi(S).find((x) => x.engine === 'openai').usd, (8000 * 0.4 + 400 * 1.6) / 1e6 + 0.01, 1e-9); near(readAi(S).find((x) => x.engine === 'claude').usd, (9000 + 300 * 5) / 1e6 + 0.01, 1e-9);
+  const one = readAi(S).find((x) => x.engine === 'gemini'); assert.equal(one.asked, 'gemini-3.5-flash-lite'); assert.equal(one.answered, 'gemini-3.5-flash-lite'); assert.deepEqual(one.urls, ['https://b.example/']); assert.equal(one.usage.searches, 2);
+  near(readAi(S).find((x) => x.engine === 'openai').usd, (300 * 0.1 + 400 * 0.5) / 1e6 + 0.01, 1e-9); near(readAi(S).find((x) => x.engine === 'claude').usd, (9000 * 0.1 + 300 * 0.5) / 1e6 + 0.01, 1e-9);
   for (const file of readdirSync(join(dir, 'ai'))) assert.ok(!Object.values(KEYS).some((k) => k && readFileSync(join(dir, 'ai', file), 'utf8').includes(k)), file);
   await collectAi({ plan, keys: KEYS, maxUsd: 5, fetch: f, store: S, ...quiet }); assert.equal(asked, 12);
 });
 
 test('AI test: it stops at the approved amount, and an engine that keeps failing is left after three errors', async () => {
   const S = createStore(mkdtempSync(join(tmpdir(), 'seomena-ai-')), { secrets: Object.values(KEYS) }); let asked = 0;
-  const r = await collectAi({ plan: { ...plan, runs: 7 }, keys: { claude: KEYS.claude }, maxUsd: 0.2, fetch: async (u) => { asked++; return new Response(JSON.stringify(reply(u))); }, store: S, ...quiet });
-  assert.ok(r.usd <= 0.2 && asked < 14 && asked >= 5, `${asked} calls, $${r.usd}`); assert.match(r.stopped.claude, /approved amount/);
+  const r = await collectAi({ plan: { ...plan, runs: 7 }, keys: { claude: KEYS.claude }, maxUsd: 0.12, fetch: async (u) => { asked++; return new Response(JSON.stringify(reply(u))); }, store: S, ...quiet });
+  assert.ok(r.usd <= 0.12 && asked < 14 && asked >= 5, `${asked} calls, $${r.usd}`); assert.match(r.stopped.claude, /approved amount/);
   // A question without an answer counts at its high price, and so does one that was open when the program was stopped.
-  const S3 = createStore(mkdtempSync(join(tmpdir(), 'seomena-ai-')), { secrets: Object.values(KEYS) }); S3.json('ai/spent.json', { usd: 0.1, calls: 3, open: { claude: 0.071 } }); let lost = 0;
-  const slow = await collectAi({ plan, keys: { claude: KEYS.claude }, maxUsd: 5, fetch: async (u) => { if (lost++ < 1) throw new TypeError('fetch failed'); return new Response(JSON.stringify(reply(u))); }, store: S3, ...quiet }); assert.equal(slow.saved, 3); near(slow.usd, 0.1 + 0.071 + 0.071 + 3 * ((9000 + 300 * 5) / 1e6 + 0.01), 0.001);
+  const S3 = createStore(mkdtempSync(join(tmpdir(), 'seomena-ai-')), { secrets: Object.values(KEYS) }); S3.json('ai/spent.json', { usd: 0.1, calls: 3, open: { claude: 0.03625 } }); let lost = 0;
+  const slow = await collectAi({ plan, keys: { claude: KEYS.claude }, maxUsd: 5, fetch: async (u) => { if (lost++ < 1) throw new TypeError('fetch failed'); return new Response(JSON.stringify(reply(u))); }, store: S3, ...quiet }); assert.equal(slow.saved, 3); near(slow.usd, 0.1 + 0.03625 + 0.03625 + 3 * ((9000 * 0.1 + 300 * 0.5) / 1e6 + 0.01), 0.001);
   asked = 0; const S2 = createStore(mkdtempSync(join(tmpdir(), 'seomena-ai-')), { secrets: Object.values(KEYS) });
   const bad = await collectAi({ plan, keys: { openai: KEYS.openai }, maxUsd: 5, fetch: async () => { asked++; return new Response(JSON.stringify({ error: { message: `no credit for ${KEYS.openai}` } }), { status: 429 }); }, store: S2, ...quiet });
   assert.equal(asked, 3); assert.match(bad.stopped.openai, /three errors/); assert.ok(!JSON.stringify(bad).includes(KEYS.openai));
-  near(costOf('openai', usageOf('openai', {}), 'gpt-4.1-mini'), 0.040412, 1e-9); // an unknown bill counts as the high case
+  near(costOf('openai', usageOf('openai', {}), 'gpt-4.1-mini'), 0.040412, 1e-9); near(costOf('openai', usageOf('openai', {}), 'gpt-6-luna'), 0.033153, 1e-9); // an unknown bill counts as the high case
+  near(costOf('openai', { model: 'gpt-4.1-mini-2025-04-14', input: 300, output: 400, searches: 1 }, 'gpt-4.1-mini'), (8000 * 0.4 + 400 * 1.6) / 1e6 + 0.01, 1e-9); // this model bills 8,000 tokens per search
 });
 
 test('AI test: when an answer cannot be saved, every engine stops and nothing more is sent', async () => {

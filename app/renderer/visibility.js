@@ -115,8 +115,8 @@ function renderVisResult(r) {
   if (c.errors) notes.push(`${c.errors} ${c.errors === 1 ? 'call' : 'calls'} failed: ` + c.errorSamples.join('; ') + (c.errors > c.errorSamples.length ? '; ...' : '') + '. Details in the JSON file.');
   $('v-r-note').hidden = !notes.length; $('v-r-note').textContent = notes.join(' ');
   const ci = (x) => `${x.ci95[0]} to ${x.ci95[1]}%`;
-  put($('v-r-engines'), table(['Engine', 'Answers', 'Named', '95% interval', 'Share of voice', 'Avg rank', 'Site cited'],
-    c.byEngine.map((x) => [x.engine, x.answers, pctText(x.mentionRate), ci(x), pctText(x.shareOfVoice), x.avgRank ?? 'n/a', c.domain ? pctText(x.citedRate) : 'n/a']), [1, 2, 4, 5, 6]));
+  put($('v-r-engines'), table(['Engine', 'Model', 'Answers', 'Named', '95% interval', 'Share of voice', 'Avg rank', 'Site cited'],
+    c.byEngine.map((x) => [x.engine, x.model || 'not saved', x.answers, pctText(x.mentionRate), ci(x), pctText(x.shareOfVoice), x.avgRank ?? 'n/a', c.domain ? pctText(x.citedRate) : 'n/a']), [2, 3, 5, 6, 7]));
   put($('v-r-prompts'), table(['Question', 'Answers', 'Named', '95% interval', 'Avg rank', 'Site cited'],
     c.byPrompt.map((x) => [x.prompt, x.answers, pctText(x.mentionRate), ci(x), x.avgRank ?? 'n/a', c.domain ? pctText(x.citedRate) : 'n/a']), [1, 2, 4, 5]));
   put($('v-r-cited'), table(['Site', 'Answers'], c.topCited.map((x) => [x.host, x.answers]), [1]));

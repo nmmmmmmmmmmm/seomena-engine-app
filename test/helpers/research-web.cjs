@@ -58,7 +58,7 @@ function makeResearchWeb({ serperKey = '', refuseSerper = false, locationName = 
       if (b.location && b.location !== locationName) return json({ message: 'Invalid location parameter', statusCode: 400 }, 400);
       return json({ searchParameters: { q: b.q, gl: b.gl, hl: b.hl, type: 'search', engine: 'google', ...(b.location ? { location: b.location } : {}) }, organic: organicFor(b.q), peopleAlsoAsk: [{ question: `كم سعر ${b.q}؟` }], relatedSearches: [{ query: `${b.q} اسعار` }], credits: 1 });
     }
-    if (u.host === 'api.openai.com') { const q = JSON.parse(init.body); return json({ model: 'gpt-4.1-mini-2025-04-14', output: [{ type: 'web_search_call' }, { type: 'message', content: [{ type: 'output_text', text: `جواب عن: ${q.input}`, annotations: [{ url: 'https://c01.clinic.example/' }] }] }], usage: { input_tokens: 300, output_tokens: 200 }, echo: (init.headers || {}).authorization }); }
+    if (u.host === 'api.openai.com') { const q = JSON.parse(init.body); return json({ model: 'gpt-6-luna', output: [{ type: 'web_search_call' }, { type: 'message', content: [{ type: 'output_text', text: `جواب عن: ${q.input}`, annotations: [{ url: 'https://c01.clinic.example/' }] }] }], usage: { input_tokens: 300, output_tokens: 200 }, echo: (init.headers || {}).authorization }); }
     if (u.host === 'openpagerank.keywordseverywhere.com') return json(fakeOpr(JSON.parse(init.body)));
     if (u.host === 'oauth2.googleapis.com' || u.pathname.startsWith('/webmasters/')) return fakeGoogle(url, init) || json({ error: { message: 'unexpected' } }, 400);
     if (u.host === 'www.googleapis.com' && u.pathname.endsWith('/runPagespeed')) {

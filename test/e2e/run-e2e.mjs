@@ -357,7 +357,7 @@ try {
         await new Promise((ok) => setTimeout(ok, 60));
         const body = u.includes('openai')
           ? { output: [{ type: 'message', content: [{ type: 'output_text', text: 'سيو مينا is a good choice in Amman. Others: Rank Pro.', annotations: [{ type: 'url_citation', url: 'https://seo-mena.com/' }] }] }] }
-          : { choices: [{ message: { content: 'Rank Pro is popular. Also see directory.example.' } }], citations: ['https://directory.example/amman-seo'] };
+          : { model: 'perplexity/sonar', output: [{ type: 'search_results', results: [{ url: 'https://directory.example/amman-seo' }] }, { type: 'message', content: [{ type: 'output_text', text: 'Rank Pro is popular. Also see directory.example.' }] }] };
         return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
       }
       if (/generativelanguage|anthropic\.com/.test(u)) throw new Error('unexpected AI call');
@@ -389,6 +389,7 @@ try {
   await win.waitForSelector('#v-result:not([hidden])', { timeout: 60000 });
   check((await win.textContent('#v-tiles .tile.main .v')).trim() === '50%', 'mention rate shown (named by ChatGPT, not by Perplexity)');
   check((await win.textContent('#v-r-gaps')).includes('directory.example'), 'gap sources listed');
+  check((await win.textContent('#v-r-engines')).includes('perplexity/sonar') && (await win.textContent('#v-r-engines')).includes('gpt-6-luna'), 'each engine row names the model that answered');
   check((await win.textContent('#v-tiles')).includes('95%'), '95% interval shown');
   check((await win.$$('#v-r-engines tbody tr')).length === 2 && (await win.$$('#v-r-prompts tbody tr')).length === 2, 'per-engine and per-question tables');
   check((await win.textContent('#v-r-cited')).includes('directory.example'), 'cited sites listed');

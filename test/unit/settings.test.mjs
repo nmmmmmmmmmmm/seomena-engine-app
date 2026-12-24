@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, existsSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createSettings, testKey } from '../../app/backend/settings.mjs';
@@ -55,6 +55,19 @@ test('settings persist and only known fields change', () => {
   assert.equal(s2.get().maxPages, 80); assert.equal(s2.get().whatsapp, '962790001111');
   assert.equal(s2.get().evil, undefined); assert.equal(s2.get().models.openai, 'gpt-x'); assert.equal(s2.get().models.bad, undefined);
   rmSync(dir, { recursive: true, force: true });
+});
+
+test('AI models: our old saved defaults become the defaults of today, a chosen model stays', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'seomena-set-'));
+  writeFileSync(join(dir, 'settings.json'), JSON.stringify({ maxPages: 60, models: { openai: 'gpt-4.1-mini', gemini: 'gemini-2.5-flash', perplexity: 'sonar', claude: 'claude-sonnet-5-6' } }));
+  const s = createSettings({ dir, documents: '/docs', safeStorage: fakeSafe });
+  assert.deepEqual(s.get().models, { openai: 'gpt-6-luna', gemini: 'gemini-3.5-flash-lite', perplexity: 'perplexity/sonar', claude: 'claude-sonnet-5-6' }); assert.equal(s.get().maxPages, 60);
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test('the Perplexity key test uses the address and the model of the real run', async () => {
+  let asked; const r = await testKey('perplexity', 'pplx-123456', { models: { perplexity: 'sonar' }, fetch: async (url, init) => { asked = { url, body: JSON.parse(init.body) }; return { ok: true, status: 200, json: async () => ({}) }; } });
+  assert.equal(r.ok, true); assert.equal(asked.url, 'https://api.perplexity.ai/v1/agent'); assert.equal(asked.body.model, 'perplexity/sonar'); assert.ok(asked.body.max_output_tokens <= 20 && !asked.body.tools, 'a key test buys no search');
 });
 
 test('key test masks the key in error text', async () => {

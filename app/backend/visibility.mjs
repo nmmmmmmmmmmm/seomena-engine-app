@@ -2,7 +2,7 @@
 // Keys are passed in memory only; every file and every error text is scrubbed of them before it is written or returned.
 import { mkdirSync, writeFileSync, readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
-import { trackVisibility, ENGINES } from '../../engine/src/visibility.js';
+import { trackVisibility, ENGINES, currentModel } from '../../engine/src/visibility.js';
 import { renderVisibility } from '../../engine/src/report.js';
 import { InputError } from './validate.mjs';
 
@@ -53,7 +53,7 @@ export function normalizeConfig(c = {}) {
   const runs = Number(c.runs ?? 3);
   if (!Number.isInteger(runs) || runs < LIMITS.runs[0] || runs > LIMITS.runs[1]) throw new InputError('Runs must be a whole number from 1 to 10.');
   const models = {};
-  for (const [k, v] of Object.entries(c.models || {})) { if (!ENGINE_IDS.includes(k)) continue; const m = clean(v); if (m.length > 80) throw new InputError('A model name is too long.'); if (m) models[k] = m; }
+  for (const [k, v] of Object.entries(c.models || {})) { if (!ENGINE_IDS.includes(k)) continue; const m = clean(v); if (m.length > 80) throw new InputError('A model name is too long.'); if (m) models[k] = currentModel(k, m); }
   return { brand, competitors, prompts, engines, runs, models };
 }
 
@@ -69,7 +69,7 @@ export function resultCard(V) {
   return {
     brand: V.config.brand.name, domain: V.config.brand.domain || '', at: V.at, runs: V.config.runs,
     overall: row(V.overall), entities: V.overall.entities,
-    byEngine: Object.entries(V.byEngine).map(([id, x]) => ({ id, engine: SHORT[id] || id, ...row(x) })),
+    byEngine: Object.entries(V.byEngine).map(([id, x]) => ({ id, engine: SHORT[id] || id, model: (x.models || []).join(', ') || null, ...row(x) })), // the model that answered; null in results saved before 0.7.0
     byPrompt: V.byPrompt.map((x) => ({ prompt: x.prompt, ...row(x) })),
     topCited: V.topCited, gapSources: V.gapSources,
     skipped: V.skipped.map((id) => SHORT[id] || id), errors: V.errors.length, errorSamples: V.errors.slice(0, 3).map((e) => `${SHORT[e.engine] || e.engine}: ${e.error}`),

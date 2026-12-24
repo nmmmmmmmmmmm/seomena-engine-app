@@ -2,7 +2,7 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { DOMParser } from 'linkedom';
 import { SeoGeo } from '../src/geo.js';
-import { trackVisibility, mentions, wilson, askEngine } from '../src/visibility.js';
+import { trackVisibility, currentModel, mentions, wilson, askEngine } from '../src/visibility.js';
 import { renderVisibility } from '../src/report.js';
 import * as T from '../src/tools.js';
 
@@ -78,13 +78,17 @@ const mockFetch = async (url, init) => {
   const J = (o) => ({ ok: true, status: 200, json: async () => o });
   if (url.includes('openai.com')) { ok(init.headers.authorization === 'Bearer k1' && body.tools[0].type === 'web_search', 'openai request'); return J({ output: [{ type: 'message', content: [{ type: 'output_text', text, annotations: [{ type: 'url_citation', url: named ? 'https://backontrack.test/x' : 'https://vezeeta.test/amman' }] }] }] }); }
   if (url.includes('googleapis.com')) { ok(url.includes('key=k2') && body.tools[0].google_search, 'gemini request'); return J({ candidates: [{ content: { parts: [{ text }] }, groundingMetadata: { groundingChunks: [{ web: { uri: 'https://vertexaisearch.cloud.google.com/redirect/1', title: 'vezeeta.test' } }] } }] }); }
-  if (url.includes('perplexity.ai')) return J({ choices: [{ message: { content: text } }], citations: ['https://altibbi.test/a'] });
+  if (url.includes('perplexity.ai')) { ok(url === 'https://api.perplexity.ai/v1/agent' && body.model === 'perplexity/sonar' && body.tools[0].type === 'web_search', 'perplexity request'); return J({ model: 'perplexity/sonar', output: [{ type: 'search_results', results: [{ id: 1, url: 'https://altibbi.test/a', title: 'Back On Track', snippet: 'Back On Track', text: 'Back On Track' }] }, { type: 'message', role: 'assistant', content: [{ type: 'output_text', text }] }] }); }
   if (url.includes('anthropic.com')) { ok(init.headers['x-api-key'] === 'k4' && q.includes('web_search'), 'claude request'); return J({ content: [{ type: 'web_search_tool_result', content: [{ type: 'web_search_result', url: 'https://altibbi.test/b' }] }, { type: 'text', text, citations: [{ url: 'https://altibbi.test/b' }] }] }); }
   return { ok: false, status: 404, json: async () => ({}) };
 };
 const V = await trackVisibility({ brand: { name: 'Back On Track', aliases: ['باك أون تراك'], domain: 'backontrack.test' }, competitors: [{ name: 'Target Physio' }, { name: 'Al Noor' }], prompts: ['best physiotherapy clinic in Marj Al Hamam', 'أفضل مركز علاج طبيعي في عمان'], runs: 3 },
   { keys: { openai: 'k1', gemini: 'k2', perplexity: 'k3', claude: 'k4' }, fetch: mockFetch, delay: 0 });
 ok(V.overall.answers === 24 && V.errors.length === 0, 'visibility: 4 engines × 2 prompts × 3 runs');
+ok(V.answers.every((a) => a.model && /^\d{4}-\d\d-\d\dT/.test(a.at)) && V.config.models.openai === 'gpt-6-luna' && V.byEngine.perplexity.models[0] === 'perplexity/sonar', 'model and time saved with every answer');
+const none = await askEngine('claude', 'q', { keys: { claude: 'k' }, fetch: async () => ({ ok: true, status: 200, json: async () => ({ model: 'claude-haiku-5-5', stop_reason: 'max_tokens', content: [{ type: 'thinking', thinking: 'x' }] }) }) });
+ok(none.error === 'empty answer from claude-haiku-5-5' && none.text === undefined, 'an empty answer is an error, not an answer without the brand');
+ok(currentModel('openai', 'gpt-4.1-mini') === 'gpt-6-luna' && currentModel('gemini', '') === 'gemini-3.5-flash-lite' && currentModel('claude', 'claude-sonnet-5-6') === 'claude-sonnet-5-6', 'an old default means the default of today, a chosen model stays');
 ok(V.overall.mentionRate === 0.5 && V.overall.entities['Target Physio'] === 24, 'visibility mention rate');
 ok(V.overall.shareOfVoice === 0.25 && V.overall.avgRank === 2, 'share of voice 12/48 + rank ' + V.overall.shareOfVoice + ' ' + V.overall.avgRank);
 ok(V.byEngine.openai.citedRate > 0 && V.gapSources.some((d) => d.host === 'vezeeta.test' || d.host === 'altibbi.test'), 'cited + gap sources');

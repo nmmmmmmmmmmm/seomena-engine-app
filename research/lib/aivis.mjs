@@ -3,17 +3,20 @@
 // Every question is counted at its high price before it is sent. A question without an answer stays counted that way, because the
 // engine may have charged it; an answer is counted at what it really cost.
 // Saved per answer: text, sources, the model that really answered, the tokens and searches billed, and the raw reply.
-import { askEngine, ENGINES } from '../../engine/src/visibility.js';
+import { askEngine, currentModel } from '../../engine/src/visibility.js';
 
 export const ENGINE_KEYS = { openai: 'openai', gemini: 'gemini', perplexity: 'perplexity', claude: 'anthropic' };
 export const NAMES = { openai: 'ChatGPT (OpenAI)', gemini: 'Gemini', perplexity: 'Perplexity', claude: 'Claude' };
 /** Dollars per million tokens in and out, and per search. Vendors' price pages, 23 Dec 2026 (research/evidence/R4-models-prices-apis.md). A model that is not here is never asked. */
 const PRICES = [[/^gpt-4\.1-mini/, 0.4, 1.6, 0.01], [/^gpt-6-luna/, 0.1, 0.5, 0.01], [/^chat-latest/, 5, 30, 0.01], [/^gemini-3\.5-flash-lite/, 0.3, 2.5, 0], [/^gemini-2\.5-flash-lite/, 0.1, 0.4, 0], [/^gemini-2\.5-flash/, 0.3, 2.5, 0], [/^gemini-4-hydrogen/, 1.5, 7.5, 0], [/^(perplexity\/)?sonar$/, 0.25, 2.5, 0.0025], [/^claude-haiku-4-5/, 1, 5, 0.01], [/^claude-haiku-5-5/, 0.1, 0.5, 0.01], [/^claude-sonnet-5-6/, 2, 10, 0.01]];
 /** One question, low and high: tokens in, tokens out, searches. The same report; assumptions, not vendor figures. */
-const SIZE = { openai: [[8030, 500, 1], [24030, 500, 3]], gemini: [[30, 500, 0], [5030, 1500, 0]], perplexity: [[2030, 500, 1], [24030, 1000, 3]], claude: [[6000, 500, 1], [38000, 600, 3]] };
+const SIZE = { openai: [[2030, 500, 1], [24030, 1500, 3]], gemini: [[30, 500, 0], [5030, 1500, 0]], perplexity: [[2030, 500, 1], [24030, 1000, 3]], claude: [[8000, 800, 1], [50000, 2500, 3]] };
+/** The two models of app 0.6.0 wrote no hidden thinking. */
+const OLDER = [[/^gpt-4\.1-mini/, [[8030, 500, 1], [24030, 500, 3]]], [/^claude-haiku-4-5/, [[6000, 500, 1], [38000, 600, 3]]]];
+const sizeOf = (engine, model) => (OLDER.find(([rx]) => rx.test(model || '')) || [])[1] || SIZE[engine];
 const priceOf = (model) => PRICES.find(([rx]) => rx.test(model || ''));
 /** Dollars for one question, low and high, or null when the price of the model is not known. */
-export function perCall(engine, model) { const p = priceOf(model); return p ? SIZE[engine].map(([i, o, s]) => (i * p[1] + o * p[2]) / 1e6 + s * p[3]) : null; }
+export function perCall(engine, model) { const p = priceOf(model); return p ? sizeOf(engine, model).map(([i, o, s]) => (i * p[1] + o * p[2]) / 1e6 + s * p[3]) : null; }
 
 /** What the reply says about its own cost. */
 export function usageOf(engine, j = {}) {
@@ -34,7 +37,7 @@ export function costOf(engine, use, asked) {
 export const aiFile = (engine, q, run) => `ai/${engine}-q${String(q).padStart(2, '0')}-r${run}.json`;
 const pairs = (plan) => Array.from({ length: plan.runs }, (_, r) => plan.questions.map((q) => ({ q, run: r + 1 }))).flat();
 
-const modelOf = (e, models) => models[e] || ENGINES[e].model;
+const modelOf = (e, models) => currentModel(e, models[e]);
 /** What is still to ask and what it would cost. keys: { openai, gemini, perplexity, claude }; noPrice = engines left out because the price of their model is not known. */
 export function aiCost({ plan, keys, models = {}, store }) {
   const withKey = Object.keys(ENGINE_KEYS).filter((e) => keys[e]); const engines = withKey.filter((e) => perCall(e, modelOf(e, models)));
