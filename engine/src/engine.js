@@ -35,6 +35,7 @@ const BLOG_PATH = /\/(blogs?|articles?|news|insights|tips|health-tips|advice|(?:
 const BLOG_NAME = /^\W*(our |the |health )?(blogs?|articles|(?:ال)?مدونة|مدونتنا|(?:ال)?مقالات)\W*$/i;
 const ARTICLE_TYPES = ['Article', 'BlogPosting', 'NewsArticle', 'MedicalScholarlyArticle'];
 const POST_TYPES = ['BlogPosting', 'NewsArticle', 'MedicalScholarlyArticle'];
+const LIST_TYPES = ['CollectionPage', 'ItemList', 'Blog', 'SearchResultsPage'];
 const PAGED = /\/page\/\d+\/?$|[?&](page|paged)=\d+/i;
 // Who is behind the website: a link to a page about the people or the clinic, or a doctor named in a title or heading.
 const ABOUT_LINK = /about|who-we-are|our-story|our-team|\/team|medical-team|doctors?|physicians?|surgeon|dentists?|staff|\/dr[.-]|من-نحن|من_نحن|عن-|نبذة|تعرف-على|فريق|طاقم|كادر|طبيب|أطباء|اطباء|أطباؤنا|الدكتور/i;
@@ -168,29 +169,33 @@ async function readSitemaps(cands, guessed, env, cap = 3000) {
 }
 
 // ---------- structured data ----------
+/** A block with a slip that no search engine forgives (a comma before the last bracket, a line break inside a text): read for its content, so that nothing in it is called missing. */
+function mended(txt) { try { return JSON.parse(txt.replace(/\/\*[\s\S]*?\*\//g, '').replace(/[\u0000-\u001f]+/g, ' ').replace(/,(\s*[}\]])/g, '$1').replace(/;\s*$/, '')); } catch (e) { return null; } }
 function schemaFrom(doc) {
-  const types = new Set(); const objs = []; const errors = [];
-  const walk = (n, d = 0) => {
+  const types = new Set(); const objs = []; const errors = []; const top = new Set(); const slips = [];
+  // main: the block speaks about this page or website itself, not about something it mentions ("about", "review", "citation").
+  const walk = (n, d = 0, main = true, list = objs) => {
     if (!n || typeof n !== 'object' || d > 7) return;
-    if (Array.isArray(n)) { n.forEach((x) => walk(x, d + 1)); return; }
+    if (Array.isArray(n)) { n.forEach((x) => walk(x, d + 1, main, list)); return; }
     const ty = n['@type'];
-    if (ty) { (Array.isArray(ty) ? ty : [ty]).forEach((x) => types.add(String(x).split(/[/:]/).pop())); objs.push(n); }
-    for (const k of Object.keys(n)) if (n[k] && typeof n[k] === 'object') walk(n[k], d + 1);
+    if (ty) { if (list === objs) (Array.isArray(ty) ? ty : [ty]).forEach((x) => types.add(String(x).split(/[/:]/).pop())); list.push(n); if (main && list === objs) top.add(n); }
+    for (const k of Object.keys(n)) if (n[k] && typeof n[k] === 'object') walk(n[k], d + 1, main && (k === '@graph' || k === 'mainEntity' || k === 'mainEntityOfPage'), list);
   };
   for (const s of Array.from(doc.querySelectorAll('script'))) {
     if (!(s.getAttribute('type') || '').toLowerCase().includes('ld+json')) continue;
     const txt = (s.textContent || '').trim().replace(/^<!\[CDATA\[/, '').replace(/\]\]>$/, '');
     if (!txt) continue;
-    try { walk(JSON.parse(txt)); } catch (e) { errors.push(String(e.message).slice(0, 80)); }
+    try { walk(JSON.parse(txt)); } catch (e) { errors.push(String(e.message).slice(0, 80)); walk(mended(txt), 0, false, slips); }
   }
   for (const el of Array.from(doc.querySelectorAll('[itemtype]'))) {
     for (const x of (el.getAttribute('itemtype') || '').split(/\s+/)) { const m = x.match(/schema\.org\/([A-Za-z]+)/); if (m) types.add(m[1]); }
   }
-  return { types: [...types], objs, errors };
+  return { types: [...types], objs, errors, top, slips };
 }
 const typesOf = (o) => (Array.isArray(o['@type']) ? o['@type'] : [o['@type']]).map((x) => String(x).split(/[/:]/).pop());
 
 // ---------- one page ----------
+const APP_ROOT = '#root,#app,#__next,#__nuxt,#react-root,#main-app,#svelte,#q-app,app-root,[data-reactroot],[ng-version],[data-v-app]';
 /** An image whose alt text is missing. An empty alt is the right way to mark decoration (W3C), except when the image is all a link has. */
 function needsAlt(i) {
   if (/^(presentation|none)$/i.test(attr(i, 'role')) || attr(i, 'aria-hidden') === 'true') return false;
@@ -236,7 +241,7 @@ function extractPage(doc, pageUrl, res, site) {
   const subs = Array.from(doc.querySelectorAll('h2,h3')).map(textOf).filter(Boolean);
   p.h2n = doc.querySelectorAll('h2').length; p.subHeads = subs.length; p.qHeads = subs.filter(isQuestion).length;
   const sc = schemaFrom(doc);
-  p.schema = sc.types; p.schemaErr = sc.errors.length; p._objs = sc.objs;
+  p.schema = sc.types; p.schemaErr = sc.errors.length; p._objs = sc.objs; p._top = sc.top; p._slips = sc.slips;
   // Questions are also written in accordions: buttons, tabs and toggles of page builders.
   const asked = Array.from(doc.querySelectorAll('h4,h5,h6,summary,dt,button,strong,b,[role=button],[role=tab],[class*=accordion],[class*=toggle-title],[class*=tab-title],[class*=question]')).map(textOf).filter((x) => x.length > 8 && x.length < 160 && isQuestion(x));
   p.faq = sc.types.includes('FAQPage') || doc.querySelectorAll('details summary').length >= 2 || p.qHeads >= 3 || new Set(asked).size >= 2
@@ -290,13 +295,13 @@ function extractPage(doc, pageUrl, res, site) {
     }
     for (const s of Array.from(doc.querySelectorAll('style'))) if (/@import\s+(url\(\s*)?["']?http:\/\//i.test(s.textContent || '')) { p.mixed++; p.mixedActive++; }
   }
-  // phones in text (before stripping)
-  const fullText = textOf(doc.body || html);
-  for (const n of phonesInText(fullText)) phones.add(n);
-  for (const o of sc.objs) if (o.telephone) { const n = phoneOf(o.telephone); if (n) phones.add(n); }
-  p.phones = [...phones];
   // GEO (AI-citation readiness) on the untouched document
   try { p.geo = SeoGeo.page(doc, pageUrl, { html: res.body || '', schema: sc.errors.length ? sc.objs.concat([{ '@type': '__error' }]) : sc.objs, utility: UTILITY.test(safeDecode(pageUrl) + ' ' + (p.title || '')) }); } catch (e) { p.geoError = String(e.message || e).slice(0, 100); }
+  // phone numbers a visitor can read or tap, and those of the business markup. Numbers inside scripts are no phone numbers.
+  for (const el of Array.from(doc.querySelectorAll('script,style,template,noscript'))) el.remove();
+  for (const n of phonesInText(textOf(doc.body || html))) phones.add(n);
+  for (const o of sc.objs) if (o.telephone) { const n = phoneOf(o.telephone); if (n) phones.add(n); }
+  p.phones = [...phones];
   // main text
   const main = SeoGeo.mainOf(doc);
   const root = main || doc.body || html;
@@ -312,6 +317,8 @@ function extractPage(doc, pageUrl, res, site) {
   p.lists = root.querySelectorAll('ul,ol').length; p.tables = root.querySelectorAll('table').length;
   const heads = Array.from(root.querySelectorAll('h2,h3,h4')); p.cards = heads.filter((h) => h.querySelector('a[href]') || (h.closest && h.closest('a[href]'))).length; p.list = p.cards >= 4 && p.cards * 5 >= heads.length * 3; // a list of articles or services, not one of them
   p._grams = gramsOf(text);
+  // An app: the page has an empty place for a program, and the program. Its server may send all of the page, an outline of it, or nothing.
+  p.app = !!doc.querySelector(APP_ROOT) && /<script\b[^>]*(type\s*=\s*["']?module|src\s*=\s*["'][^"']*(main|app|index|bundle|chunk|runtime|vendor)[^"'\/]*\.m?js)/i.test(res.body || ''); p.seen = visibleWords(res.body || '');
   // Empty until JavaScript runs: this checker reads what the server sends, so it can say nothing about the content.
   p.shell = !!(p.geo && p.geo.m.bodyWords < 25) && !p.imgs && /<script\b/i.test(res.body || '') && Array.from((doc.body || html).children).some((e) => /^(div|main|section)$|-/i.test(e.tagName) && !textOf(e) && !e.querySelector('h1,p,a'));
   return p;
@@ -516,7 +523,7 @@ export async function runAudit(opts, env) {
   const R = {
     engine: 'SEO MENA Engine', version: VERSION, runtime: env.runtime, startedAt: started.toISOString(), durationSec: Math.round((Date.now() - started.getTime()) / 1000),
     site, robots, sitemap: { found: sm.found, files: sm.files, urls: sm.urls.length, hreflang: sm.hreflang }, soft404, llms: llms.status === 200 && !llms.isHtml,
-    hostChecks, crawl: { maxPages: o.maxPages, fetched: pages.length, skipped, complete: queue.length === 0 }, linkCheck: { checked: checked.length, broken, redirectLinks: viaRedirect.size }, psi,
+    hostChecks, crawl: { maxPages: o.maxPages, fetched: pages.length, skipped, complete: queue.length === 0 }, linkCheck: { checked: checked.length, broken, redirectLinks: viaRedirect.size, all: targets.length < o.linkCheck }, psi,
   };
   // pages in the sitemap that no crawled page links to (only reliable when the whole site was crawled)
   const linked = new Set(pages.flatMap((pg) => (pg._internal || []).map((l) => keyOf(toSite(l)))));
@@ -569,12 +576,17 @@ function entityFrom(pages) {
   const full = (o) => ['name', 'address', 'telephone', 'openingHours', 'openingHoursSpecification', 'geo', 'url', 'sameAs'].filter((k) => o[k] != null && o[k] !== '').length + (o.address ? 3 : 0);
   const best = (f) => all.filter((o) => typesOf(o).some(f)).sort((a, b) => full(b) - full(a))[0];
   const local = best(isLocalType); const org = best((t) => ORG_TYPES.has(t));
-  const e = local || org; const place = e && typeof e.location === 'object' && e.location ? { ...e.location, ...(byId.get(e.location['@id']) || {}) } : {}; for (const k of ['address', 'telephone', 'geo', 'openingHours', 'openingHoursSpecification']) if (e && (e[k] == null || e[k] === '') && place[k]) e[k] = place[k]; // the place can stand beside the business
+  const e = local || org;
+  // One business, told in several blocks without a common @id: the same name on every one of them.
+  const nameOf = (o) => String(typeof o.name === 'string' ? o.name : '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim(); const isBusiness = (o) => typesOf(o).some((t) => isLocalType(t) || ORG_TYPES.has(t));
+  if (e && nameOf(e)) for (const o of [...all, ...pages.flatMap((p) => p._slips || [])]) if (o !== e && isBusiness(o) && nameOf(o) === nameOf(e)) for (const k of Object.keys(o)) if (k !== '@type' && (e[k] == null || e[k] === '')) e[k] = o[k];
+  const place = e && typeof e.location === 'object' && e.location ? { ...e.location, ...(byId.get(e.location['@id']) || {}) } : {}; for (const k of ['address', 'telephone', 'geo', 'openingHours', 'openingHoursSpecification']) if (e && (e[k] == null || e[k] === '') && place[k]) e[k] = place[k]; // the place can stand beside the business
   // Microdata in the page counts as business markup too; its fields are not read.
   const micro = pages.flatMap((p) => p.schema || []).filter((t) => isLocalType(t) || ORG_TYPES.has(t));
+  if (!e && pages.some((p) => (p._slips || []).some(isBusiness))) return { found: true, broken: true, local: pages.some((p) => (p._slips || []).some((o) => typesOf(o).some(isLocalType))), types: [] }; // told once, as code with an error
   if (!e) return micro.length ? { found: true, microdata: true, local: micro.some(isLocalType), types: [...new Set(micro)] } : { found: false };
   const has = (k) => e[k] != null && e[k] !== '' && !(Array.isArray(e[k]) && !e[k].length);
-  const sameAs = all.filter((o) => typesOf(o).some((t) => isLocalType(t) || ORG_TYPES.has(t))).flatMap((o) => (Array.isArray(o.sameAs) ? o.sameAs : o.sameAs ? [o.sameAs] : []));
+  const sameAs = all.concat(pages.flatMap((p) => p._slips || [])).flatMap((o) => (Array.isArray(o.sameAs) ? o.sameAs : o.sameAs ? [o.sameAs] : []));
   return {
     found: true, local: !!local, types: typesOf(e), named: has('name') || has('legalName'), name: typeof e.name === 'string' ? e.name.slice(0, 80) : '',
     telephone: has('telephone'), address: has('address'), geo: has('geo'), hours: has('openingHours') || has('openingHoursSpecification'),
@@ -677,6 +689,7 @@ export const RULES = {
 const VARIANTS = {
   'noindex:main': ['The home page or most of the main pages tell Google not to show them (noindex)', 'الصفحة الرئيسية أو أغلب الصفحات المهمة تطلب من جوجل عدم إظهارها (noindex)', 'Remove noindex: these pages cannot appear in Google at all.', 'احذف noindex: لا يمكن لهذه الصفحات أن تظهر في جوجل إطلاقاً.'],
   'noindex:listed': ['Pages in the sitemap that are hidden from Google (noindex)', 'صفحات مذكورة في خريطة الموقع لكنها مخفية عن جوجل (noindex)', 'The sitemap asks Google to show them and noindex forbids it. Remove noindex, or take them out of the sitemap.', 'خريطة الموقع تطلب إظهارها ووسم noindex يمنع ذلك. احذف noindex، أو احذف الصفحات من الخريطة.'],
+  'js_only:outline': ['Pages that JavaScript builds: the server sends only an outline (menu, heading, a sentence)', 'صفحات يبنيها جافاسكربت: يرسل الخادم مخططاً قصيراً فقط (القائمة والعنوان وجملة)', RULES.js_only[6].replace('saw an empty page', 'saw only the outline'), RULES.js_only[7].replace('ورأت صفحة فارغة', 'ورأت المخطط فقط')],
   'pages_error:most': ['Most pages of the website do not open', 'أغلب صفحات الموقع لا تفتح', 'These addresses answer with an error, for visitors and for Google. Ask the hosting company or the developer today.', 'تعطي هذه الروابط خطأً للزائر ولجوجل. تواصل اليوم مع شركة الاستضافة أو المطور.'],
   'no_viewport:fixed': ['Pages with a fixed desktop width on phones', 'صفحات بعرض ثابت لسطح المكتب على الجوال', 'Write width=device-width in the viewport tag. With a fixed width the phone shrinks the page.', 'اكتب width=device-width في وسم viewport. العرض الثابت يجعل الجوال يصغّر الصفحة.'],
   'title_length:generic': ['Titles that do not say what the page offers (like "Home")', 'عناوين لا توضح ما تقدمه الصفحة (مثل «الرئيسية»)', 'Name the business, the service and the city. Google may write its own title for a page like this.', 'اذكر اسم النشاط والخدمة والمدينة. قد تكتب جوجل عنواناً من عندها لصفحة كهذه.'],
@@ -696,7 +709,9 @@ function analyze(R, rawPages) {
   const issues = [];
   const opened = rawPages.filter((p) => p.isHtml && p.status >= 200 && p.status < 400 && !p.offsite && !p.parseError && !p.dupOf);
   // Pages that are empty until JavaScript runs, and pages that refused our checker, were not read. With most pages unread nothing is said about what the website lacks.
-  const shells = opened.filter((p) => p.shell); const pages = opened.filter((p) => !p.shell); const refused = rawPages.filter((p) => !p.offsite && REFUSED.has(p.status)).length;
+  // Some servers send an outline for robots (menu, heading, one sentence) and JavaScript builds the real page: what is not in the outline can still be on the page.
+  const apps = opened.filter((p) => p.app && !p.shell); const outline = apps.length * 2 > opened.length && apps.filter((p) => p.seen < 120).length * 2 > apps.length; if (outline) for (const p of apps) p.outline = true;
+  const shells = opened.filter((p) => p.shell || p.outline); const pages = opened.filter((p) => !p.shell && !p.outline); const refused = rawPages.filter((p) => !p.offsite && REFUSED.has(p.status)).length;
   const known = pages.length > 0 && pages.length >= shells.length + refused; R.coverage = { read: pages.length, script: shells.length, refused, known };
   const N = Math.max(1, pages.length);
   // A finding about pages needs at least one page; it counts by the share of pages it touches.
@@ -721,14 +736,15 @@ function analyze(R, rawPages) {
   if (R.robots.blocksAll) add('robots_blocks_all');
   if (!R.sitemap.found) add('sitemap_missing'); else if (R.robots.found && !R.robots.sitemapListed) add('sitemap_not_in_robots');
   if (R.soft404) add('soft_404');
-  if (shells.length) add('js_only', shells.map((p) => p.url), {}, shells.length * 2 >= opened.length ? 'high' : 'medium');
+  if (shells.length) { const empty = shells.filter((p) => p.shell); if (empty.length || !outline) add('js_only', empty.map((p) => p.url), {}, empty.length * 2 >= opened.length ? 'high' : 'medium'); else add('js_only', shells.map((p) => p.url), {}, 'medium', 'outline'); }
   // Dead pages: a few links to a page that is gone are a small repair; when a good part of the website is gone, that is the finding.
+  const more = R.linkCheck.all === false ? '+' : ''; // not every link was asked: the number is the least there is
   const broken = R.linkCheck.broken; const gone = [...new Set([...rawPages.filter((p) => !p.offsite && isDead(p.status)).map((p) => p.url), ...broken.map((b) => b.to)])]; const asked = Math.max(1, rawPages.length + R.linkCheck.checked);
   const linkedDead = new Set(broken.map((b) => b.to)); const many = gone.length >= 3 && gone.length * 4 >= asked;
   add('pages_error', many ? gone : gone.filter((u) => !linkedDead.has(u)), {}, many && gone.length * 2 > asked ? 'critical' : 'high', many && gone.length * 2 > asked ? 'most' : undefined);
-  if (broken.length && !many) addCount('broken_links', broken.length, { x: broken.length }, broken.map((b) => b.to + '  ←  ' + b.from), broken.length < 3 ? 'low' : undefined);
+  if (broken.length && !many) addCount('broken_links', broken.length, { x: broken.length + more }, broken.map((b) => b.to + '  ←  ' + b.from), broken.length < 3 ? 'low' : undefined);
   add('pages_unchecked', rawPages.filter((p) => !p.offsite && REFUSED.has(p.status)).map((p) => p.url));
-  const hops = R.linkCheck.redirectLinks + (hc && hc.httpRedirects ? new Set(pages.flatMap((p) => p._plain || [])).size : 0); if (hops >= 2) addCount('redirect_links', hops, { x: hops });
+  const hops = R.linkCheck.redirectLinks + (hc && hc.httpRedirects ? new Set(pages.flatMap((p) => p._plain || [])).size : 0); if (hops >= 2) addCount('redirect_links', hops, { x: hops + more });
   if (R.closedPages.length && !R.robots.blocksAll) { const all = R.closedShare > 0.6 && (R.closedPages.length >= 3 || R.robots.blocksRest); if (all || R.closedListed || R.closedPages.length >= 3) add('robots_blocks_pages', R.closedPages, { x: R.closedPages.length }, all ? 'critical' : R.closedListed ? 'high' : 'medium'); }
   // noindex: closing legal pages and tag lists is normal. It is the main finding when the home page or most of the other pages are closed.
   const hidden = opened.filter((p) => p.noindex); const useful = (p) => p === home || (!isUtility(p) && !ARCHIVE.test(safeDecode(p.url))); const matter = opened.filter(useful); const shut = matter.filter((p) => p.noindex); const listed = shut.filter((p) => p.inSitemap);
@@ -782,11 +798,11 @@ function analyze(R, rawPages) {
   add('thin_content', pages.filter((p) => !p.noindex && p.words < 300 && !isUtility(p)).map((p) => p.url));
   const indexable = Math.max(pages.filter((p) => !p.noindex).length, R.sitemap.urls);
   if (indexable < 10 && R.crawl.complete) siteWide('few_pages', { x: indexable });
-  const articleData = (p) => (p._objs || []).filter((o) => typesOf(o).some((t) => ARTICLE_TYPES.includes(t)));
+  const articleData = (p) => [...(p._top || [])].filter((o) => typesOf(o).some((t) => ARTICLE_TYPES.includes(t))); // markup of the page itself, not of an article it mentions
   // An article: a page inside a blog folder, or with the data of a post. Some plug-ins put "Article" on every page, the home page too: then it proves nothing.
   const isRoot = (p) => /^\/((ar|en|arabic|english)([-_][a-z]{2})?\/?)?(index\.\w+)?(\?|$)/i.test(pathOf(p)); const everywhere = isRoot(home) && articleData(home).length > 0;
   const isArticle = (p) => {
-    if (isRoot(p) || p.list || PAGED.test(p.url)) return false; const data = articleData(p); if (data.length > 1) return false;
+    if (isRoot(p) || p.list || PAGED.test(p.url) || [...(p._top || [])].some((o) => typesOf(o).some((t) => LIST_TYPES.includes(t)))) return false; const data = articleData(p); if (data.length > 1) return false;
     if (data.length === 1 && (!everywhere || typesOf(data[0]).some((t) => POST_TYPES.includes(t)))) return true;
     const path = pathOf(p); const m = BLOG_PATH.exec(path); return !!m && path.length > m.index + m[0].length && !/^(category|tag|author|page|تصنيف|وسم)(\/|$)/i.test(path.slice(m.index + m[0].length));
   };
@@ -795,6 +811,7 @@ function analyze(R, rawPages) {
   const E = R.entity;
   // Google asks a LocalBusiness for a name and an address, an Organization for nothing. Markup with gaps is never worse than no markup, so one finding takes points.
   if (!E.found) siteWide('no_entity_schema');
+  else if (E.broken) { /* schema_errors says it */ }
   else if (!E.local) siteWide('org_not_local');
   else if (!E.microdata) {
     const miss = []; if (!E.named) miss.push('name'); if (!E.address) miss.push('address'); if (!E.telephone) miss.push('telephone'); const small = !miss.length; if (!E.hours) miss.push('openingHours'); if (!E.geo) miss.push('geo');

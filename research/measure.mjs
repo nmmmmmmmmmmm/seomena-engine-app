@@ -74,6 +74,9 @@ export function falseAlarmReport({ label, F, date }) {
     '| Rule | Fired on | Checked | False alarms | 95% interval |', '| --- | --- | --- | --- | --- |', ...F.rules.map((r) => `| \`${r.rule}\` | ${r.fired} sites | ${r.n}${r.unclear ? ` (+${r.unclear} unclear)` : ''} | ${r.k} (${pct(r.rate)}) | ${pct(r.low)} to ${pct(r.high)} |`), ''].join('\n');
 }
 
+/** An address this engine wants to read and the old one only asked for with HEAD has no page in the recording. That is a gap of the recording, not "the website refused our checker". */
+export const notRecorded = (result, missing) => { const gone = new Set(missing.map((m) => m.replace(/^\w+ /, ''))); const asked = result.issues.find((i) => i.id === 'pages_unchecked'); return asked && asked.examples.some((u) => gone.has(u)) ? ['pages_unchecked'] : []; };
+
 /** Every saved website of one folder, played to this engine. The new folder has the same shape, so every measurement works on it. */
 export async function replayAll({ from, to, areas = ['audits'], onLine = () => {} }) {
   const S = createStore(from); const T = createStore(to); let n = 0;
@@ -83,7 +86,7 @@ export async function replayAll({ from, to, areas = ['audits'], onLine = () => {
     for (const row of rows) {
       if (!row.ok) { out.push(row); continue; } const file = (f) => `${area}/${fileName(row.host)}.${f}`; const { result, missing } = await replayAudit(recordingOf(S, file, row));
       const answers = S.readJsonl(file('answers.jsonl.gz')); const kept = (row.notMeasured || []).filter((id) => ['pages_error', 'broken_links'].includes(id)); // an address that failed then and worked a moment later
-      T.gz(file('result.json.gz'), result); out.push({ ...row, engine: result.version, pages: result.crawl.fetched, scores: result.scores, grade: result.grade, issues: result.issues.length, notMeasured: [...new Set([...notMeasured(answers, result), ...kept])], missing: missing.length, missingFirst: missing.slice(0, 5) }); onLine(`${++n}: ${row.host}`);
+      T.gz(file('result.json.gz'), result); out.push({ ...row, engine: result.version, pages: result.crawl.fetched, scores: result.scores, grade: result.grade, issues: result.issues.length, notMeasured: [...new Set([...notMeasured(answers, result), ...kept, ...notRecorded(result, missing)])], missing: missing.length, missingFirst: missing.slice(0, 5) }); onLine(`${++n}: ${row.host}`);
     }
     T.json(`${area}/index.json`, out);
   }
