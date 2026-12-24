@@ -64,10 +64,11 @@ test('a website that does not open: the reason in plain words, and no https is a
   await assert.rejects(run(() => { throw fail('UNABLE_TO_GET_ISSUER_CERT_LOCALLY'); }), /cannot be checked: .*filter on this internet connection.*UNABLE_TO_GET_ISSUER_CERT_LOCALLY/);
   await assert.rejects(run(() => { throw fail('CERT_HAS_EXPIRED'); }), /certificate has expired/); await assert.rejects(run(() => { throw fail('ENOTFOUND'); }), /no website exists at this address/);
   const R = await run((u) => { if (u.protocol === 'https:') throw fail('ECONNREFUSED'); return u.pathname === '/' ? Object.defineProperty(new Response(html, { headers: { 'content-type': 'text/html' } }), 'url', { value: u.href }) : new Response('no', { status: 404 }); });
+  assert.ok(R.issues.every((i) => !/\{\w\}/.test(i.en + i.ar + i.fixEn + i.fixAr)), 'no gap left in a text');
   assert.equal(R.site.https, false); assert.ok(R.issues.some((i) => i.id === 'not_https' && i.sev === 'critical')); assert.ok(R.scores.overall <= 40);
   // The certificate is only good for the name without www, and http leads there.
   const at = (u, body, type = 'text/html', status = 200) => Object.defineProperty(new Response(body, { status, headers: { 'content-type': type } }), 'url', { value: u }); globalThis.fetch = async (x) => { const u = new URL(x); if (u.host === 'www.clinic.example' && u.protocol === 'https:') throw fail('ERR_TLS_CERT_ALTNAME_INVALID'); return u.pathname === '/' ? at('https://clinic.example/', html) : at(u.href, 'no', 'text/html', 404); };
-  try { const W = await runAudit({ url: 'https://www.clinic.example/', psi: false, delay: 0, maxPages: 3 }, { runtime: 'node', parse }); assert.equal(W.site.final, 'https://clinic.example/'); assert.ok(!W.issues.some((i) => i.id === 'not_https')); } finally { globalThis.fetch = real; }
+  try { const W = await runAudit({ url: 'https://www.clinic.example/', psi: false, delay: 0, maxPages: 3 }, { runtime: 'node', parse }); assert.equal(W.site.final, 'https://clinic.example/'); assert.ok(!W.issues.some((i) => i.id === 'not_https')); const w = W.issues.find((i) => i.id === 'host_certificate'); assert.equal(w.sev, 'medium'); assert.match(w.en, /www\.clinic\.example/); assert.match(w.fixEn, /redirect it to clinic\.example/); } finally { globalThis.fetch = real; }
 });
 
 test('robots.txt: a rule about an Arabic address holds in every spelling', async () => {

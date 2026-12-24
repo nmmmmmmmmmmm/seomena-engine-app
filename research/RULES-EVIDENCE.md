@@ -205,6 +205,14 @@ Things to know: Google Search grounding on current Gemini models needs the paid 
 - Google Business Profile API: only for profiles the signed-in account owns or manages, and only after Google approves the project.
 - OpenStreetMap Overpass: one query for clinics in Amman is within the usage rules (ODbL licence, credit required).
 
+## Rules added after this research
+
+| Rule | Level | Why | Source |
+| --- | --- | --- | --- |
+| `robots_error` | high | robots.txt answers with a server error | Google, robots.txt specification, see R1 |
+| `pages_unchecked` | info | The site refused our checker or did not answer: not an error of the site | our own rule, 23 Dec 2026 |
+| `host_certificate` | medium | The other form of the address (with or without www) has no valid certificate, so a browser stops there with a warning | [web.dev, Enable HTTPS on your servers](https://web.dev/articles/enable-https), 17 Apr 2024: every host name needs the right certificate. Read on 24 Dec 2026. Seen on 1 of 24 clinic websites that day |
+
 ## Not verified (main points)
 
 - Request formats for the new AI models (no live call was made).

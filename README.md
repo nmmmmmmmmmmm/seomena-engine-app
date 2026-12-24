@@ -40,7 +40,7 @@ Every key has a **Test** button. Engines without a key are shown off on the AI v
 
 ## Audit: what the score says and what it does not
 - The score is about the website only: 100 means we found nothing to fix, not that the website ranks. Google decides local results by relevance, distance and prominence ([Google](https://support.google.com/business/answer/7091)), so a clean website can stand low and a weak one high.
-- 72 rules (`engine/src/engine.js`), each with a verdict and its sources in [`research/RULES-EVIDENCE.md`](research/RULES-EVIDENCE.md). 24 of them are notes: they are shown and take no points, because no source shows that they matter (for example `llms.txt`, a blog, quotes, statistics, the length of a title).
+- 73 rules (`engine/src/engine.js`), each with a verdict and its sources in [`research/RULES-EVIDENCE.md`](research/RULES-EVIDENCE.md). 24 of them are notes: they are shown and take no points, because no source shows that they matter (for example `llms.txt`, a blog, quotes, statistics, the length of a title).
 - A critical finding (the home page is hidden from Google, no HTTPS) holds the score at 40 or less, whatever the other parts say.
 - A refusal or a time-out is "could not check", not an error of the website. A server error is asked a second time first.
 - **Speed not measured** is written next to every score that has no speed part. Scores are only compared, and only drawn in one line on Home, when they come from the same rule set and the same parts (`engine/src/scoring.js`).

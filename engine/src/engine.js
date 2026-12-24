@@ -470,6 +470,7 @@ async function checkHosts(fu, env, homeHtml = '') {
   const alt = fu.host.startsWith('www.') ? fu.host.slice(4) : 'www.' + fu.host;
   const r2 = await fetchPage(fu.protocol + '//' + alt + '/', env, { manual: true, timeout: 12000 });
   out.altHost = alt; out.altStatus = r2.status; out.altRedirects = r2.status >= 300 && r2.status < 400;
+  out.altWarning = fu.protocol === 'https:' && ['ERR_TLS_CERT_ALTNAME_INVALID', 'CERT_HAS_EXPIRED'].includes(r2.code); // a browser stops at a warning page there
   // The other host counts only when it shows the same website, not the parking page of the hosting company.
   out.altSame = !titleOf(r2.body) || !titleOf(homeHtml) || titleOf(r2.body) === titleOf(homeHtml);
   const canon = /<link[^>]+rel=["']?canonical[^>]*>/i.exec(r2.body || ''); const to = canon ? cleanUrl(((/href=["']?([^"'\s>]+)/i.exec(canon[0]) || [])[1] || ''), fu.protocol + '//' + alt + '/') : null;
@@ -501,6 +502,7 @@ export const RULES = {
   // technical
   not_https: ['tech', 'critical', 'site', 2, 'Site is not served over HTTPS', 'الموقع لا يعمل عبر HTTPS (اتصال غير آمن)', 'Install an SSL certificate and redirect all http:// addresses to https://. Chrome asks visitors before it opens a public site without HTTPS.', 'فعّل شهادة SSL وحوّل جميع روابط http إلى https. يسأل متصفح كروم الزائر قبل فتح أي موقع عام بدون HTTPS.'],
   http_no_redirect: ['tech', 'medium', 'site', 1, 'The http:// version does not redirect to https://', 'نسخة http لا تتحول تلقائياً إلى https', 'Add a permanent 301 redirect from http to https.', 'أضف تحويلاً دائماً 301 من http إلى https.'],
+  host_certificate: ['tech', 'medium', 'site', 1, 'A security warning appears at {x}', 'يظهر تحذير أمني عند فتح {x}', 'The security certificate is not valid for this form of the address, so browsers stop visitors with a warning. Ask the hosting company to include it in the certificate and to redirect it to {y}.', 'شهادة الأمان غير صالحة لهذا الشكل من العنوان، فيوقف المتصفح الزائر بتحذير. اطلب من شركة الاستضافة إضافته إلى الشهادة وتحويله إلى {y}.'],
   host_duplicate: ['tech', 'low', 'site', 1, 'Both {x} and {y} open the site (duplicate versions)', 'الموقع يفتح بنسختين ({x} و{y}) مما يكرر المحتوى', 'Redirect one version to the other with a 301 and use one version in all links.', 'حوّل إحدى النسختين إلى الأخرى بتحويل 301 واستخدم نسخة واحدة في كل الروابط.'],
   robots_missing: ['tech', 'info', 'site', 1, 'No robots.txt file (optional)', 'لا يوجد ملف robots.txt (اختياري)', 'Optional. Without it Google may read the whole site. The file is a good place to name the sitemap.', 'اختياري. بدونه يمكن لجوجل قراءة الموقع كله. يفيد الملف في ذكر رابط خريطة الموقع.'],
   robots_error: ['tech', 'high', 'site', 2, 'robots.txt answers with a server error ({x})', 'ملف robots.txt يعطي خطأ من الخادم ({x})', 'Make robots.txt answer with status 200, or 404 if you have none. After a server error Google stops crawling the site for the first 12 hours, then uses its last copy for up to 30 days.', 'اجعل ملف robots.txt يعطي الحالة 200، أو 404 إذا لم يكن لديك ملف. عند خطأ الخادم توقف جوجل الزحف إلى الموقع أول 12 ساعة، ثم تعتمد آخر نسخة لديها لمدة تصل إلى 30 يوماً.'],
@@ -591,7 +593,7 @@ const fill = (s, v) => s.replace(/\{(\w)\}/g, (_, k) => (v[k] != null ? v[k] : '
 /** One finding. sev: another level than the rule's own. variant: another text, see VARIANTS. */
 export function makeIssue(id, vars = {}, { sev, variant } = {}) {
   const r = RULES[id]; const x = variant ? VARIANTS[id + ':' + variant] : r.slice(4);
-  return { id, cat: r[0], sev: sev || r[1], scope: r[2], effort: r[3], count: 1, share: 1, ...(variant ? { variant } : {}), vars, en: fill(x[0], vars), ar: fill(x[1], vars), fixEn: x[2], fixAr: x[3], examples: [] };
+  return { id, cat: r[0], sev: sev || r[1], scope: r[2], effort: r[3], count: 1, share: 1, ...(variant ? { variant } : {}), vars, en: fill(x[0], vars), ar: fill(x[1], vars), fixEn: fill(x[2], vars), fixAr: fill(x[3], vars), examples: [] };
 }
 
 function analyze(R, rawPages) {
@@ -612,6 +614,7 @@ function analyze(R, rawPages) {
   // technical
   if (!R.site.https) add(hc && hc.httpsWorks ? 'http_no_redirect' : 'not_https');
   if (hc && R.site.https && hc.httpOpens) add('http_no_redirect');
+  if (hc && hc.altWarning) add('host_certificate', null, { x: hc.altHost, y: R.site.host });
   if (hc && hc.altStatus >= 200 && hc.altStatus < 300 && hc.altSame !== false) add('host_duplicate', null, { x: R.site.host, y: hc.altHost }, hc.altCanonical === 'main' ? 'info' : hc.altCanonical === 'none' ? 'medium' : 'low');
   if (R.robots.error) add('robots_error', null, { x: R.robots.error }); else if (!R.robots.found && !R.robots.unknown) add('robots_missing');
   if (R.robots.blocksAll) add('robots_blocks_all');
