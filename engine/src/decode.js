@@ -32,9 +32,15 @@ export async function bodyText(res) {
   return decodeBytes(await res.arrayBuffer(), (res.headers && res.headers.get('content-type')) || '').text;
 }
 
-// HTML allows leaving out <html>, <head> and <body>, and some websites print a script or a PHP warning in front of them, or a chat box behind
-// them. A browser copes with that; the parser used outside a browser then loses that text, or finds no text at all. wholePage() puts the outer
-// tags where a browser would and leaves every ordinary page exactly as it is. Tags inside comments and scripts (old "if IE" lines) do not count.
+// HTML makes no difference between hrefLang and hreflang, or HREF and href; the parser used outside a browser does. React writes hrefLang
+// and dateTime, and old pages write every name in capitals. Only names change here, never a value.
+const TAG = /<[a-z](?:[^<>"']|"[^"]{0,9000}"|'[^']{0,9000}')*>/gi;
+const NAMED = /([^\s"'<>/=]+)(\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'<>`]+))?/g;
+const lowerNames = (s) => s.replace(TAG, (tag) => { const at = tag.search(/[\s"'/]/); if (at < 0 || !/[A-Z]/.test(tag.slice(at))) return tag; return tag.slice(0, at) + tag.slice(at).replace(NAMED, (m, name, value = '') => name.toLowerCase() + value); });
+
+// HTML allows leaving out <html>, <head> and <body>, and some websites print a script or a PHP warning in front of them, between them, or a chat
+// box behind them. A browser copes with that; the parser used outside a browser then loses that text, or finds no text at all. wholePage() puts
+// the outer tags where a browser would and leaves every ordinary page as it is. Tags inside comments and scripts (old "if IE" lines) do not count.
 const OUTER = /<\/?(?:html|head|body)\b[^>]{0,4000}>|<!doctype[^>]{0,4000}>|<\?xml[^>]{0,400}>/gi;
 /** Comments, and elements whose content is not page structure, as [start, end, name]. One pass, so a broken page costs no extra time. */
 function quietParts(s) {
@@ -47,16 +53,17 @@ function quietParts(s) {
   return out;
 }
 export function wholePage(html) {
-  const s = String(html == null ? '' : html).replace(/^\uFEFF/, ''); if (!/<[a-z]/i.test(s)) return s;
+  const plain = String(html == null ? '' : html).replace(/^\uFEFF/, ''); if (!/<[a-z]/i.test(plain)) return plain; const s = lowerNames(plain);
   const quiet = quietParts(s); let loud = ''; let at = 0; for (const [a, b] of quiet) { loud += s.slice(at, a) + ' '.repeat(b - a); at = b; } loud += s.slice(at); // same length, so positions fit both
   const tags = [...loud.matchAll(OUTER)].map((m) => ({ i: m.index, end: m.index + m[0].length, text: m[0], name: (/^<([!?]?\/?[a-z]+)/i.exec(m[0]) || [])[1].toLowerCase() }));
   const all = (n) => tags.filter((t) => t.name === n); const root = all('html')[0]; const head = all('head')[0]; const body = all('body')[0]; const headEnd = all('/head')[0];
   const inner = (a, b) => { let out = ''; let k = a; for (const t of tags) if (t.i >= a && t.end <= b) { out += s.slice(k, t.i); k = t.end; } return out + s.slice(k, Math.max(k, b)); };
   const seen = (a, b) => { let k = a; let t = ''; for (const x of tags) if (x.i >= a && x.end <= b) { t += loud.slice(k, x.i); k = x.end; } return (t + loud.slice(k, Math.max(k, b))).trim() !== ''; }; // anything but comments, scripts and outer tags?
-  const early = root && (seen(0, root.i) || quiet.some(([a, , n]) => a < root.i && n !== 'comment')); const last = tags.filter((t) => t.name === '/body').at(-1);
-  if (root && head && body && root.i < head.i && head.i < body.i && !early && all('html').length === 1 && all('body').length === 1 && !(last && seen(last.end, s.length))) return s;
+  const filled = (a, b) => seen(a, b) || quiet.some(([x, , n]) => x >= a && x < b && n !== 'comment'); const last = all('/body').at(-1); const once = (...names) => names.every((n) => all(n).length === 1);
+  if (root && head && body && root.i < head.i && head.i < body.i && once('html', 'body') && !filled(0, root.i) && !filled(root.end, head.i) && !(headEnd && filled(headEnd.end, body.i))
+    && all('/body').length < 2 && all('/html').length < 2 && !(last && seen(last.end, s.length))) return s;
   const start = root && !(body && body.i < root.i) ? root.end : 0; let split = start;
-  if (body) split = body.i; else if (headEnd && headEnd.i >= start) split = headEnd.i;
+  if (headEnd && headEnd.i >= start && (!body || (headEnd.i < body.i && seen(headEnd.end, body.i)))) split = headEnd.i; else if (body) split = body.i;
   else for (;;) { // no tag says where the head ends: it ends with the first thing that cannot be in a head
     while (/\s/.test(s[split] || '')) split++; const q = quiet.find(([a, , n]) => a === split && n !== 'textarea' && n !== 'template'); if (q) { split = q[1]; continue; }
     const t = tags.find((x) => x.i === split); if (t) { split = t.end; continue; } const item = /<(?:meta|link|base)\b[^>]{0,8000}>/iy; item.lastIndex = split; const m = item.exec(s); if (!m) break; split += m[0].length;

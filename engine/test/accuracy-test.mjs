@@ -43,7 +43,16 @@ test('outer tags: an ordinary page stays as it is, a page without them is read a
   for (const h of [`<!doctype html><html lang="ar">${top}${main}</html>`, `<!doctype html><html lang="ar"><head>${top}</head>${main}`, `<html lang="ar">${top}<body>${main}`, `<script></script>\n<!doctype html><html lang="ar"><head>${top}</head><body>${main}</body></html>`, `<!doctype html><html lang="ar"><head>${top}</head><body><h1>H</h1> </body><body><p>one two</p></body></html>`]) assert.deepEqual(read(h), want, h.slice(0, 60));
   assert.equal(read(`<!doctype html>${top}${main}`).text, 'H one two'); assert.equal(read(`<br><b>Warning</b> <html lang="ar"><head>${top}</head><body>${main}</body></html>`).text, 'Warning H one two');
   assert.equal(read(`<html lang="ar"><head>${top}</head><body>${main}</body> <div>Call us</div></html>`).text, 'H one two Call us');
+  // Something between <head> and <body>, and an end tag in the middle: a browser reads on.
+  for (const h of [`<html lang="ar"><head>${top}</head><script>var a="<b C=1>"</script><body>${main}</body></html>`, `<html lang="ar"><head>${top}</head><noscript><iframe src="/x"></iframe></noscript><body>${main}</body></html>`, `<html lang="ar"><style>a{}</style><head>${top}</head><body>${main}</body></html>`, `<html lang="ar"><head>${top}</head><body><h1>H</h1> </body></html><p>one two</p></body></html>`]) assert.deepEqual(read(h), want, h.slice(0, 80));
+  assert.equal(read(`<html lang="ar"><head>${top}</head><div>Call us</div> <body>${main}</body></html>`).text, 'Call us H one two');
   assert.equal(wholePage(wholePage(top + main)), wholePage(top + main)); const t = Date.now(); for (const bad of ['<!-- ', '<script>', '<html ', '<title>', '<noscript>']) wholePage('<p>' + bad.repeat(30000)); assert.ok(Date.now() - t < 2000, 'a broken page costs no extra time');
+});
+
+test('names of attributes: capitals make no difference, values stay as they are', () => {
+  const d = new DOMParser().parseFromString(wholePage(`<!doctype html><HTML LANG="ar"><HEAD><TITLE>T</TITLE><META NAME="viewport" CONTENT="width=device-width"><link rel="alternate" hrefLang="en" href="/En"/></HEAD><BODY CLASS="Home"><A HREF="/Doctors/Lina?A=B" Title='Dr "Lina" X=Y > Z'>x</A><IMG SRC=/Logo.PNG ALT=Logo><time dateTime="2026-12-24">t</time></BODY></HTML>`), 'text/html');
+  assert.equal(d.documentElement.getAttribute('lang'), 'ar'); assert.equal(d.querySelector('meta[name=viewport]').getAttribute('content'), 'width=device-width'); assert.equal(d.querySelector('link[hreflang]').getAttribute('href'), '/En'); assert.equal(d.querySelector('a').getAttribute('href'), '/Doctors/Lina?A=B'); assert.equal(d.querySelector('a').getAttribute('title'), 'Dr "Lina" X=Y > Z');
+  assert.equal(d.querySelector('img').getAttribute('src'), '/Logo.PNG'); assert.equal(d.querySelector('time').getAttribute('datetime'), '2026-12-24'); assert.equal(d.body.getAttribute('class'), 'Home');
 });
 
 test('audit: a page in windows-1256 gives the same findings as in UTF-8', async () => {
