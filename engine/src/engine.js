@@ -279,10 +279,12 @@ function extractPage(doc, pageUrl, res, site) {
   const raw = (res.body || '').replace(/<script[^>]*ld\+json[^>]*>[\s\S]*?<\/script>/gi, '');
   if (!tel && /["'=(\s]tel:\s*\+?[\d(]/i.test(raw)) tel = 1;
   if (!wa && /wa\.me\\?\/\+?\d|whatsapp(?:\.com\\?\/send|:\/\/send)\\?\/?\?[^"'\s<>]{0,80}phone=|wa\.link\\?\/\w|class=["'][^"']*(joinchat|ht-ctc|qlwapp|nta[-_]wa|wa-chat|chaty|whatsapp-(chat|button|widget))|getbutton\.io|wati\.io|chaty_settings/i.test(raw)) wa = 1;
-  if (!map && /google\.[a-z.]+\/maps|maps\.google\.|maps\.googleapis\.com\/maps|maps\.app\.goo\.gl|goo\.gl\/maps|g\.page\//i.test(raw)) map = 1;
+  if (!map && /google\.[a-z.]+\/maps|maps\.google\.|maps\.googleapis\.com\/maps|maps\.app\.goo\.gl|goo\.gl\/maps|g\.page\/|\[GoogleMap\]|"GoogleMap"|widget-google_maps|wpgmza|class=["'][^"']*\b(google-?map|gmap|map-canvas)\b/i.test(raw)) map = 1; // Wix, Elementor and map plug-ins name the map and load it later
   p.about = ABOUT_LINK.test(safeDecode(u.pathname)) || Array.from(doc.querySelectorAll('a[href]')).some((a) => ABOUT_LINK.test(safeDecode(attr(a, 'href'))) || ABOUT_NAME.test(textOf(a)))
     || DOCTOR.test(p.title) || Array.from(doc.querySelectorAll('h1,h2,h3')).some((h) => ABOUT_NAME.test(textOf(h)) || DOCTOR.test(textOf(h)));
   p.blogLink = Array.from(doc.querySelectorAll('a[href]')).some((a) => BLOG_NAME.test(textOf(a)) || BLOG_PATH.test(safeDecode(attr(a, 'href')).replace(/^https?:\/\/[^/]*/i, '')));
+  p.fixed = /\bpage-id-\d+/.test(attr(doc.body || html, 'class')); // WordPress: a page, not a post
+  p._menu = Array.from(doc.querySelectorAll('nav a[href],header a[href],[role=navigation] a[href],[class*=menu] a[href]')).map((a) => cleanUrl(attr(a, 'href'), base)).filter(Boolean);
   p.intLinks = internal.size; p.extLinks = ext; p.tel = tel; p.wa = wa; p.map = map; p.hostMix = hostMix;
   // mixed content
   p.mixed = 0; p.mixedActive = 0; // browsers block scripts, styles and frames; images they switch to https
@@ -800,10 +802,11 @@ function analyze(R, rawPages) {
   if (indexable < 10 && R.crawl.complete) siteWide('few_pages', { x: indexable });
   const articleData = (p) => [...(p._top || [])].filter((o) => typesOf(o).some((t) => ARTICLE_TYPES.includes(t))); // markup of the page itself, not of an article it mentions
   // An article: a page inside a blog folder, or with the data of a post. Some plug-ins put "Article" on every page, the home page too: then it proves nothing.
-  const isRoot = (p) => /^\/((ar|en|arabic|english)([-_][a-z]{2})?\/?)?(index\.\w+)?(\?|$)/i.test(pathOf(p)); const everywhere = isRoot(home) && articleData(home).length > 0;
+  const isRoot = (p) => /^\/((ar|en|arabic|english)([-_][a-z]{2})?\/?)?(index\.\w+)?(\?|$)/i.test(pathOf(p)); const everywhere = isRoot(home) && articleData(home).length > 0; const menu = new Set((home._menu || []).map(keyOf));
   const isArticle = (p) => {
     if (isRoot(p) || p.list || PAGED.test(p.url) || [...(p._top || [])].some((o) => typesOf(o).some((t) => LIST_TYPES.includes(t)))) return false; const data = articleData(p); if (data.length > 1) return false;
-    if (data.length === 1 && (!everywhere || typesOf(data[0]).some((t) => POST_TYPES.includes(t)))) return true;
+    // "Article" alone also stands on pages: then it counts only outside the main menu, and not where WordPress says it is a page.
+    if (data.length === 1 && (typesOf(data[0]).some((t) => POST_TYPES.includes(t)) || !(everywhere || p.fixed || menu.has(keyOf(p.url)) || menu.has(me(p))))) return true;
     const path = pathOf(p); const m = BLOG_PATH.exec(path); return !!m && path.length > m.index + m[0].length && !/^(category|tag|author|page|تصنيف|وسم)(\/|$)/i.test(path.slice(m.index + m[0].length));
   };
   if (!pages.some((p) => isArticle(p) || p.blogLink || BLOG_PATH.test(pathOf(p)))) siteWide('no_blog');
