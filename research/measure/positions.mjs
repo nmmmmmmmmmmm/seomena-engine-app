@@ -30,7 +30,7 @@ export function scoreSearch(serp, pages) {
   if (read.length >= 3) {
     const model = buildModel({ keyword: serp.q, pages: read.map((r) => r.page) });
     const S = competitorScores(model, read.map((r) => r.page), { keyword: serp.q }).rows; // same pages, same order
-    read.forEach((r, i) => { r.content = S[i].score; r.seo = S[i].seo; r.ai = S[i].ai; });
+    read.forEach((r, i) => { r.content = S[i].score; r.seo = S[i].seo; r.ai = S[i].ai; r.shares = S[i].shares; });
   }
   const rho = Object.fromEntries(SCORES.map((k) => { const use = read.filter((r) => r[k] != null); return [k, use.length >= 4 ? spearman(use.map((r) => -r.rank), use.map((r) => r[k])) : null]; }));
   return { n: serp.n, q: serp.q, group: serp.group, set: serp.set, results: top.length, read: read.length, rho, rows: rows.map(({ page, ...r }) => r) };

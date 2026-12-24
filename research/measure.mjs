@@ -1,5 +1,6 @@
 // Measures the engine against the saved real data. No network, no keys: it only reads research/data (or --data=...).
 //   node research/measure.mjs scores --label=baseline     scores against positions, audits, keywords, location check
+//   node research/measure.mjs weights --label=baseline    looks for better weights of the Content Score on 28 searches, judges them on 12
 //   node research/measure.mjs draw                         draws the 150 findings to check by hand (research/checks/findings.json)
 //   node research/measure.mjs false-alarms --label=baseline   counts the verdicts written into that file
 //   node research/measure.mjs replay --data=<folder> --to=<new folder>   plays the saved websites to the engine as it is now
@@ -19,6 +20,7 @@ import { positions, SCORES } from './measure/positions.mjs';
 import { keywords } from './measure/keywords.mjs';
 import { audits, PARTS } from './measure/audits.mjs';
 import { compare, compareReport } from './measure/compare.mjs';
+import { calibrate, calibrationReport } from './measure/calibrate.mjs';
 import { replayAudit } from './lib/replay.mjs';
 import { notMeasured, recordingOf } from './lib/audits.mjs';
 
@@ -91,9 +93,9 @@ export async function replayAll({ from, to, areas = ['audits'], onLine = () => {
 export async function main(argv = process.argv.slice(2)) {
   const opt = (n, d) => { const a = argv.find((x) => x.startsWith(`--${n}=`)); return a ? a.slice(n.length + 3) : d; };
   const cmd = argv.find((a) => !a.startsWith('--')); const label = opt('label', 'baseline'); const checks = opt('checks', join(here, 'checks')); const out = opt('out', join(here, 'results')); const dir = opt('data', join(here, 'data'));
-  if (!['scores', 'draw', 'false-alarms', 'replay', 'compare'].includes(cmd)) { console.log('Use: node research/measure.mjs scores | draw | false-alarms | replay | compare'); return 2; }
+  if (!['scores', 'weights', 'draw', 'false-alarms', 'replay', 'compare'].includes(cmd)) { console.log('Use: node research/measure.mjs scores | weights | draw | false-alarms | replay | compare'); return 2; }
   if (cmd === 'replay') { const to = opt('to', ''); if (!to || !existsSync(join(dir, 'audits', 'index.json'))) { console.log('Say which folder with saved audits to read (--data) and where to write (--to).'); return 2; } const n = await replayAll({ from: dir, to, areas: opt('areas', 'audits').split(','), onLine: (s) => console.log(s) }); console.log(`${n} websites played to engine ${ENGINE}: ${to}`); return 0; }
-  if (!existsSync(join(dir, cmd === 'scores' ? 'serps.json' : join('audits', 'index.json')))) { console.log(`No collected data in ${dir}. Run research/collect.cmd first.`); return 1; }
+  if (!existsSync(join(dir, ['scores', 'weights'].includes(cmd) ? 'serps.json' : join('audits', 'index.json')))) { console.log(`No collected data in ${dir}. Run research/collect.cmd first.`); return 1; }
   const data = loadData(dir, checks); mkdirSync(out, { recursive: true }); mkdirSync(checks, { recursive: true });
   const save = (name, value, md) => { writeFileSync(join(out, `${label}.${name}.json`), JSON.stringify(value, null, 1)); writeFileSync(join(out, `${label}.${name}.md`), md); console.log(md); };
   if (cmd === 'draw') {
@@ -106,7 +108,9 @@ export async function main(argv = process.argv.slice(2)) {
     const other = loadData(opt('with', ''), checks); const extra = new Map(other.rows.map((r) => [r.host, r.missing || 0])); const C = compare(data.results, other.results.map((r) => ({ ...r, missing: extra.get(r.host) })));
     save('compare', C, compareReport(C, { label, enginesBefore: [...new Set(data.rows.map((r) => r.engine).filter(Boolean))].join(', '), engineAfter: [...new Set(other.rows.map((r) => r.engine).filter(Boolean))].join(', '), date: [...new Set(data.rows.map((r) => (r.startedAt || '').slice(0, 10)).filter(Boolean))].sort().join(', ') })); return 0;
   }
-  const P = positions(data.serps, data.pages); const K = keywords(data.serps, { autocomplete: readJson(join(here, 'autocomplete-jo-2026-12-23.json')), opr: data.opr, kinds: data.kinds }); const A = audits(data.rows); const L = locationCheck(data.serps, data.repeats);
+  const P = positions(data.serps, data.pages);
+  if (cmd === 'weights') { const C = calibrate(P.searches.map((s) => ({ n: s.n, set: s.set, rows: s.rows.filter((r) => r.shares).map((r) => ({ rank: r.rank, shares: r.shares })) }))); save('weights', C, calibrationReport(C, { label, engine: ENGINE, date: [...new Set(data.serps.map((s) => s.at.slice(0, 10)))].sort().join(', ') })); return 0; }
+  const K = keywords(data.serps, { autocomplete: readJson(join(here, 'autocomplete-jo-2026-12-23.json')), opr: data.opr, kinds: data.kinds }); const A = audits(data.rows); const L = locationCheck(data.serps, data.repeats);
   save('scores', { label, engine: ENGINE, positions: P, keywords: K, audits: A, location: L }, scoresReport({ label, data, P, K, A, L })); return 0;
 }
 

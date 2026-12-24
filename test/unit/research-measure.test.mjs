@@ -11,6 +11,9 @@ import { todaysVerdict, demandSignals, realTop, keywords } from '../../research/
 import { audits } from '../../research/measure/audits.mjs';
 import { compare, compareReport } from '../../research/measure/compare.mjs';
 import { mix, merge } from '../../research/blind.mjs';
+import { calibrate, calibrationReport, shape, meanRho } from '../../research/measure/calibrate.mjs';
+import { CONTENT_WEIGHTS, combine } from '../../engine/src/score.js';
+import { seeded } from '../../research/lib/sites.mjs';
 import { knownProblems } from '../../research/measure/known-problems.mjs';
 import { locationCheck, loadData, main } from '../../research/measure.mjs';
 import W from '../helpers/research-web.cjs';
@@ -173,4 +176,22 @@ test('comparison of two engines: a website without a score does not pull the ran
   const r = (host, score, sev) => ({ host, notMeasured: [], result: { grade: score == null ? null : 'B', scores: { overall: score }, issues: [{ id: 'x', sev }] } });
   const C = compare([r('a.example', 70, 'high'), r('b.example', 80, 'high'), r('c.example', 90, 'low')], [r('a.example', 60, 'low'), r('b.example', null, 'info'), r('c.example', 95, 'low')]);
   assert.deepEqual([C.after.low, C.after.high, C.after.median, C.after.unread], [60, 95, 77.5, 1]); const md = compareReport(C, { label: 't', enginesBefore: '1', engineAfter: '2', date: '2026-12-24' }); assert.match(md, /\| b\.example \| 80 B \| no score \|/); assert.ok(!/null/.test(md));
+});
+
+// Made-up searches: `drive` says which part of the score really moves the made-up positions, `noise` how much chance is in them.
+const PARTS_OF_SCORE = ['terms', 'structure', 'headings', 'placement', 'upfront', 'facts', 'evidence'];
+const madeUp = ({ drive, noise, seed = 5, count = 40 }) => { const rnd = seeded(seed); return Array.from({ length: count }, (_, i) => { const pages = Array.from({ length: 9 }, () => { const shares = Object.fromEntries(PARTS_OF_SCORE.map((k) => [k, rnd()])); return { shares, pull: (drive ? shares[drive] : 0) + noise * rnd() }; }).sort((a, b) => b.pull - a.pull); return { n: i + 1, set: i % 10 < 3 ? 'test' : 'tune', rows: pages.map((p, k) => ({ rank: k + 1, shares: p.shares })) }; }); };
+
+test('weights: found on the searches for tuning, taken only when they win on the ones set aside', () => {
+  const clear = calibrate(madeUp({ drive: 'facts', noise: 0.4 }), { starts: 2, steps: 80 }); assert.equal(clear.take, true); assert.deepEqual([clear.tune, clear.test], [28, 12]); assert.ok(clear.onTest.after > clear.onTest.before + 0.2 && clear.onTest.gain.low > 0); const share = (W) => (1 - W.seoShare) * W.ai.facts; assert.ok(share(clear.found) > share(CONTENT_WEIGHTS));
+  // Positions that come from chance alone: whatever was found, the decision follows the 12, and the report says that the sample shows nothing.
+  for (const seed of [1, 2, 3]) { const C = calibrate(madeUp({ drive: null, noise: 1, seed }), { starts: 2, steps: 60 }); assert.equal(C.take, C.onTest.after > C.onTest.before && JSON.stringify(C.found) !== JSON.stringify(CONTENT_WEIGHTS)); const md = calibrationReport(C, { label: 't', engine: 'x', date: 'd' }); assert.match(md, C.take ? /new weights are taken/ : /Today's weights stay/); if (C.onTest.gain.low <= 0) assert.match(md, /includes 0: this sample does not show a real difference/); assert.match(md, /no proof that the score predicts rankings/); }
+  const W = clear.found; assert.equal(Object.values(W.seo).reduce((a, x) => a + x, 0), 100); assert.equal(Object.values(W.ai).reduce((a, x) => a + x, 0), 100); assert.ok([...Object.values(W.seo), ...Object.values(W.ai)].every((x) => x >= 0 && x % 5 === 0));
+  assert.deepEqual(calibrate(madeUp({ drive: 'facts', noise: 0.4 }), { starts: 2, steps: 80 }).found, W, 'the same data gives the same weights');
+  const few = calibrate(madeUp({ drive: 'facts', noise: 0.4, count: 12 })); assert.equal(few.enough, false); assert.match(calibrationReport(few, { label: 't' }), /Not measured/);
+});
+
+test('weights: the seven numbers and the shape in the engine say the same, a missing part is left out', () => {
+  const v = [0.3, 0.12, 0.09, 0.09, 0.4 * 35 / 90, 0.4 * 35 / 90, 0.4 * 20 / 90]; const W = shape(v); assert.ok(Math.abs(W.seoShare - 0.6) < 1e-9 && Math.abs(W.seo.terms - 50) < 1e-9 && Math.abs(W.ai.facts - 35) < 1e-9); assert.deepEqual(shape(v, { step: 5 }), CONTENT_WEIGHTS);
+  const full = Object.fromEntries(PARTS_OF_SCORE.map((k) => [k, 1])); assert.equal(Math.round(combine(full).score), 100); const { facts, ...without } = full; assert.equal(Math.round(combine(without).ai), 100); assert.equal(facts, 1); assert.equal(meanRho([], CONTENT_WEIGHTS), null);
 });

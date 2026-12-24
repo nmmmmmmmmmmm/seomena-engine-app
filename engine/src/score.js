@@ -11,6 +11,14 @@ import { stems, stemSeq, countPhrase, sentences, wordCount, tokenize, keyOf, rea
 import { buildModel } from './terms.js';
 
 export const SCORE_VERSION = '1.0';
+/** Points of every part, set by hand after the research above. research/measure/calibrate.mjs checks them against real Google positions:
+ *  they change only when other weights do better on searches that were not used to find them. */
+export const CONTENT_WEIGHTS = { seo: { terms: 50, structure: 20, headings: 15, placement: 15 }, ai: { upfront: 35, facts: 35, evidence: 20, fanout: 10 }, seoShare: 0.6 };
+/** The two halves and the score from the share (0 to 1) each part reached. A part that does not apply is missing and the rest is rescaled. */
+export function combine(shares, W = CONTENT_WEIGHTS) {
+  const half = (w) => { let got = 0; let max = 0; for (const k of Object.keys(w)) if (shares[k] != null) { got += w[k] * shares[k]; max += w[k]; } return max ? (100 * got) / max : 0; };
+  const seo = half(W.seo); const ai = half(W.ai); return { seo, ai, score: W.seoShare * seo + (1 - W.seoShare) * ai };
+}
 const TIER_W = { core: 1, strong: 0.8, extra: 0.5 };
 
 /** Count ranges for each term, scaled to a target length (default: middle of the recommended word range). */
@@ -45,6 +53,7 @@ const share = (need, have) => (need.length ? need.filter((x) => have.has(x)).len
  * @param {object} [o] { aiFacts: [{fact, terms[], numeric}], fanout: { items:[{status}] }, url }
  */
 export function scoreDraft(model, D, o = {}) {
+  const W = CONTENT_WEIGHTS;
   const targets = termTargets(model);
   const blockSeqs = D.blocks.map((b) => stemSeq(b.text));
   const counts = targets.map((t) => blockSeqs.reduce((a, s) => a + countPhrase(s, t.key), 0));
@@ -59,18 +68,18 @@ export function scoreDraft(model, D, o = {}) {
     wSum += w; wGot += w * cr;
     return { term: t.term, key: t.key, count: c, min: t.min, max: t.max, tier: t.tier, primary: !!t.primary, inHeadings: t.hdf > 0, status: c === 0 ? 'missing' : c < t.min ? 'low' : c > t.max ? 'over' : 'ok', credit: Math.round(cr * 100) / 100 };
   });
-  const termsPts = 50 * (wSum ? wGot / wSum : 0);
+  const termsShare = wSum ? wGot / wSum : 0;
 
   const S = model.structure;
   const st = { words: D.words, headings: D.headings.length, paragraphs: D.paragraphs, images: D.images };
-  const structurePts = 8 * credit(st.words, S.words) + 5 * credit(st.headings, S.headings) + 4 * credit(st.paragraphs, S.paragraphs) + 3 * credit(st.images, S.images);
+  const structureShare = (8 * credit(st.words, S.words) + 5 * credit(st.headings, S.headings) + 4 * credit(st.paragraphs, S.paragraphs) + 3 * credit(st.images, S.images)) / 20;
 
   const h1Stems = new Set(stems(D.h1));
   const subStems = new Set(stems(D.headings.map((h) => h.text).join(' ')));
   const hTop = model.headingTerms.slice(0, 10);
   const headingTermsUsed = hTop.filter((h) => h.key.split(' ').every((p) => subStems.has(p) || h1Stems.has(p)));
   const h1Share = share(kwStems, h1Stems);
-  const headingsPts = 5 * (h1Share === 1 ? 1 : h1Share >= 0.5 ? 0.5 : 0) + 3 * (kwStems.some((x) => subStems.has(x)) ? 1 : 0) + 7 * (hTop.length ? headingTermsUsed.length / hTop.length : 1);
+  const headingsShare = (5 * (h1Share === 1 ? 1 : h1Share >= 0.5 ? 0.5 : 0) + 3 * (kwStems.some((x) => subStems.has(x)) ? 1 : 0) + 7 * (hTop.length ? headingTermsUsed.length / hTop.length : 1)) / 15;
 
   const firstWords = D.bodyText.split(/\s+/).slice(0, 100).join(' ');
   const place = [];
@@ -82,9 +91,8 @@ export function scoreDraft(model, D, o = {}) {
   const slug = (() => { try { return decodeURIComponent(new URL(o.url || D.url).pathname).replace(/[-_/]+/g, ' '); } catch { return ''; } })();
   if (slug.trim()) place.push([3, share(kwStems, new Set(stems(slug)))]);
   const placePossible = place.reduce((a, [p]) => a + p, 0);
-  const placementPts = 15 * (placePossible ? place.reduce((a, [p, c]) => a + p * c, 0) / placePossible : 0);
-
-  const seo = termsPts + structurePts + headingsPts + placementPts;
+  const placementShare = placePossible ? place.reduce((a, [p, c]) => a + p * c, 0) / placePossible : 0;
+  const shares = { terms: termsShare, structure: structureShare, headings: headingsShare, placement: placementShare };
 
   // ---- AI search half ----
   const parts = [];
@@ -93,8 +101,7 @@ export function scoreDraft(model, D, o = {}) {
   const answerSignal = /\d/.test(fp) || /\s(هو|هي|يعني|تعني|عبارة عن)\s|\b(is|are|means|costs?|takes?)\b/i.test(` ${fp} `) || (model.signals.priceShare >= 0.4 && D.hasPrice);
   const factTerms = (model.factTopics.length ? model.factTopics : model.headingTerms).slice(0, 5);
   const introFacts = factTerms.length ? factTerms.filter((f) => f.key.split(' ').every((p) => introStems.has(p))).length / factTerms.length : 1;
-  const upfront = 10 * share(kwStems, introStems) + 5 * (fpWords ? credit(fpWords, [25, 90]) : 0) + 10 * (answerSignal ? 1 : 0) + 10 * introFacts;
-  parts.push({ id: 'upfront', max: 35, got: upfront });
+  parts.push({ id: 'upfront', share: (10 * share(kwStems, introStems) + 5 * (fpWords ? credit(fpWords, [25, 90]) : 0) + 10 * (answerSignal ? 1 : 0) + 10 * introFacts) / 35 });
 
   const sentStems = sentences(D.bodyText).map((s) => ({ s, st: new Set(stems(s)), num: /\d/.test(s) }));
   const facts = [
@@ -106,7 +113,7 @@ export function scoreDraft(model, D, o = {}) {
     const hit = sentStems.find((x) => need.length && need.filter((p) => x.st.has(p)).length / need.length >= (need.length <= 2 ? 1 : 0.67) && (!f.numeric || x.num));
     return { ...f, covered: !!hit, where: hit ? hit.s.slice(0, 160) : '' };
   });
-  if (factRows.length) parts.push({ id: 'facts', max: 35, got: 35 * factRows.filter((r) => r.covered).length / factRows.length });
+  if (factRows.length) parts.push({ id: 'facts', share: factRows.filter((r) => r.covered).length / factRows.length });
 
   const per150 = D.words ? (D.numbers / D.words) * 150 : 0;
   const ev = [];
@@ -117,20 +124,20 @@ export function scoreDraft(model, D, o = {}) {
   if (model.signals.priceShare >= 0.4) ev.push(['price', 4, D.hasPrice ? 1 : 0]);
   else ev.push(['lists', 4, D.lists + D.tables > 0 ? 1 : 0]);
   const evMax = ev.reduce((a, x) => a + x[1], 0);
-  parts.push({ id: 'evidence', max: 20, got: 20 * ev.reduce((a, x) => a + x[1] * x[2], 0) / evMax, detail: ev.map(([id, p, c]) => ({ id, ok: c >= 1, credit: Math.round(c * 100) / 100 })) });
+  parts.push({ id: 'evidence', share: ev.reduce((a, x) => a + x[1] * x[2], 0) / evMax, detail: ev.map(([id, p, c]) => ({ id, ok: c >= 1, credit: Math.round(c * 100) / 100 })) });
 
   if (o.fanout && o.fanout.items && o.fanout.items.length) {
     const it = o.fanout.items; const got = it.reduce((a, x) => a + (x.status === 'covered' ? 1 : x.status === 'partial' ? 0.5 : 0), 0) / it.length;
-    parts.push({ id: 'fanout', max: 10, got: 10 * got });
+    parts.push({ id: 'fanout', share: got });
   }
-  const aiMax = parts.reduce((a, p) => a + p.max, 0);
-  const ai = aiMax ? (100 * parts.reduce((a, p) => a + p.got, 0)) / aiMax : 0;
+  for (const p of parts) { p.max = W.ai[p.id]; p.got = p.max * p.share; shares[p.id] = p.share; }
+  const aiMax = parts.reduce((a, p) => a + p.max, 0); const { seo, ai, score } = combine(shares, W);
 
   const R = (x) => Math.round(x);
   const result = {
     version: SCORE_VERSION,
-    score: R(0.6 * seo + 0.4 * ai), seo: R(seo), ai: R(ai),
-    seoParts: { terms: R(termsPts), terms_max: 50, structure: R(structurePts), structure_max: 20, headings: R(headingsPts), headings_max: 15, placement: R(placementPts), placement_max: 15 },
+    score: R(score), seo: R(seo), ai: R(ai), shares,
+    seoParts: Object.fromEntries(Object.entries(W.seo).flatMap(([k, max]) => [[k, R(max * shares[k])], [`${k}_max`, max]])),
     aiParts: parts.map((p) => ({ id: p.id, got: R(p.got), max: p.max, scaled: R((p.got / aiMax) * 100), detail: p.detail })),
     terms: termRows, structure: { values: st, targets: S },
     headings: { h1Keyword: h1Share, h2Keyword: kwStems.some((x) => subStems.has(x)), used: headingTermsUsed.map((h) => h.term), missing: hTop.filter((h) => !headingTermsUsed.includes(h)).map((h) => h.term) },
@@ -178,7 +185,7 @@ export function competitorScores(model, pages, { keyword, extraQuestions = [] } 
     const others = P.filter((_, j) => j !== i);
     const m = others.length ? buildModel({ keyword: keyword || model.keyword, pages: others, extraQuestions }) : model;
     const s = scoreDraft(m, p);
-    return { rank: i + 1, url: p.url, title: p.title, words: p.words, score: s.score, seo: s.seo, ai: s.ai };
+    return { rank: i + 1, url: p.url, title: p.title, words: p.words, score: s.score, seo: s.seo, ai: s.ai, shares: s.shares };
   });
   const scores = rows.map((r) => r.score);
   const avg = scores.length ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : null;

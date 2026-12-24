@@ -6,9 +6,9 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DOMParser } from 'linkedom';
 import * as T from '../src/text.js';
-import { readPage, readDraft, toDraftText } from '../src/page.js';
+import { readPage, readDraft, toDraftText, isQuestion } from '../src/page.js';
 import { buildModel, mergeQuestions } from '../src/terms.js';
-import { scoreDraft, competitorScores, spearman, termTargets } from '../src/score.js';
+import { scoreDraft, competitorScores, spearman, termTargets, combine, CONTENT_WEIGHTS } from '../src/score.js';
 import { templateQueries, fanoutCoverage, passagesOf } from '../src/fanout.js';
 import { parseAnswer, attribution, runLab, wilson, bootstrap, signTestP, rng, contextFor, buildPrompt, estimateLab } from '../src/geolab.js';
 
@@ -131,4 +131,14 @@ test('statistics: Wilson and bootstrap intervals cover the truth about 95% of th
   assert.ok(cw / E > 0.91 && cw / E < 0.99, `wilson coverage ${cw / E}`);
   assert.ok(cb / E > 0.86 && cb / E < 0.99, `bootstrap coverage ${cb / E}`);
   assert.ok(Math.abs(signTestP(8, 0) - 0.0078125) < 1e-9); assert.equal(signTestP(0, 0), 1); assert.ok(signTestP(5, 5) > 0.99);
+});
+
+test('questions: Arabic ones need no question mark, and a word that only starts like one is none', () => {
+  for (const q of ['كيف أختار طبيب الأسنان', 'كم سعر الزراعة', 'ما هي مدة العلاج', 'هل العلاج مؤلم؟', 'How long does it take', 'السعر؟']) assert.ok(isQuestion(q), q);
+  for (const q of ['مائدة صحية', 'كمادات باردة', 'هلا عمان', 'Canine teeth', 'خدماتنا']) assert.ok(!isQuestion(q), q);
+});
+
+test('Content Score: the table of weights and the parts add up to the score that is shown', () => {
+  const m = buildModel({ keyword: KW, pages: comps }); const r = scoreDraft(m, goodDraft()); const c = combine(r.shares); assert.deepEqual([Math.round(c.score), Math.round(c.seo), Math.round(c.ai)], [r.score, r.seo, r.ai]);
+  assert.equal(Object.values(CONTENT_WEIGHTS.seo).reduce((a, x) => a + x, 0), 100); assert.equal(Object.values(CONTENT_WEIGHTS.ai).reduce((a, x) => a + x, 0), 100); assert.ok(Object.values(r.shares).every((x) => x >= 0 && x <= 1.0001));
 });

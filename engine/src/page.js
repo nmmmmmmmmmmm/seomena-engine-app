@@ -63,7 +63,7 @@ function schemaTypes(doc) {
   return { types: [...out], dates };
 }
 
-const QUESTION = /[?؟]\s*$|^(ما|ماذا|كيف|كم|هل|متى|اين|أين|لماذا|ليش|شو|وين|مين|من هو|من هي|اي|أي|what|how|why|when|where|which|who|can|does|do|is|are|should|will)\b/i;
+const QUESTION = /[?؟]\s*$|^(?:ما|ماذا|كيف|كم|هل|متى|اين|أين|لماذا|ليش|شو|وين|مين|من هو|من هي|اي|أي)(?=\s)|^(?:what|how|why|when|where|which|who|can|does|do|is|are|should|will)\b/i; // \b knows no Arabic letters
 export const isQuestion = (s) => QUESTION.test(String(s || '').trim());
 const NUMBER = /\d/;
 const DEFINE = /\b(is|are|means|refers to|defined as)\b|\s(هو|هي|يعني|تعني|يُعرف|يعرف|تعرف|عبارة عن)\s/i;
