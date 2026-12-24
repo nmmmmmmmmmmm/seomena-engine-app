@@ -207,11 +207,45 @@ Things to know: Google Search grounding on current Gemini models needs the paid 
 
 ## Rules added after this research
 
-| Rule | Level | Why | Source |
+All pages below were read on 24 and 25 December 2026.
+
+| Rule | Level | Why | Source and the date on the page |
 | --- | --- | --- | --- |
 | `robots_error` | high | robots.txt answers with a server error | Google, robots.txt specification, see R1 |
 | `pages_unchecked` | info | The site refused our checker or did not answer: not an error of the site | our own rule, 23 Dec 2026 |
-| `host_certificate` | medium | The other form of the address (with or without www) has no valid certificate, so a browser stops there with a warning | [web.dev, Enable HTTPS on your servers](https://web.dev/articles/enable-https), 17 Apr 2024: every host name needs the right certificate. Read on 24 Dec 2026. Seen on 1 of 24 clinic websites that day |
+| `host_certificate` | medium | The other form of the address (with or without www) has no valid certificate, so a browser stops there with a warning | [web.dev: Enable HTTPS on your servers](https://web.dev/articles/enable-https) (2024-04-17): every host name needs the right certificate. Seen on 1 of 24 clinic websites on 24 Dec 2026 |
+| `js_only` | high if most pages are like that, else medium | The page is empty until JavaScript runs. Google can still read it; the robots of ChatGPT, Claude and Perplexity could not in two published tests. Our own checker cannot either, so it says nothing about the content of such pages | [Google: JavaScript SEO basics](https://developers.google.com/search/docs/crawling-indexing/javascript/javascript-seo-basics) (2026-03-04): not all bots can run JavaScript; [Vercel and MERJ: The rise of the AI crawler](https://vercel.com/blog/the-rise-of-the-ai-crawler) (17 Dec 2024); [Search Engine Land: experiment with links made by JavaScript](https://searchengineland.com/javascript-links-pages-invisible-ai-search-485228) (2026). Seen on 1 of 24 |
+| `robots_blocks_pages` | critical if most pages are closed, high if the sitemap lists them, medium if three or more are linked | robots.txt closes pages that the website itself links to or lists. Shop, login, legal and archive pages are left out | [Google: robots.txt introduction](https://developers.google.com/search/docs/crawling-indexing/robots/intro) (2025-12-10) |
+| `canonical_other` | high from 3 pages or a quarter of the website, else medium | The canonical tag names another page of the website although the content is different (less than half of the text in common, or another title and less than 95%). Google may then leave the page out | [Google: fix canonicalization issues](https://developers.google.com/search/docs/crawling-indexing/canonicalization-troubleshooting) (2026-08-21); [Chrome Lighthouse: canonical](https://developer.chrome.com/docs/lighthouse/seo/canonical) (2019-05-02) names a canonical to the home page as a mistake. Seen on 3 of 24 |
+| `canonical_redirect` | low | The canonical tag names the form of the address (www or not) that redirects back | [Google: how to specify a canonical](https://developers.google.com/search/docs/crawling-indexing/consolidate-duplicate-urls) (2026-07-10): use the same address in tags, links, redirects and sitemap. Seen on 1 of 24 |
+| `address_twice` | low | The same page is linked or listed at two addresses, for example `/about` and `/about.html` | the same page. Seen on 7 of 24 |
+| `geo_hidden_links` | high | Links to other websites that visitors cannot see | [Google: spam policies](https://developers.google.com/search/docs/essentials/spam-policies) (2026-11-23): hidden links |
+
+## Rules changed after the first real websites (24 and 25 December 2026)
+
+Found on 24 clinic websites in Amman and by the tester, who showed 51 mistakes with scripts. Each change has a test in `engine/test/`.
+
+| Rule | What was wrong | What it does now |
+| --- | --- | --- |
+| all rules | A website that refused our checker, showed a check for robots, an error or an empty page was still judged and got a grade | The audit stops and says why. With most pages unread there is no score, and nothing is called "missing" |
+| all rules | Addresses with a `?` were never read, although small websites have pages like `page.php?id=3` | They are read, except sorting, filters, search and tracking |
+| `noindex` | One robots tag was read, `none` and named robots were not known, legal pages and tag lists counted as main pages | Every tag and header counts, the strictest rule wins, as Google writes it ([robots meta tag](https://developers.google.com/search/docs/crawling-indexing/robots-meta-tag), 2026-03-24) |
+| `canonical_missing` | A canonical in the HTTP header was not seen | It counts |
+| `sitemap_missing` | Nothing else was tried when robots.txt named a sitemap that is gone; packed files were not read | The usual addresses are tried, `.xml.gz` is read |
+| `orphan_pages` | `/about` and `/about.html` counted as two pages | One page |
+| `pages_error`, `broken_links` | The same dead pages were told twice; a website with most pages dead got a good grade | Told once; critical when most pages do not open |
+| `mixed_content` | Fired although the page tells the browser to ask over https; the copy for browsers without JavaScript counted | Neither counts ([MDN: upgrade-insecure-requests](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/upgrade-insecure-requests), 2025-11-30) |
+| `no_viewport` | A fixed width of 1200 passed | It counts like a missing tag |
+| `img_alt` | A logo on 40 pages was 40 images | One image |
+| `no_whatsapp` | A button that only shares the page counted as contact | It does not |
+| `schema_incomplete` | The first business block was taken, often one with nothing but a name inside a review; asked of every organization | The most complete block, also when its parts stand apart; only for local business types. Google requires nothing of an Organization ([Organization](https://developers.google.com/search/docs/appearance/structured-data/organization), 2026-09-08) |
+| `no_author`, `geo_no_date`, `geo_no_sources` | "Article" markup that a plug-in puts on every page made every page an article; Arabic ways to name a source or an author were not known | Only real articles; Arabic wording and names of institutions count |
+| `geo_no_author` | Fired on 18 of 24 websites, although each of them names its doctor | One finding for the whole website, only when no page says who is behind it |
+| `geo_stuffing` | Fired on 46 of 392 pages on 10 websites. None of them was stuffed: the words were the name of the service | One phrase at least 20 times and at least 18% of the words. On 795 pages of 29 websites, natural text stays at 10% or less |
+| `geo_hidden_text` | Fired on 7 websites, always wrongly (language menu, text that fades in). The one real hidden list of search phrases was not found | Only lists of search phrases nobody can see; found on 1 of 29 websites, 40 pages |
+| `geo_garbage`, `geo_hidden_unicode` | Prices, hashtags and copied phone numbers counted | Broken letters and left-over code only |
+| `geo_injection` | Job pages, reviews and articles about the topic counted | An AI tool is named and told what to do, or the text is hidden |
+| `lcp_slow`, `cls_high`, `tbt_high` | A slow lab run was told although Google's real visitors were fast; slow taps of real visitors were not told | What real visitors had decides, where Google has it ([limits](https://web.dev/articles/defining-core-web-vitals-thresholds), 2025-05-07) |
 
 ## Not verified (main points)
 

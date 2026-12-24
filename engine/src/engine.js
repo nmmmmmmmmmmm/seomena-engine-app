@@ -858,7 +858,7 @@ function speedIssues(ps) {
   if (ps.error) { out.push(makeIssue('psi_failed', { x: ps.error })); return out; }
   // What real visitors had in the last 28 days (75th percentile) decides wherever Google has it: good means no finding, whatever the lab
   // run says, and poor is told even when the lab run is fine. Google's limits, good and poor: LCP 2.5 and 4 s, INP 200 and 500 ms, CLS
-  // 0.1 and 0.25 (web.dev/articles/vitals). A lab run is one visit from a slow test phone, so it counts one step less.
+  // 0.1 and 0.25 (web.dev/articles/defining-core-web-vitals-thresholds, 7 May 2025). A lab run is one visit from a slow test phone, so it counts one step less.
   const F = ps.field || {}; const sec = (v) => (v / 1000).toFixed(1);
   const check = (id, field, lab, good, poor, show, labShow = show, labGood = good, labPoor = poor, labSev = ['low', 'medium']) => {
     if (field != null) { if (field > good) out.push(makeIssue(id, { x: show(field) }, { sev: field > poor ? 'high' : 'medium', variant: 'field' })); }
