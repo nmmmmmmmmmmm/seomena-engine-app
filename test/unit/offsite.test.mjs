@@ -17,7 +17,7 @@ const FORM = { names: 'عيادة الاختبار\nTest Clinic', profile: { fou
 test('typed numbers, links and lists are cleaned; wrong ones are refused with a plain message', () => {
   const d = cleanOffsite(FORM, {}, D1);
   assert.deepEqual(d.names, ['عيادة الاختبار', 'Test Clinic']); assert.equal(d.reviews.count, 1240); assert.equal(d.reviews.rating, 4.6);
-  assert.deepEqual(d.rivals, [{ name: 'A', rating: 4.7, count: 300 }, { name: 'B', rating: 4.8, count: 120 }]);
+  assert.deepEqual(d.rivals.map(({ name, rating, count }) => [name, rating, count]), [['A', 4.7, 300], ['B', 4.8, 120]]);
   assert.equal(d.profile.website, 'https://test-clinic.test/'); assert.equal(d.profile.photos, ''); assert.deepEqual(d.searches, ['أفضل عيادة']);
   assert.equal(cleanOffsite({ profile: { website: 'لا' } }).profile.website, 'no'); assert.deepEqual(parseRivals([{ name: 'C', rating: null, count: 5 }]), [{ name: 'C', rating: null, count: 5 }]);
   assert.throws(() => cleanOffsite({ reviews: { rating: '7' } }), /rating must be a number from 1 to 5/); assert.throws(() => cleanOffsite({ reviews: { count: 'many' } }), /whole number/); assert.throws(() => cleanOffsite({ reviews: { count: '4.6' } }), /whole number/);
@@ -25,11 +25,13 @@ test('typed numbers, links and lists are cleaned; wrong ones are refused with a 
   assert.equal(cleanOffsite({ profile: { found: 'maybe' } }).profile.found, '', 'an unknown answer counts as not checked');
 });
 
-test('a date says when somebody last looked: it stays until something in that block changes', () => {
+test('a date says when somebody last looked at that fact: a small correction does not make the others look new', () => {
   const a = cleanOffsite(FORM, {}, D1); assert.equal(a.profile.date, '2026-12-20'); assert.equal(a.listings[0].date, '2026-12-20');
   const b = cleanOffsite({ ...FORM, reviews: { ...FORM.reviews, count: '1250' } }, a, D2);
   assert.equal(b.profile.date, '2026-12-20', 'nobody touched the profile'); assert.equal(b.reviews.date, '2026-12-24'); assert.equal(b.listings[0].date, '2026-12-20');
-  assert.equal(cleanOffsite({ ...FORM, rivals: 'A | 4.7 | 310' }, a, D2).reviews.date, '2026-12-24', 'new competitor numbers renew the comparison');
+  assert.deepEqual(b.reviews.dates, { count: '2026-12-24', rating: '2026-12-20', replies: '2026-12-20' }); const r = cleanOffsite({ ...FORM, rivals: 'A | 4.7 | 310\nB | 4.8 | 120' }, a, D2); assert.deepEqual(r.rivals.map((x) => x.date), ['2026-12-24', '2026-12-20']); assert.equal(r.reviews.date, '2026-12-20');
+  const phone = cleanOffsite({ ...FORM, profile: { ...FORM.profile, phone: '079 000 0001' } }, a, D2); assert.deepEqual([phone.profile.dates.phone, phone.profile.dates.hours, phone.profile.date], ['2026-12-24', '2026-12-20', '2026-12-24']);
+  const old = cleanOffsite(FORM, { profile: { ...a.profile, dates: undefined, date: '2026-11-02' } }, D2); assert.equal(old.profile.dates.hours, '2026-11-02', 'files saved before there was a date for every fact');
   const c = cleanOffsite(FORM, a, D2, true); assert.equal(c.profile.date, '2026-12-24'); assert.equal(c.listings[0].date, '2026-12-24');
   assert.equal(cleanOffsite({}, {}, D1).profile.date, undefined, 'an empty form has no date');
 });

@@ -5,7 +5,8 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { DOMParser } from 'linkedom';
-import { checkOffsite, namesIt, phoneOf } from '../../engine/src/offsite.js';
+import { checkOffsite, namesIt } from '../../engine/src/offsite.js';
+import { phoneOf, phonesInText } from '../../engine/src/phone.js';
 import { wholePage } from '../../engine/src/decode.js';
 import { fetchHtml } from './content.mjs';
 import { readSerp } from './serp.mjs';
@@ -21,7 +22,6 @@ const text = (v, n = 160) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0
 const pick = (v, list) => (list.includes(v) ? v : '');
 const lines = (v, max, n) => (Array.isArray(v) ? v : String(v || '').split(/\r?\n/)).map((x) => text(x, n)).filter(Boolean).slice(0, max);
 const day = (now) => now.toISOString().slice(0, 10);
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const blank = (o) => Object.values(o).every((v) => v === '' || v == null);
 /** A typed number: 1,240 and ١٢٤٠ and 4,6 and ٤٫٦ are all fine. Empty stays empty. */
 function number(v, lo, hi, name, whole = false) {
@@ -43,18 +43,23 @@ export function parseRivals(v) {
     .map(([name, rating, count]) => ({ name: text(name, 120), rating: number(rating, 1, 5, `The rating of ${text(name, 40)}`), count: number(count, 0, 1e6, `The number of reviews of ${text(name, 40)}`, true) }));
 }
 
-/** Clean what the form sent. A block keeps its date until something in it changes, so a date always says when somebody last looked. `seen` renews all dates. */
+/** Clean what the form sent. Every fact keeps its date until it changes, so a date always says when somebody last looked at it. `seen` renews all dates. */
 export function cleanOffsite(input = {}, before = {}, now = new Date(), seen = false) {
   const p = input.profile || {}; const r = input.reviews || {}; const today = day(now); const old = before || {};
   const profile = { found: pick(p.found, YES_NO), claimed: pick(p.claimed, YES_NO), name: text(p.name), category: text(p.category, 120), phone: text(p.phone, 40), website: NO_LINK.test(text(p.website)) ? 'no' : link(p.website), hours: pick(p.hours, YES_NO), photos: pick(p.photos, YES_NO) };
   const reviews = { count: number(r.count, 0, 1e6, 'The number of reviews', true), rating: number(r.rating, 1, 5, 'The rating'), replies: pick(r.replies, YES_NO) };
-  const rivals = parseRivals(input.rivals);
-  const dated = (block, was, keep = true) => { const { date, ...rest } = was || {}; return blank(block) ? { ...block } : { ...block, date: !seen && keep && date && same(block, rest) ? date : today }; };
+  // date: the newest day of the block; dates: the day of each fact in it.
+  const dated = (block, was) => {
+    const o = was || {}; if (blank(block)) return { ...block }; const dates = {};
+    for (const [k, v] of Object.entries(block)) if (v !== '' && v != null) dates[k] = !seen && o[k] === v ? (o.dates && o.dates[k]) || o.date || today : today;
+    return { ...block, date: Object.values(dates).sort().at(-1), dates };
+  };
+  const rivals = parseRivals(input.rivals).map((x) => { const was = (old.rivals || []).find((y) => y.name === x.name && y.rating === x.rating && y.count === x.count); return { ...x, date: (!seen && was && (was.date || (old.reviews || {}).date)) || today }; });
   const listings = (Array.isArray(input.listings) ? input.listings : []).filter((x) => x && text(x.name)).slice(0, LISTINGS_MAX).map((x) => {
     const row = { name: text(x.name, 80), url: link(x.url), state: pick(x.state, STATES) }; const was = (old.listings || []).find((y) => y.name === row.name) || {}; const kept = was.state === row.state && was.url === row.url;
     return { ...row, ...(row.state ? { date: !seen && kept && was.date ? was.date : today } : {}), ...(kept && was.page ? { page: was.page } : {}) };
   });
-  return { names: lines(input.names, 10, 120), profile: dated(profile, old.profile), reviews: dated(reviews, old.reviews, same(rivals, old.rivals || [])), rivals, listings, searches: lines(input.searches, PACK_MAX, 120), pack: old.pack || null };
+  return { names: lines(input.names, 10, 120), profile: dated(profile, old.profile), reviews: dated(reviews, old.reviews), rivals, listings, searches: lines(input.searches, PACK_MAX, 120), pack: old.pack || null };
 }
 
 export const offsiteFile = (reportsDir, host) => join(reportsDir, 'offsite', String(host || '').toLowerCase().replace(/^www\./, '').replace(/[^a-z0-9.-]/g, '_') + '.json');
@@ -66,7 +71,7 @@ export function phonesIn(html) {
   const doc = new DOMParser().parseFromString(wholePage(html), 'text/html'); for (const x of Array.from(doc.querySelectorAll('script,style,noscript,template'))) x.remove();
   const words = [doc.querySelector('title') ? doc.querySelector('title').textContent : '', doc.body ? doc.body.textContent : ''].join(' ').replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 1632)).replace(/\s+/g, ' '); const found = new Set();
   for (const a of Array.from(doc.querySelectorAll('a[href]'))) { const h = a.getAttribute('href') || ''; const m = /^tel:(.+)/i.exec(h) || /(?:wa\.me\/|phone=)\+?(\d{8,15})/i.exec(h); if (m) { let t = m[1]; try { t = decodeURIComponent(t); } catch { /* keep as it is */ } found.add(phoneOf(t)); } }
-  for (const m of words.matchAll(/(?:\+|00)962[\s()-]*0?[\s()-]*(?:7[789]|[2356])(?:[\s-]?\d){7}(?!\d)|(?<!\d)07[789](?:[\s-]?\d){7}(?!\d)|(?<!\d)\(?0[2356]\)?(?:[\s-]?\d){7}(?!\d)/g)) found.add(phoneOf(m[0].replace(/^(\+|00)962[\s()-]*0/, '+962')));
+  for (const n of phonesInText(words)) found.add(n);
   return { phones: [...found].filter(Boolean).slice(0, 12), text: words };
 }
 

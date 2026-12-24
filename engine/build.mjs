@@ -1,7 +1,7 @@
 // Builds dist/bayyen-browser.js (paste into DevTools or inject) and dist/bookmarklet.txt.
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 const strip = (s) => s.replace(/^import .*$/gm, '').replace(/^export \{.*\} from .*$/gm, '').replace(/^export (const|function|async function) /gm, '$1 ');
-const parts = ['decode', 'scoring'].map((f) => strip(readFileSync(`src/${f}.js`, 'utf8'))).join('\n'); // what engine.js imports besides geo.js
+const parts = ['decode', 'phone', 'scoring'].map((f) => strip(readFileSync(`src/${f}.js`, 'utf8'))).join('\n'); // what engine.js imports besides geo.js
 const geo = strip(readFileSync('src/geo.js', 'utf8'));
 const engine = strip(readFileSync('src/engine.js', 'utf8'));
 const report = strip(readFileSync('src/report.js', 'utf8'));

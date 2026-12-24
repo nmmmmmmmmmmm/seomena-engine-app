@@ -12,6 +12,7 @@
 //   ai      the app's own AI visibility run
 // A thing nobody looked at is "not measured", never "missing". Something seen without anything to compare it with is "info".
 // Nothing here changes the website score.
+import { phoneOf } from './phone.js';
 const RULES = 'https://support.google.com/business/answer/3038177'; const LOCAL = 'https://support.google.com/business/answer/7091';
 const BY = {
   person: ['seen on the profile by a person', 'اطّلع شخص على الملف'], lookup: ['looked up by a person', 'بحث شخص عنها بنفسه'], page: ['read from the listing page', 'قُرئت من صفحة الدليل'],
@@ -24,17 +25,17 @@ const bare = (w) => (/^ال[\u0621-\u064A]{2,}$/.test(w) ? w.slice(2) : w);
 const isArabic = (s) => /[\u0621-\u064A]/.test(String(s || '')); const isLatin = (s) => /[a-z]/i.test(String(s || ''));
 /** Are all words of a in b? The Arabic "the" (ال) makes no difference. */
 const within = (a, b) => { const B = new Set(wordsOf(b).map(bare)); const A = wordsOf(a).map(bare); return A.length > 0 && A.every((x) => B.has(x)); };
-/** Does a text name this business? Every word of one of its names must be there. */
-export const namesIt = (text, names) => (names || []).some((n) => within(n, text));
-// A title can also be a shorter form of the name ("Smile Clinic" for "Smile Clinic for Dentistry"), as long as it is more than words like "dental clinic".
-const COMMON = new Set('the and of for in a al dr doctor doctors clinic clinics center centre medical dental dentist dentistry health care specialist specialty company co office shop store jordan amman عياده عيادات مركز مجمع طبي طبيه طب اسنان صحي طبيب دكتور دكتوره د اختصاصي اخصائي استشاري لطب في و عمان اردن شركه مكتب محل'.split(' '));
-const titleIs = (title, names) => namesIt(title, names) || (wordsOf(title).map(bare).some((w) => !COMMON.has(w) && !COMMON.has(w.replace(/^(ل|لل|ال)/, ''))) && names.some((n) => within(title, n)));
-/** The number without the country code and the first zero, so +962 6…, 06… and 00962 6… are equal. */
-export function phoneOf(s) {
-  let d = String(s || '').replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 1632)).replace(/\D/g, '').replace(/^00/, '');
-  if (/^962\d{8,9}$/.test(d)) d = d.slice(3); else if (/^0\d{8,9}$/.test(d)) d = d.slice(1);
-  return d.length >= 7 ? d.slice(-9) : '';
-}
+// Words that say what a business does or where it is, and titles. What is left is the name: «عيادة الدكتورة لينا حداد», «د. لينا حداد» and "Dr. Lina Haddad" are the same people.
+const COMMON = new Set(('the and of for in a al el dr drs doctor doctors prof professor clinic clinics center centre centers centres polyclinic medical dental dentist dentists dentistry orthodontics health healthcare care specialist specialists specialized specialty company co office shop store hospital group physiotherapy physio physical therapy rehabilitation dermatology skin laser cosmetic beauty aesthetic aesthetics eye eyes orthopedic orthopaedic pediatric surgery jordan amman '
+  + 'عياده عيادات مركز مراكز مجمع مستشفي طبي طبيه طب اسنان سن صحي صحه طبيب طبيبه اطباء دكتور دكتوره دكاتره د ا بروفيسور بروفيسوره اختصاصي اختصاصيه اخصائي اخصائيه استشاري استشاريه جلديه جلد ليزر تجميل تجميليه بشره عيون عظام مفاصل نسائيه اطفال جراحه علاج طبيعي تاهيل تقويم زراعه في و من عمان اردن شركه مكتب محل مؤسسه').split(' '));
+const plainWord = (w) => { const x = bare(w); if (COMMON.has(x)) return x; const y = x.replace(/^(?:وال|بال|لل|ل|و)(?=[\u0621-\u064A]{2})/, ''); return COMMON.has(y) ? y : /^al[a-z]{4,}$/.test(x) ? x.slice(2) : x; };
+/** The words that make a name, without the kind of business, titles and places. */
+const ownWords = (s) => [...new Set(wordsOf(s).map(plainWord).filter((w) => !COMMON.has(w)))];
+/** Two names of one business in the same script: the own words of one are all in the other. A name without own words ("Medical Center") must be the same as a whole. */
+const sameName = (a, b) => { const A = ownWords(a); const B = ownWords(b); if (!A.length || !B.length) return !A.length && !B.length && within(a, b) && within(b, a); return A.every((w) => B.includes(w)) || B.every((w) => A.includes(w)); };
+/** Does a text name this business? Every own word of one of its names must be there. */
+export const namesIt = (text, names) => { const T = new Set(wordsOf(text).map(plainWord)); return (names || []).some((n) => { const own = ownWords(n); return own.length ? own.every((w) => T.has(w)) : within(n, text); }); };
+export { phoneOf };
 const hostOf = (u) => { try { return new URL(/^https?:/i.test(u) ? u : 'https://' + u).hostname.toLowerCase().replace(/^www\./, ''); } catch { return ''; } };
 const SOCIAL = /(^|\.)(facebook|instagram|tiktok|linkedin|x|twitter|snapchat|youtube|linktr|wa|whatsapp)\.(com|me|ee|be)$/;
 // Categories that say little about the work. "Medical center" and "hospital" are left out: for many places they are the exact one.
@@ -56,7 +57,9 @@ export function checkOffsite(data = {}, { host = '', phones = [], names = [] } =
   const put = (id, part, state, text, o = {}) => items.push({ id, part, state, weight: state === 'fix' ? o.weight || 1 : 0, en: text[0], ar: text[1], fixEn: o.fix ? o.fix[0] : '', fixAr: o.fix ? o.fix[1] : '', date: state === 'unknown' ? null : o.date || null, byEn: state !== 'unknown' && o.by ? BY[o.by][0] : '', byAr: state !== 'unknown' && o.by ? BY[o.by][1] : '', source: o.source || null });
 
   // ---- The Google profile
-  const profile = (id, state, text, o = {}) => put(id, 'profile', state, text, { date: P.date, by: 'person', source: LOCAL, ...o });
+  // Every fact keeps the day somebody looked at it, so a small correction does not make the others look new.
+  const FIELD = { gbp_missing: 'found', gbp_claimed: 'claimed', gbp_name: 'name', gbp_category: 'category', gbp_phone: 'phone', gbp_website: 'website', gbp_hours: 'hours', gbp_photos: 'photos' }; const dayOf = (block, field) => (block.dates && block.dates[field]) || block.date;
+  const profile = (id, state, text, o = {}) => put(id, 'profile', state, text, { date: dayOf(P, FIELD[id]), by: 'person', source: LOCAL, ...o });
   if (P.found === 'no') profile('gbp_missing', 'fix', ['No Google Business Profile was found', 'لم نجد ملفاً للنشاط على جوجل (Google Business Profile)'], { weight: 3, fix: ['Create and verify a free profile. Without it the business cannot show in Google’s map results.', 'أنشئ ملفاً مجانياً ووثّقه. بدونه لا يظهر النشاط في نتائج خرائط جوجل.'] });
   else if (P.found !== 'yes') profile('gbp_missing', 'unknown', ['Google Business Profile', 'الملف على جوجل (Google Business Profile)']);
   else {
@@ -67,9 +70,9 @@ export function checkOffsite(data = {}, { host = '', phones = [], names = [] } =
     if (!P.name) profile('gbp_name', 'unknown', topicName);
     else if (!comparable.length) profile('gbp_name', 'info', [`Name on the profile: ${P.name}`, `الاسم في الملف: ${P.name}`], { source: RULES });
     else {
-      const inside = comparable.filter((n) => within(n, P.name)).sort((a, b) => wordsOf(b).length - wordsOf(a).length)[0];
-      const extra = inside ? wordsOf(P.name).length - wordsOf(inside).length : 0;
-      if (!inside && !comparable.some((n) => within(P.name, n))) profile('gbp_name', 'fix', [`The profile uses another name («${P.name}»)`, `الاسم في الملف مختلف («${P.name}»)`], { weight: 2, source: RULES, fix: ['Use the same real name on the sign, the website and the profile.', 'استخدم الاسم الحقيقي نفسه على اللافتة والموقع والملف.'] });
+      // Words that none of the saved names has. A name in both languages is fine when both halves are saved names.
+      const saved = new Set(names.flatMap((n) => wordsOf(n).map(plainWord))); const extra = [...new Set(wordsOf(P.name).map(plainWord))].filter((w) => !saved.has(w) && !/^(dr|د|دكتور|دكتوره|clinics?|cent(er|re)s?|عياد(ه|ات)|مركز)$/.test(w)).length;
+      if (!comparable.some((n) => sameName(n, P.name))) profile('gbp_name', 'fix', [`The profile uses another name («${P.name}»)`, `الاسم في الملف مختلف («${P.name}»)`], { weight: 2, source: RULES, fix: ['Use the same real name on the sign, the website and the profile.', 'استخدم الاسم الحقيقي نفسه على اللافتة والموقع والملف.'] });
       else if (extra >= 3) profile('gbp_name', 'fix', [`The name on the profile is longer than the business name («${P.name}»)`, `الاسم في الملف أطول من اسم النشاط («${P.name}»)`], { weight: 2, source: RULES, fix: ['Keep only what is on the sign. Google does not allow added services or places in the name and can suspend the profile for it.', 'اترك فقط ما هو مكتوب على اللافتة. لا تسمح جوجل بإضافة خدمات أو أماكن إلى الاسم، وقد توقف الملف بسبب ذلك.'] });
       else profile('gbp_name', 'ok', ['The profile uses the real name', 'الملف يستخدم الاسم الحقيقي'], { source: RULES });
     }
@@ -91,15 +94,17 @@ export function checkOffsite(data = {}, { host = '', phones = [], names = [] } =
   }
 
   // ---- Reviews, beside the businesses that stand above it in the map results
-  const reviews = (id, state, text, o = {}) => put(id, 'reviews', state, text, { date: R.date, by: 'person', source: LOCAL, ...o });
+  const older = (...days) => days.flat().filter(Boolean).sort()[0]; // a comparison is as old as its oldest number
+  const reviews = (id, state, text, o = {}) => put(id, 'reviews', state, text, { date: dayOf(R, 'replies'), by: 'person', source: LOCAL, ...o });
   const rivals = (data.rivals || []).filter((x) => x && x.name); const counts = rivals.map((x) => x.count).filter(Number.isFinite); const stars = rivals.map((x) => x.rating).filter(Number.isFinite);
   const beside = (list, v) => (list.length === 1 ? [`the competitor has ${v}`, `ولدى المنافس ${v}`] : [`the middle of ${list.length} competitors is ${v}`, `والقيمة الوسطى عند ${list.length === 2 ? 'منافسَين' : list.length + ' منافسين'} هي ${v}`]);
+  const seenOn = (field, key) => ({ date: older(dayOf(R, field), rivals.filter((x) => Number.isFinite(x[key])).map((x) => x.date)) });
   if (!Number.isFinite(R.count)) reviews('reviews_count', 'unknown', ['Number of Google reviews', 'عدد تقييمات جوجل']);
-  else if (!counts.length) reviews('reviews_count', 'info', [`Google reviews: ${num(R.count)}`, `عدد تقييمات جوجل: ${num(R.count)}`]);
-  else { const m = median(counts); const t = beside(counts, num(m)); const low = R.count < m; reviews('reviews_count', low ? 'fix' : 'ok', [`Google reviews: ${num(R.count)}; ${t[0]}`, `عدد تقييمات جوجل: ${num(R.count)}، ${t[1]}`], low ? { weight: 3, fix: ['Ask every customer for an honest review, with the direct link. Never buy reviews and never ask only the happy ones.', 'اطلب من كل عميل تقييماً صادقاً مع الرابط المباشر. لا تشترِ التقييمات، ولا تطلبها من الراضين فقط.'] } : {}); }
+  else if (!counts.length) reviews('reviews_count', 'info', [`Google reviews: ${num(R.count)}`, `عدد تقييمات جوجل: ${num(R.count)}`], seenOn('count', 'count'));
+  else { const m = Math.round(median(counts)); const t = beside(counts, num(m)); const low = R.count < m * 0.8 && m - R.count >= 5; /* 119 beside 120 is no difference */ reviews('reviews_count', low ? 'fix' : 'ok', [`Google reviews: ${num(R.count)}; ${t[0]}`, `عدد تقييمات جوجل: ${num(R.count)}، ${t[1]}`], low ? { weight: 3, fix: ['Ask every customer for an honest review, with the direct link. Never buy reviews and never ask only the happy ones.', 'اطلب من كل عميل تقييماً صادقاً مع الرابط المباشر. لا تشترِ التقييمات، ولا تطلبها من الراضين فقط.'], ...seenOn('count', 'count') } : seenOn('count', 'count')); }
   if (!Number.isFinite(R.rating)) reviews('reviews_rating', 'unknown', ['Google rating', 'درجة التقييم على جوجل']);
-  else if (!stars.length) reviews('reviews_rating', 'info', [`Google rating: ${num(R.rating)} of 5`, `درجة التقييم على جوجل: ${num(R.rating)} من 5`]);
-  else { const m = median(stars); const t = beside(stars, num(m)); const low = Math.round((m - R.rating) * 100) > 20; reviews('reviews_rating', low ? 'fix' : 'ok', [`Google rating: ${num(R.rating)} of 5; ${t[0]}`, `درجة التقييم على جوجل: ${num(R.rating)} من 5، ${t[1]}`], low ? { weight: 2, fix: ['Read the low reviews, solve what they name and answer them politely.', 'اقرأ التقييمات المنخفضة وعالج أسبابها وردّ عليها بلطف.'] } : {}); }
+  else if (!stars.length) reviews('reviews_rating', 'info', [`Google rating: ${num(R.rating)} of 5`, `درجة التقييم على جوجل: ${num(R.rating)} من 5`], seenOn('rating', 'rating'));
+  else { const m = median(stars); const t = beside(stars, num(m)); const low = Math.round((m - R.rating) * 100) > 20; reviews('reviews_rating', low ? 'fix' : 'ok', [`Google rating: ${num(R.rating)} of 5; ${t[0]}`, `درجة التقييم على جوجل: ${num(R.rating)} من 5، ${t[1]}`], low ? { weight: 2, fix: ['Read the low reviews, solve what they name and answer them politely.', 'اقرأ التقييمات المنخفضة وعالج أسبابها وردّ عليها بلطف.'], ...seenOn('rating', 'rating') } : seenOn('rating', 'rating')); }
   if (R.replies === 'yes') reviews('reviews_replies', 'ok', ['The business answers its reviews', 'النشاط يردّ على التقييمات']);
   else if (R.replies === 'no') reviews('reviews_replies', 'fix', ['The newest reviews have no answer from the business', 'أحدث التقييمات بدون ردّ من النشاط'], { weight: 1, fix: ['Answer every review, the good and the bad.', 'ردّ على كل تقييم، الجيد والسيئ.'] });
   else reviews('reviews_replies', 'unknown', ['Answers to reviews', 'الردود على التقييمات']);
@@ -111,7 +116,7 @@ export function checkOffsite(data = {}, { host = '', phones = [], names = [] } =
   else if (!names.length && !P.name) map('info', [`Google showed a map box for ${shown.length} of ${pack.rows.length} searches; no business name was given to look for`, `عرض جوجل صندوق خرائط في ${shown.length} من ${pack.rows.length} عمليات بحث، ولم يُحدَّد اسم النشاط للبحث عنه`]);
   else if (!shown.length) map('info', ['Google showed no map box for the main searches', 'لم يعرض جوجل صندوق خرائط لعمليات البحث الرئيسية']);
   else {
-    const all = [...names, P.name].filter(Boolean); const has = (r) => r.names.some((n) => titleIs(n, all)); const out = shown.filter((r) => !has(r)); const others = [...new Set(out.flatMap((r) => r.names))].slice(0, 4);
+    const all = [...names, P.name].filter(Boolean); const has = (r) => r.names.some((n) => ownWords(n).length > 0 && all.some((x) => sameName(n, x))); const out = shown.filter((r) => !has(r)); const others = [...new Set(out.flatMap((r) => r.names))].slice(0, 4);
     map(out.length ? 'fix' : 'ok', [`In Google’s map box for ${shown.length - out.length} of ${shown.length} main searches`, `يظهر في صندوق خرائط جوجل في ${shown.length - out.length} من ${shown.length} من عمليات البحث الرئيسية`], out.length ? { weight: 3, fix: [`Shown there: ${both(others).en}. Where the searcher stands changes this list.`, `يظهر هناك: ${both(others).ar}. تتغير هذه القائمة حسب مكان الباحث.`] } : {});
   }
 

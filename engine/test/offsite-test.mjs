@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { checkOffsite, namesIt, phoneOf } from '../src/offsite.js';
+import { phonesInText } from '../src/phone.js';
 
 const SITE = { host: 'www.example-clinic.test', phones: ['65510555', '790000001'], names: ['عيادة الياسمين لطب الأسنان', 'Yasmin Dental Clinic'] };
 const DAY = '2026-12-24';
@@ -49,10 +50,25 @@ test('the name: the real name in either language or a short form is fine, anothe
   assert.equal(arabicOnly.state, 'info', 'an Arabic name cannot be compared with an English one');
 });
 
+test('the same people under another form of the name: titles, plurals, both languages, one word or two', () => {
+  const state = (name, names) => checkOffsite({ profile: { ...GOOD, name } }, { ...SITE, names }).items.find((i) => i.id === 'gbp_name').state; const BOTH = ['عيادة الياسمين لطب الأسنان', 'Yasmin Dental Clinic'];
+  for (const [name, names] of [['د. لينا حداد', ['عيادة الدكتورة لينا حداد']], ['Dr. Lina Haddad', ['Lina Haddad Dental Clinic']], ['عيادات الياسمين لطب الأسنان', BOTH], ['Yasmin Dental Center', BOTH], ['Yasmin Dental Clinic عيادة الياسمين لطب الأسنان', BOTH], ['عيادة الياسمين للأسنان', BOTH], ['Alyasmin Dental Clinic', ['Al Yasmin Dental Clinic']], ['مركز الدكتور أحمد الخطيب', ['مركز د. أحمد الخطيب للعلاج الطبيعي']]]) assert.equal(state(name, names), 'ok', name);
+  for (const [name, names] of [['Nour Center', BOTH], ['د. سامي حداد', ['عيادة الدكتورة لينا حداد']], ['عيادة النورس', ['عيادة النور']]]) assert.equal(state(name, names), 'fix', name);
+  const box = (title, names) => run({ pack: { date: DAY, rows: [{ q: 'q', names: ['عيادة أخرى', title] }] } }, { names }).get('map_box').state;
+  for (const [t, n] of [['Dr. Lina Haddad', ['Lina Haddad Dental Clinic']], ['عيادات الياسمين', BOTH], ['Yasmin Dental Center', BOTH]]) assert.equal(box(t, n), 'ok', t); for (const [t, n] of [['Haddad Pharmacy', ['Lina Haddad Dental Clinic']], ['عيادة الأسنان', BOTH], ['Dental Center', BOTH]]) assert.equal(box(t, n), 'fix', t);
+});
+
+test('phone numbers: every way to write a number of the region, and no date', () => {
+  for (const [a, b] of [['+965 2222 3333', '2222 3333'], ['+974 4444 5555', '44445555'], ['+973 1700 1122', '1700 1122'], ['+968 2400 1122', '2400 1122'], ['+971 4 333 4444', '04 333 4444'], ['+971501234567', '050 123 4567'], ['+966 11 234 5678', '011 234 5678'], ['+201001234567', '0100 123 4567'], ['+961 1 234 567', '01 234 567'], ['00962 (0)6 551 0555', '٠٦ ٥٥١ ٠٥٥٥']]) assert.equal(phoneOf(a), phoneOf(b), a);
+  for (const t of ['(06) 551 0555', '06/5510555', '06 - 5510555', '+962 (6) 551 0555', '+962 (0) 6 551 0555', '06.551.0555', 'هاتف: ٠٦٥٥١٠٥٥٥']) assert.deepEqual(phonesInText(`اتصل ${t} الآن`), ['65510555'], t);
+  assert.deepEqual(phonesInText('Published 06/12/2026 9:30, licence 0612345, from 2026-12-06 to 2027-01-06'), []); assert.deepEqual(phonesInText('Kuwait +965 2222 3333, Riyadh +966 11 234 5678'), ['22223333', '112345678']); assert.equal(phoneOf('12345'), '');
+});
+
 test('reviews are compared with the middle of the competitors, and only when there are some', () => {
   const rivals = [{ name: 'A', rating: 4.7, count: 300 }, { name: 'B', rating: 4.8, count: 120 }, { name: 'C', rating: 4.5, count: 90 }];
   const low = run({ reviews: { count: 41, rating: 4.6, replies: 'no', date: DAY }, rivals });
   assert.equal(low.get('reviews_count').state, 'fix'); assert.match(low.get('reviews_count').en, /41; the middle of 3 competitors is 120/); assert.match(low.get('reviews_count').fixEn, /Never buy/);
+  assert.equal(run({ reviews: { count: 119, rating: 4.7, date: DAY }, rivals }).get('reviews_count').state, 'ok', '119 beside 120 is no real difference'); const two = run({ reviews: { count: 41, date: '2026-12-24', dates: { count: '2026-06-01' } }, rivals: rivals.slice(0, 2).map((x) => ({ ...x, date: DAY })) }).get('reviews_count'); assert.match(two.en, /2 competitors is 210/); assert.equal(two.date, '2026-06-01', 'as old as its oldest number');
   assert.equal(low.get('reviews_rating').state, 'ok', '4.6 beside 4.7 is no real difference'); assert.equal(low.get('reviews_replies').state, 'fix');
   assert.equal(run({ reviews: { count: 41, rating: 4.5, date: DAY }, rivals }).get('reviews_rating').state, 'ok'); assert.equal(run({ reviews: { count: 41, rating: 4.4, date: DAY }, rivals }).get('reviews_rating').state, 'fix');
   const alone = run({ reviews: { count: 41, rating: 4.6, date: DAY } }); assert.equal(alone.get('reviews_count').state, 'info'); assert.equal(alone.get('reviews_rating').state, 'info');

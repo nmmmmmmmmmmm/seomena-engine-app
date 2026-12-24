@@ -3,6 +3,7 @@
 // Same-site crawl → technical, on-page, content, local & trust, AI-readiness and GEO (research-based AI-citation) checks → PageSpeed → scores 0–100.
 import { SeoGeo } from './geo.js';
 import { bodyText, wholePage } from './decode.js';
+import { phoneOf, phonesInText } from './phone.js';
 import { finalize } from './scoring.js';
 export { finalize, SEV_POINTS, SCORING, comparable, overallOf } from './scoring.js';
 export const VERSION = '2.2.0';
@@ -26,10 +27,6 @@ const AI_TRAINING_BOTS = ['gptbot', 'claudebot', 'google-extended', 'ccbot', 'ap
 const LOCAL_TYPES = new Set(['LocalBusiness', 'MedicalBusiness', 'MedicalClinic', 'Dentist', 'Physician', 'IndividualPhysician', 'PhysiciansOffice', 'Hospital', 'EmergencyService', 'Pharmacy', 'Physiotherapy', 'Optician', 'DiagnosticLab', 'MedicalOrganization', 'CommunityHealth', 'Dermatology', 'DietNutrition', 'Emergency', 'Geriatric', 'Gynecologic', 'Midwifery', 'Nursing', 'Obstetric', 'Oncologic', 'Optometric', 'Otolaryngologic', 'Pediatric', 'PlasticSurgery', 'Podiatric', 'PrimaryCare', 'Psychiatric', 'PublicHealth', 'HealthAndBeautyBusiness', 'BeautySalon', 'HairSalon', 'NailSalon', 'DaySpa', 'HealthClub', 'ExerciseGym', 'SportsActivityLocation', 'Restaurant', 'CafeOrCoffeeShop', 'FoodEstablishment', 'Bakery', 'BarOrPub', 'FastFoodRestaurant', 'IceCreamShop', 'Store', 'ClothingStore', 'ElectronicsStore', 'FurnitureStore', 'HomeGoodsStore', 'JewelryStore', 'GroceryStore', 'AutoRepair', 'AutomotiveBusiness', 'AutoDealer', 'RealEstateAgent', 'LegalService', 'Attorney', 'Notary', 'AccountingService', 'FinancialService', 'InsuranceAgency', 'ProfessionalService', 'HomeAndConstructionBusiness', 'GeneralContractor', 'Electrician', 'Plumber', 'HVACBusiness', 'RoofingContractor', 'HousePainter', 'Locksmith', 'MovingCompany', 'LodgingBusiness', 'Hotel', 'Hostel', 'Resort', 'BedAndBreakfast', 'TravelAgency', 'School', 'Preschool', 'ChildCare', 'EmploymentAgency', 'EntertainmentBusiness', 'VeterinaryCare', 'DryCleaningOrLaundry', 'ShoppingCenter']);
 const ORG_TYPES = new Set(['Organization', 'Corporation', 'NGO', 'EducationalOrganization', 'CollegeOrUniversity', 'GovernmentOrganization', 'OnlineBusiness']);
 const isLocalType = (t) => LOCAL_TYPES.has(t) || /(Business|Clinic|Store|Shop|Restaurant|Hotel|Agency)$/.test(t);
-// Jordanian mobiles, and lines of the four regions, as people write them: 06 551 0555, (06) 5510555, 06/5510555, +962 (0)6 551 0555, ٠٦٥٥١٠٥٥٥.
-const JO_PHONE = /(?<![\d+])(?:(?:\+|00)?962[\s\-./()]{0,3}(?:0[\s\-./()]{0,3})?|\(?0)(?:7[789]|[2356])(?:[\s\-./()]{0,3}\d){7}(?!\d)/g;
-const IS_DATE = /\d{1,2}[/.-]\d{1,2}[/.-]\d{4}|\d{4}[/.-]\d{1,2}[/.-]\d{1,2}/;
-const westernDigits = (x) => x.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 1632)).replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 1776));
 const Q_EN = /^(what|how|why|when|where|which|who|can|do|does|is|are|should|will)\b/i;
 const Q_AR = /^(ما|ماذا|كيف|لماذا|لما|هل|متى|أين|اين|كم|بكم|أي|أيهما|ايش|شو|مين|من هو|من هي|ليش|وين|قديش)\s/;
 const FAQ_WORD = /(الأسئلة|أسئلة|اسئلة|الاسئلة|أسئلتكم|اسئلتكم)\s+(الشائعة|شائعة|المتكررة|متكررة|المتداولة|متداولة|الأكثر|يطرحها|تهمك|وأجوبة|واجوبة|و أجوبة|وإجابات|والإجابات)|سؤال وجواب|س و ?ج|\bfaqs?\b|frequently asked|(common|popular) questions|questions? (&|and) answers?|\bq ?& ?a\b/i;
@@ -61,8 +58,6 @@ const keyOf = (s) => {
 /** One name for the usual spellings of an address: /about, /about/, /about.html and /about/index.php. */
 const stemOf = (k) => k.toLowerCase().replace(/\/(index|default|home)\.(html?|php\d?|aspx?)(?=$|\?)/, '/').replace(/\.(html?|php\d?|aspx?)(?=$|\?)/, '').replace(/\/(?=$|\?)/, '');
 const sameSite = (a, b) => a.replace(/^www\./, '').toLowerCase() === b.replace(/^www\./, '').toLowerCase();
-// One number, however it is written: +962 6 5xx xxxx, 06 5xx xxxx and 00962 6 5xx xxxx are the same line.
-const normPhone = (s) => { let d = String(s).replace(/\D/g, '').replace(/^00/, ''); if (/^962\d{8,10}$/.test(d)) d = d.slice(3).replace(/^0/, ''); else if (/^0\d{8,9}$/.test(d)) d = d.slice(1); return d.length >= 7 ? d.slice(-9) : null; };
 /** The name a site is registered under: two parts, or three for endings like com.jo and gov.sa. */
 const siteName = (h) => { const x = h.toLowerCase().replace(/\.$/, '').split('.'); return x.slice(x.length > 2 && /^(com|co|org|net|edu|gov|mil|ac|sch|info|biz|name|ltd|me)$/.test(x[x.length - 2]) && x[x.length - 1].length === 2 ? -3 : -2).join('.'); };
 // An answer that proves an error. Refusals and silence (401, 403, 429, 503, Cloudflare's 52x, 999, no answer) can be meant for our checker only.
@@ -256,10 +251,10 @@ function extractPage(doc, pageUrl, res, site) {
   for (const a of Array.from(doc.querySelectorAll('a[href]'))) {
     const href = (a.getAttribute('href') || '').trim(); const low = href.toLowerCase();
     if (!href || low.startsWith('#') || low.startsWith('javascript:')) continue;
-    if (low.startsWith('tel:')) { tel++; const n = normPhone(href.slice(4)); if (n) phones.add(n); continue; }
+    if (low.startsWith('tel:')) { tel++; const n = phoneOf(href.slice(4)); if (n) phones.add(n); continue; }
     if (low.startsWith('mailto:')) continue;
     if (/wa\.me\/|wa\.link\/|(api|web|chat)\.whatsapp\.com|^whatsapp:/.test(low)) { // a link without a number only shares the page
-      const m = low.match(/(?:wa\.me\/|phone=)(?:\+|%2b)?(\d{8,15})/); if (m || /wa\.link\/\w|wa\.me\/(message|qr)\/|chat\.whatsapp\.com\/\w/.test(low)) wa++; if (m) { const n = normPhone(m[1]); if (n) phones.add(n); } continue;
+      const m = low.match(/(?:wa\.me\/|phone=)(?:\+|%2b)?(\d{8,15})/); if (m || /wa\.link\/\w|wa\.me\/(message|qr)\/|chat\.whatsapp\.com\/\w/.test(low)) wa++; if (m) { const n = phoneOf('+' + m[1]); if (n) phones.add(n); } continue;
     }
     if (/google\.[a-z.]+\/maps|maps\.google\.|goo\.gl\/maps|maps\.app\.goo\.gl|g\.page\//.test(low)) map++;
     const abs = cleanUrl(href, base); if (!abs) continue;
@@ -296,8 +291,8 @@ function extractPage(doc, pageUrl, res, site) {
   }
   // phones in text (before stripping)
   const fullText = textOf(doc.body || html);
-  for (const m of westernDigits(fullText).matchAll(JO_PHONE)) { const n = IS_DATE.test(m[0]) ? null : normPhone(m[0]); if (n) phones.add(n); }
-  for (const o of sc.objs) if (o.telephone) { const n = normPhone(o.telephone); if (n) phones.add(n); }
+  for (const n of phonesInText(fullText)) phones.add(n);
+  for (const o of sc.objs) if (o.telephone) { const n = phoneOf(o.telephone); if (n) phones.add(n); }
   p.phones = [...phones];
   // GEO (AI-citation readiness) on the untouched document
   try { p.geo = SeoGeo.page(doc, pageUrl, { html: res.body || '', schema: sc.errors.length ? sc.objs.concat([{ '@type': '__error' }]) : sc.objs, utility: UTILITY.test(safeDecode(pageUrl) + ' ' + (p.title || '')) }); } catch (e) { p.geoError = String(e.message || e).slice(0, 100); }
