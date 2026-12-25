@@ -20,14 +20,12 @@ export const LISTINGS = ['opensooq.com', 'tripadvisor.com', 'yelp.com', 'foursqu
   'tebcan.com', 'rofancare.com', 'ihospitalapp.com', 'clinicsjo.com', 'medxjordan.com', 'whatclinic.com', 'roshiita.com', '21doctors.com', 'bookimed.com', 'medigence.com', 'ilajak.com', 'nathealth.net', 'jordanways.com', 'privatejo.com', 'trip.com'];
 /** Hospitals by the name of their website: a far bigger house than the clinic, workshop or shop this app is used for. */
 const BIG_HOUSE = /hospital(?!ity)|mustashfa/;
-/** The name in a host: jo.opensooq.com -> opensooq, amazon.com.sa -> amazon. Big companies have one name and an ending for every country. */
-const nameIn = (h) => { const p = h.split('.'); return (/^(?:com|net|org|co)$/.test(p[p.length - 2] || '') ? p[p.length - 3] : p[p.length - 2]) || ''; };
+/** The name in a host: jo.opensooq.com -> opensooq, amazon.com.sa -> amazon. Big companies have one name and the usual ending of a country; noon.cafe is somebody else. */
+const nameIn = (h) => { const m = /(?:^|\.)([a-z0-9-]+)\.(?:com|net|org|co|me|ae|sa|jo|eg|kw|qa|bh|om|iq|lb|tr|uk|us|ca|in|de|fr|es|it|nl|eu|(?:com?|net|org)\.[a-z]{2})$/.exec(h); return m ? m[1] : ''; };
 /** Portals for hotels, flats, jobs and second-hand goods, by name. */
 const PORTAL_NAME = /^(?:tripadvisor|booking|expedia|agoda|trivago|hotels|airbnb|kayak|skyscanner|almosafer|wego|hostelworld|getyourguide|viator|klook|bayut|propertyfinder|aqar|bayt|akhtaboot|indeed|dubizzle|olx|haraj|zomato|talabat|foursquare|yelp|yellowpages)$/;
 /** Marketplaces, store chains, delivery apps and brands, by name. The list holds what is well known in the region; others are only recognised with the Open PageRank key. */
 const BIG_NAME = /^(?:amazon|noon|aliexpress|alibaba|ebay|temu|shein|jumia|namshi|ounass|ikea|carrefour\w*|careem|uber|ubereats|deliveroo|hungerstation|toters|lg|samsung|gree|midea|haier|daikin|panasonic|bosch|bosch-home|siemens-home|beko|philips|sony|hisense|tcl|whirlpool|apple|hp|dell|lenovo|huawei|xiaomi|mi|microsoft|google|nike|adidas|zara|hm|toyota|lexus|hyundai|kia|nissan|honda|mitsubishi-motors)$/;
-/** A folder for a country at the start of an address (/jo/, /ar-ae/, /levant_ar/): the website of an international company. */
-const COUNTRY_FOLDER = /^\/(?:jo|levant|mena|ae|uae|sa|ksa|eg|kw|qa|bh|om|(?:ar|en)[-_](?:jo|ae|sa|eg|kw|qa|bh|om|us|gb)|(?:jo|levant|mena|ae|sa|eg|kw|qa|bh|om)[-_](?:ar|en))(?:\/|$)/i;
 export const REFERENCE = ['wikipedia.org', 'mawdoo3.com', 'webteb.com', 'altibbi.com', 'britannica.com', 'healthline.com', 'mayoclinic.org', 'webmd.com', 'clevelandclinic.org', 'investopedia.com', 'arageek.com', 'sotor.com',
   'who.int', 'nhs.uk', 'nih.gov', 'cdc.gov', 'medlineplus.gov', 'hopkinsmedicine.org', 'medicalnewstoday.com', 'verywellhealth.com', 'msdmanuals.com', 'drugs.com', 'nature.com', 'sciencedirect.com'];
 /** Governments, universities, international bodies and, under .org.jo, Jordan's societies and associations. */
@@ -45,7 +43,7 @@ export function kindOf(o) {
   if (under(h, SOCIAL)) return 'social';
   if (under(h, LISTINGS) || PORTAL_NAME.test(nameIn(h)) || /yellowpages|dalil(?!a(?!l))|directory/.test(h)) return 'listing'; // "dalil" is a directory, "dalila" is a name
   if (under(h, REFERENCE) || OFFICIAL.test(h)) return 'reference';
-  if (BIG_NAME.test(nameIn(h)) || COUNTRY_FOLDER.test(path(o.url))) return 'big';
+  if (BIG_NAME.test(nameIn(h))) return 'big';
   if (/^\/?(index\.\w+)?$/.test(path(o.url)) || /^\/(ar|en)\/?$/.test(path(o.url))) return 'homepage'; // before the title: "Best dental clinic in Amman" is how clinics title their own home page
   if (KIND_LIST.test(t)) return 'list';
   if (KIND_GUIDE.test(t) || ARTICLE_PATH.test(path(o.url))) return 'article';
@@ -139,15 +137,19 @@ export function roomOf(rows) {
   const sum = (list) => list.reduce((a, r) => a + weight(r.rank), 0); return { open: open.length, of: rows.length, social: open.filter((r) => r.kind === 'social' || r.kind === 'video').length, share: Math.round((sum(open) / sum(rows)) * 100) / 100 };
 }
 
+/** Websites where many businesses have a page of their own: social networks, directories, portals, marketplaces. */
+export const isPlatform = (h) => { const x = String(h || '').toLowerCase().replace(/^(www|m|ar|en)\./, ''); return under(x, [...SOCIAL, ...VIDEO, ...LISTINGS]) || PORTAL_NAME.test(nameIn(x)) || BIG_NAME.test(nameIn(x)); };
+/** Which page on the platform: its path, and the number where the page has no name (facebook.com/profile.php?id=...). */
+const pageOn = (u) => { const p = urlKey(u).split('/').slice(1).join('/'); let id = ''; try { id = new URL(u).searchParams.get('id') || ''; } catch { /* no address */ } return /profile\.php$/.test(p) ? `${p}?id=${id}` : p; };
+
 /**
  * Analyse one results page. opr maps a domain to its Open PageRank (0-10); you is your domain (optional).
  */
 export function analyzeSerp(serp, { keyword, opr = {}, you = '', assume = false } = {}) {
   const ks = [...new Set(stems(keyword))];
   // Your address with or without https://. ar., en., m. and www. in front make no difference. A page on a platform (facebook.com/name) is you only with its name.
-  const at = String(you || '').trim(); const mine0 = at && !/^https?:\/\//i.test(at) ? `https://${at}` : at; const me = host(mine0);
-  const onPlatform = under(me, [...SOCIAL, ...VIDEO, ...LISTINGS]) ? urlKey(mine0).split('/').slice(1).join('/') : null;
-  const isYou = (u, d) => !!me && (d === me || d.endsWith('.' + me)) && (onPlatform == null || (onPlatform !== '' && `${urlKey(u).split('/').slice(1).join('/')}/`.startsWith(`${onPlatform}/`)));
+  const at = String(you || '').trim(); const mine0 = at && !/^https?:\/\//i.test(at) ? `https://${at}` : at; const me = host(mine0); const own = isPlatform(me) ? pageOn(mine0) : null;
+  const isYou = (u, d) => !!me && (d === me || d.endsWith('.' + me)) && (own == null || (own !== '' && `${pageOn(u)}/`.startsWith(`${own}/`)));
   const rows = serp.organic.slice(0, 10).map((o) => {
     const d = host(o.url); const ts = new Set(stems(o.title));
     const hit = ks.filter((s) => ts.has(s)).length;

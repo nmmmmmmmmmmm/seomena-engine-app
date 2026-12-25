@@ -158,6 +158,7 @@ test('intake: validation, saved clients, Search Console CSV', () => {
   assert.equal(i.competitors[0].name, 'مركز أ'); assert.equal(i.competitors[0].website, compa.origin + '/');
   assert.equal(i.experts[0].credentials, 'رقم ترخيص 1234'); assert.equal(i.website, client.origin + '/');
   assert.deepEqual(normalizeIntake(i), i, 'normalising twice changes nothing');
+  const at = (website) => normalizeIntake({ ...INTAKE(), website }).website; assert.deepEqual(['https://www.facebook.com/OurClinic/', 'https://www.facebook.com/profile.php?id=111&ref=x', 'https://clinic.example/ar/about', 'https://www.facebook.com/'].map(at), ['https://www.facebook.com/OurClinic', 'https://www.facebook.com/profile.php?id=111&ref=x', 'https://clinic.example/', 'https://www.facebook.com/'], 'a page on a platform is that page; a website is its first page'); assert.equal(at(at('https://www.facebook.com/OurClinic')), 'https://www.facebook.com/OurClinic');
   assert.throws(() => normalizeIntake({ ...INTAKE(), nameAr: '', nameEn: '' }), /business name/);
   assert.throws(() => normalizeIntake({ ...INTAKE(), services: '' }), /at least one service/);
   assert.throws(() => normalizeIntake({ ...INTAKE(), oneLiner: '' }), /required/);
@@ -218,11 +219,12 @@ test('winnability from the real first page: it follows how many places are open 
 });
 
 test('winnability in words: the limit, the weight of a place and the pages on social networks are named, and a row that the limit holds says why', () => {
-  assert.match(WIN_RULES, /higher up counts more/); assert.match(WIN_RULES, /Facebook/); assert.match(WIN_RULES, /adds 0\.5/); assert.match(WIN_RULES, /top 10 gets 5/); assert.match(VERDICT_RULES, /under 2 the verdict is MAYBE at best/); assert.match(NO_STRENGTH, /does not know counts as open/);
+  assert.match(WIN_RULES, /higher up counts more/); assert.match(WIN_RULES, /Facebook/); assert.match(WIN_RULES, /adds 0\.5/); assert.match(WIN_RULES, /top 10 gets 5/); assert.match(VERDICT_RULES, /under 2 the verdict is MAYBE at best/); assert.match(NO_STRENGTH, /does not know counts as open/); assert.ok(!/key/.test(NO_STRENGTH), 'a key may be saved and the service may not answer');
   assert.deepEqual([[5, 0], [5, 2], [3, 3], [1, 1]].map(([open, social]) => placesText({ open, of: 8, social })), ['5 of 8 places open', '5 of 8 places open, 2 of them on social networks', '3 of 8 places open, all on social networks', '1 of 8 places open, on a social network']); assert.equal(placesText(null), '');
   const k = (keyword) => ({ keyword, key: normKey(keyword), lang: 'ar', sources: ['google', 'bing', 'youtube'], hits: 9, bestPos: 0, minTyped: 0.2 }); const list = [k('سعر زراعة الاسنان عمان'), k('سعر تقويم الاسنان عمان')]; const top = (share) => ({ difficulty: { kd: 50 }, room: { open: 1, of: 8, social: 1, share }, youRank: null, top: [{ domain: 'a.jo', opr: null }] });
   const { rows } = buildTables({ keywords: list, assignments: list.map((x) => ({ keyword: x.keyword, relevance: 5, intent: 'transactional' })), map: { pillars: [] }, top10: new Map([[list[0].key, top(0.3)], [list[1].key, top(0.6)]]) }); const of = (x) => rows.find((r) => r.key === x.key);
   assert.ok(of(list[0]).score >= 70, String(of(list[0]).score)); assert.deepEqual([of(list[0]).verdict, of(list[0]).held, of(list[1]).verdict, of(list[1]).held], ['MAYBE', true, 'GO', false]);
+  const edge = buildTables({ keywords: list, assignments: list.map((x) => ({ keyword: x.keyword, relevance: 5, intent: 'transactional' })), map: { pillars: [] }, top10: new Map([[list[0].key, top(0.39)], [list[1].key, top(0.4)]]) }).rows; assert.deepEqual(edge.map((r) => [r.win, r.verdict]), [[2, 'GO'], [2, 'GO']], 'the verdict goes by the number that is shown');
 });
 
 test('full run with a Serper key: main keywords are measured, the rest says estimate; a failing key costs only the measurement', async () => {

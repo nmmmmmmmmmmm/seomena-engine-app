@@ -29,8 +29,8 @@ export function todaysVerdict(q, signals, { coverage = 0 } = {}) {
 
 /** The app's answer with a Serper key: the same search, but winnability from the first page that Google really shows. */
 export function measuredVerdict(serp, signals, { opr = {} } = {}) {
-  const e = todaysVerdict(serp.q, signals); const { room } = analyzeSerp(fromSerper(serp.answer), { keyword: serp.q, opr, assume: true }); const win = winnabilityFromTop10({ room }); if (win == null) return { ...e, room: null };
-  const score = scoreOf({ value: VALUE[e.intent], demand: e.demand, win, click: clickSafety(serp.q, e.intent), relevance: 5 }); return { ...e, win: Math.round(win * 10) / 10, score, verdict: verdictOf(score, e.intent, 5, win), room };
+  const e = todaysVerdict(serp.q, signals); const { room } = analyzeSerp(fromSerper(serp.answer), { keyword: serp.q, opr, assume: true }); const exact = winnabilityFromTop10({ room }); if (exact == null) return { ...e, room: null }; const win = Math.round(exact * 10) / 10; // as the app shows it, and its verdict goes by that
+  const score = scoreOf({ value: VALUE[e.intent], demand: e.demand, win, click: clickSafety(serp.q, e.intent), relevance: 5 }); return { ...e, win, score, verdict: verdictOf(score, e.intent, 5, win), room };
 }
 
 /** What the saved results show. kinds: Map website -> kind (corrected by hand where the first guess was wrong). opr: domain -> 0 to 10. */

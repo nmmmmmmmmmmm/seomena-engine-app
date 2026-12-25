@@ -3,6 +3,7 @@
 import { mkdirSync, writeFileSync, readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
 import { InputError } from '../validate.mjs';
+import { isPlatform } from '../../../engine/src/serp.js';
 import { INDUSTRY_IDS } from './offsite.mjs';
 import { COUNTRIES } from './trends.mjs';
 
@@ -21,7 +22,8 @@ function site(v, name, required = false) {
   if (!/^https?:\/\//i.test(s)) s = 'https://' + s;
   let u; try { u = new URL(s); } catch { throw new InputError(`${name} is not a valid address.`); }
   if (!/^https?:$/.test(u.protocol) || !u.hostname.includes('.') && u.hostname !== 'localhost') throw new InputError(`${name} is not a valid address.`);
-  return u.origin + '/';
+  const page = isPlatform(u.hostname) ? u.pathname.replace(/\/+$/, '') : ''; // a page on Facebook is the page, not Facebook
+  return u.origin + (page ? page + (/profile\.php$/.test(page) ? u.search : '') : '/');
 }
 // "Name | value | value" lines.
 const piped = (l) => l.split('|').map(clean).filter(Boolean);
