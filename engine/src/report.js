@@ -28,7 +28,7 @@ export function renderReport(R, opts = {}) {
     affected: ['الصفحات المتأثرة', 'Pages affected'], noIssues: ['لا توجد ملاحظات في هذا القسم', 'Nothing to fix here'], noSpeed: ['لم يعمل اختبار السرعة هذه المرة', 'The speed test did not run this time'], notes: ['ملاحظات بدون درجة', 'notes, no score'], notMeasured: ['لم تُقَس', 'not measured'], partial: ['لم تُقَس السرعة، والنتيجة محسوبة بدونها. لا تقارنها بنتيجة تشمل السرعة.', 'Speed was not measured and is not in the score. Do not compare it with a score that includes speed.'],
     unread: ['لم نتمكن من قراءة أغلب صفحات الموقع، لذلك لا توجد نتيجة.', 'Most pages of the website could not be read, so there is no score.'],
     field: ['بيانات زوار حقيقيين (آخر 28 يوماً)', 'Real-user data (last 28 days)'], lab: ['اختبار مخبري', 'Lab test'],
-    note: ['فحص آلي: الأرقام تقديرية، والمراجعة البشرية هي الخطوة التالية.', 'Automated check: numbers are estimates; a human review comes next.'],
+    note: ['فحص آلي يقرأ كود الصفحات. لا يعرف إن كانت الصور والمعلومات الطبية صحيحة أو إن كانت كل الأزرار تعمل: المراجعة البشرية هي الخطوة التالية.', 'An automated check that reads the code of the pages. It cannot tell whether photos and medical statements are right or whether every button works: a human review comes next.'],
     by: ['أُعدّ بواسطة محرك SEO MENA', 'Prepared with the SEO MENA Engine'],
     ctaT: ['هل تريد أن نصلح هذا لك؟', 'Want us to fix this for you?'],
     ctaP: ['نبني لك موقعاً سريعاً ونحسّن ظهورك في جوجل وأدوات الذكاء الاصطناعي — باشتراك شهري واضح وبدون عقد سنوي.', 'We build a fast website and grow your visibility on Google and AI assistants — clear monthly price, no yearly contract.'],
@@ -47,7 +47,7 @@ export function renderReport(R, opts = {}) {
   const wins = (R.quickWins || []).map((id) => byId[id]).filter(Boolean);
   const pill = (sev) => `<span class="pill s-${sev}">${L(...SEV[sev])}</span>`;
   const cnt = (i) => (i.scope === 'page' ? `<span class="cnt">${T('affected')}: <b>${i.count}</b></span>` : '');
-  const exList = (i) => (i.examples && i.examples.length ? `<details><summary>${T('ex')}</summary><ul class="ex">${i.examples.map((e) => `<li dir="ltr">${esc(e.includes('←') ? e.split('  ←  ').map(path).join('  ←  ') : path(e))}</li>`).join('')}</ul></details>` : '');
+  const exList = (i) => (i.examples && i.examples.length ? `<details><summary>${T('ex')}</summary><ul class="ex">${i.examples.map((e) => `<li dir="ltr">${esc(e.split(/(  ←  |  =  )/).map((x, k) => (k % 2 ? x : path(x))).join(''))}</li>`).join('')}</ul></details>` : '');
 
   const catCards = Object.keys(CAT).map((c) => {
     const v = sc[c]; const why = c === 'content' ? T('notes') : T('notMeasured');
