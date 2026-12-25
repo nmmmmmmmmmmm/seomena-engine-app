@@ -31,8 +31,8 @@ const SERP_INTENT = { local: 'Local', commercial: 'Commercial', informational: '
 const kdClass = (kd) => (kd == null ? '' : kd < 30 ? 'yes' : kd < 50 ? 'partial' : 'no');
 const kdCell = (D) => (D.kd == null ? el('span', { class: 'hint', text: '—', title: D.note || '' }) : el('span', { class: 'st ' + kdClass(D.kd), text: `${D.kd} · ${D.label}`, title: `Top 10 strength ${D.strength}/10, strong sites ${Math.round(D.strongShare * 100)}%, titles with the keyword ${Math.round(D.titleShare * 100)}%, weak results ${D.weak}` }));
 const kw = { last: null };
-const KIND_ONE = { video: 'video', social: 'social post', listing: 'listing', reference: 'reference site', list: '"best" list', article: 'article', homepage: 'homepage', page: 'service page' };
-const KIND_MANY = { video: 'videos', social: 'social posts', listing: 'listings', reference: 'reference sites', list: '"best" lists', article: 'articles', homepage: 'homepages', page: 'service pages' };
+const KIND_ONE = { video: 'video', social: 'social post', listing: 'listing', reference: 'reference site', big: 'marketplace, chain or brand', list: '"best" list', article: 'article', homepage: 'homepage', page: 'service page' };
+const KIND_MANY = { video: 'videos', social: 'social posts', listing: 'listings', reference: 'reference sites', big: 'marketplaces, chains or brands', list: '"best" lists', article: 'articles', homepage: 'homepages', page: 'service pages' };
 const intentText = (I) => { const [a, b] = I.all; return a ? SERP_INTENT[a.intent] + (b && b.signals.length >= 2 ? ' + ' + SERP_INTENT[b.intent].toLowerCase() : '') : 'Unclear'; };
 
 function syncSerpMeta(meta) {

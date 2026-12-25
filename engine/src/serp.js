@@ -17,13 +17,21 @@ export const SOCIAL = ['facebook.com', 'instagram.com', 'x.com', 'twitter.com', 
 export const VIDEO = ['youtube.com', 'youtu.be', 'vimeo.com', 'dailymotion.com'];
 export const LISTINGS = ['opensooq.com', 'tripadvisor.com', 'yelp.com', 'foursquare.com', 'booking.com', 'talabat.com', 'vezeeta.com', 'zomato.com',
   // Directories and booking portals on Google's first page for 40 searches for clinics in Amman, read on 25 Dec 2026 (vezeeta.com stood there 41 times, tebcan.com 40 times).
-  'tebcan.com', 'rofancare.com', 'ihospitalapp.com', 'clinicsjo.com', 'medxjordan.com', 'whatclinic.com', 'roshiita.com', '21doctors.com', 'bookimed.com', 'medigence.com', 'ilajak.com', 'nathealth.net', 'jordanways.com'];
+  'tebcan.com', 'rofancare.com', 'ihospitalapp.com', 'clinicsjo.com', 'medxjordan.com', 'whatclinic.com', 'roshiita.com', '21doctors.com', 'bookimed.com', 'medigence.com', 'ilajak.com', 'nathealth.net', 'jordanways.com', 'privatejo.com', 'trip.com'];
 /** Hospitals by the name of their website: a far bigger house than the clinic, workshop or shop this app is used for. */
-const BIG_HOUSE = /hospital|mustashfa/;
+const BIG_HOUSE = /hospital(?!ity)|mustashfa/;
+/** The name in a host: jo.opensooq.com -> opensooq, amazon.com.sa -> amazon. Big companies have one name and an ending for every country. */
+const nameIn = (h) => { const p = h.split('.'); return (/^(?:com|net|org|co)$/.test(p[p.length - 2] || '') ? p[p.length - 3] : p[p.length - 2]) || ''; };
+/** Portals for hotels, flats, jobs and second-hand goods, by name. */
+const PORTAL_NAME = /^(?:tripadvisor|booking|expedia|agoda|trivago|hotels|airbnb|kayak|skyscanner|almosafer|wego|hostelworld|getyourguide|viator|klook|bayut|propertyfinder|aqar|bayt|akhtaboot|indeed|dubizzle|olx|haraj|zomato|talabat|foursquare|yelp|yellowpages)$/;
+/** Marketplaces, store chains, delivery apps and brands, by name. The list holds what is well known in the region; others are only recognised with the Open PageRank key. */
+const BIG_NAME = /^(?:amazon|noon|aliexpress|alibaba|ebay|temu|shein|jumia|namshi|ounass|ikea|carrefour\w*|careem|uber|ubereats|deliveroo|hungerstation|toters|lg|samsung|gree|midea|haier|daikin|panasonic|bosch|bosch-home|siemens-home|beko|philips|sony|hisense|tcl|whirlpool|apple|hp|dell|lenovo|huawei|xiaomi|mi|microsoft|google|nike|adidas|zara|hm|toyota|lexus|hyundai|kia|nissan|honda|mitsubishi-motors)$/;
+/** A folder for a country at the start of an address (/jo/, /ar-ae/, /levant_ar/): the website of an international company. */
+const COUNTRY_FOLDER = /^\/(?:jo|levant|mena|ae|uae|sa|ksa|eg|kw|qa|bh|om|(?:ar|en)[-_](?:jo|ae|sa|eg|kw|qa|bh|om|us|gb)|(?:jo|levant|mena|ae|sa|eg|kw|qa|bh|om)[-_](?:ar|en))(?:\/|$)/i;
 export const REFERENCE = ['wikipedia.org', 'mawdoo3.com', 'webteb.com', 'altibbi.com', 'britannica.com', 'healthline.com', 'mayoclinic.org', 'webmd.com', 'clevelandclinic.org', 'investopedia.com', 'arageek.com', 'sotor.com',
   'who.int', 'nhs.uk', 'nih.gov', 'cdc.gov', 'medlineplus.gov', 'hopkinsmedicine.org', 'medicalnewstoday.com', 'verywellhealth.com', 'msdmanuals.com', 'drugs.com', 'nature.com', 'sciencedirect.com'];
-/** Governments, universities and international bodies. */
-const OFFICIAL = /\.(gov|edu|int|mil)(\.[a-z]{2})?$|\.ac\.[a-z]{2}$/;
+/** Governments, universities, international bodies and, under .org.jo, Jordan's societies and associations. */
+const OFFICIAL = /\.(gov|edu|int|mil)(\.[a-z]{2})?$|\.ac\.[a-z]{2}$|\.org\.jo$/;
 
 const KIND_LIST = /(^|[\s|:-])(افضل|اشهر|احسن|top|best)([\s|:-]|$)|(^|\s)\d{1,2}\s+(من|طرق|نصايح|ways|tips|best|things)/i;
 // Arabic words need their own boundaries (\b does not work on Arabic letters): مكيفات contains كيف.
@@ -35,14 +43,15 @@ export function kindOf(o) {
   const h = host(o.url); const t = norm(o.title || '');
   if (under(h, VIDEO)) return 'video';
   if (under(h, SOCIAL)) return 'social';
-  if (under(h, LISTINGS) || /yellowpages|dalil|directory/.test(h)) return 'listing';
+  if (under(h, LISTINGS) || PORTAL_NAME.test(nameIn(h)) || /yellowpages|dalil(?!a(?!l))|directory/.test(h)) return 'listing'; // "dalil" is a directory, "dalila" is a name
   if (under(h, REFERENCE) || OFFICIAL.test(h)) return 'reference';
+  if (BIG_NAME.test(nameIn(h)) || COUNTRY_FOLDER.test(path(o.url))) return 'big';
   if (/^\/?(index\.\w+)?$/.test(path(o.url)) || /^\/(ar|en)\/?$/.test(path(o.url))) return 'homepage'; // before the title: "Best dental clinic in Amman" is how clinics title their own home page
   if (KIND_LIST.test(t)) return 'list';
   if (KIND_GUIDE.test(t) || ARTICLE_PATH.test(path(o.url))) return 'article';
   return 'page';
 }
-export const KIND_LABEL = { video: 'video', social: 'social post or forum', listing: 'listing or directory', reference: 'reference site', list: 'list ("best ...")', article: 'article or guide', homepage: 'homepage', page: 'service or product page' };
+export const KIND_LABEL = { video: 'video', social: 'social post or forum', listing: 'listing or directory', reference: 'reference site', big: 'marketplace, chain or brand', list: 'list ("best ...")', article: 'article or guide', homepage: 'homepage', page: 'service or product page' };
 
 /**
  * The parts of a Serper /search answer the analysis uses. features.sent: does the answer hold anything beside the list of websites? On 25 Dec 2026
@@ -90,11 +99,13 @@ export function serpIntent(keyword, serp, rows) {
 export const kdLabel = (kd) => (kd == null ? 'unknown' : kd < 15 ? 'very easy' : kd < 30 ? 'easy' : kd < 50 ? 'possible' : kd < 70 ? 'difficult' : kd < 85 ? 'hard' : 'very hard');
 
 const weight = (rank) => 1 / Math.log2(rank + 1);
+/** The kinds of websites that hold their place against a small business. */
+const HOLDERS = ['listing', 'reference', 'big'];
 /** Page strength for the estimate: posts on social and video platforms count as weak pages whatever the domain. */
 const strengthOf = (r) => (r.kind === 'social' ? 2 : r.kind === 'video' ? 4 : r.opr);
 /** Without the Open PageRank key a website gets the strength of its kind. These are assumptions, not measurements: reference sites and
- *  directories are strong, a business website is taken as weak. */
-const ASSUMED = { reference: 6, listing: 5, list: 3, article: 3, homepage: 2, page: 2 };
+ *  directories, marketplaces and brands are strong, a business website is taken as weak. */
+const ASSUMED = { reference: 6, big: 6, listing: 5, list: 3, article: 3, homepage: 2, page: 2 };
 
 /**
  * Difficulty 0-100 = 8 × position-weighted strength of the top 10 (0-10) + 15 × share of strong pages (5+)
@@ -106,25 +117,26 @@ const ASSUMED = { reference: 6, listing: 5, list: 3, article: 3, homepage: 2, pa
 export function difficulty(all, { assume = false } = {}) {
   let known = all.filter((r) => strengthOf(r) != null); const enough = known.length >= Math.ceil(all.length * 0.6); const asked = all.some((r) => r.opr != null);
   if (all.length < 3 || (!enough && !assume)) return { kd: null, label: 'unknown', note: 'Needs domain strength: add the free Open PageRank key in Settings.' };
-  const rows = all.map((r) => (strengthOf(r) == null ? { ...r, opr: asked && !['reference', 'listing'].includes(r.kind) ? 1 : ASSUMED[r.kind] ?? 2, assumed: true } : r)); known = rows;
+  const rows = all.map((r) => (strengthOf(r) == null ? { ...r, opr: asked && !HOLDERS.includes(r.kind) ? 1 : ASSUMED[r.kind] ?? 2, assumed: true } : r)); known = rows;
   const sw = known.reduce((a, r) => a + weight(r.rank), 0);
   const auth = known.reduce((a, r) => a + weight(r.rank) * strengthOf(r), 0) / sw;
   const strong = known.filter((r) => strengthOf(r) >= 5).length / known.length;
   const titled = rows.filter((r) => r.titleMatch === 'full').length / rows.length;
   const weak = rows.filter((r) => isWeak(r) && !r.assumed).length;
   const kd = Math.max(0, Math.min(100, Math.round(8 * auth + 15 * strong + 10 * titled - 2 * weak)));
-  return { kd, label: kdLabel(kd), strength: Math.round(auth * 10) / 10, strongShare: Math.round(strong * 100) / 100, titleShare: Math.round(titled * 100) / 100, weak, basis: enough ? 'open pagerank' : 'kind of site' };
+  return { kd, label: kdLabel(kd), strength: Math.round(auth * 10) / 10, strongShare: Math.round(strong * 100) / 100, titleShare: Math.round(titled * 100) / 100, weak, basis: enough && asked ? 'open pagerank' : 'kind of site' };
 }
 const isWeak = (r) => r.kind === 'social' || (r.kind !== 'video' && r.opr != null && r.opr < 3);
 
 /**
- * How many places of the first page could the website of a small business take? Directories, portals, reference and public sites, hospitals and
- * websites with a strong link graph (Open PageRank 5 or more) hold theirs; the websites of other small businesses and posts on social networks do
- * not. share (0 to 1): the same, but a place counts more the higher it stands, as in the difficulty. null when fewer than 3 results were read.
+ * How many places of the first page could the website of a small business take? Directories, portals, marketplaces, brands, reference and public
+ * sites, hospitals and websites with a strong link graph (Open PageRank 5 or more) hold theirs; the websites of other small businesses and pages on
+ * social networks do not (social: how many of the open places are such pages). share (0 to 1): the same, but a place counts more the higher it
+ * stands, as in the difficulty. null when fewer than 3 results were read.
  */
 export function roomOf(rows) {
-  if (rows.length < 3) return null; const open = rows.filter((r) => r.kind === 'social' || r.kind === 'video' || !(['listing', 'reference'].includes(r.kind) || r.opr >= 5 || BIG_HOUSE.test(r.domain)));
-  const sum = (list) => list.reduce((a, r) => a + weight(r.rank), 0); return { open: open.length, of: rows.length, share: Math.round((sum(open) / sum(rows)) * 100) / 100 };
+  if (rows.length < 3) return null; const open = rows.filter((r) => r.kind === 'social' || r.kind === 'video' || !(HOLDERS.includes(r.kind) || r.opr >= 5 || BIG_HOUSE.test(r.domain)));
+  const sum = (list) => list.reduce((a, r) => a + weight(r.rank), 0); return { open: open.length, of: rows.length, social: open.filter((r) => r.kind === 'social' || r.kind === 'video').length, share: Math.round((sum(open) / sum(rows)) * 100) / 100 };
 }
 
 /**
@@ -132,13 +144,16 @@ export function roomOf(rows) {
  */
 export function analyzeSerp(serp, { keyword, opr = {}, you = '', assume = false } = {}) {
   const ks = [...new Set(stems(keyword))];
-  const me = String(you || '').toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/.*$/, '');
+  // Your address with or without https://. ar., en., m. and www. in front make no difference. A page on a platform (facebook.com/name) is you only with its name.
+  const at = String(you || '').trim(); const mine0 = at && !/^https?:\/\//i.test(at) ? `https://${at}` : at; const me = host(mine0);
+  const onPlatform = under(me, [...SOCIAL, ...VIDEO, ...LISTINGS]) ? urlKey(mine0).split('/').slice(1).join('/') : null;
+  const isYou = (u, d) => !!me && (d === me || d.endsWith('.' + me)) && (onPlatform == null || (onPlatform !== '' && `${urlKey(u).split('/').slice(1).join('/')}/`.startsWith(`${onPlatform}/`)));
   const rows = serp.organic.slice(0, 10).map((o) => {
     const d = host(o.url); const ts = new Set(stems(o.title));
     const hit = ks.filter((s) => ts.has(s)).length;
     const pr = opr[d] ?? opr[d.split('.').slice(-2).join('.')] ?? null;
     return { rank: o.rank, url: o.url, domain: d, title: o.title, kind: kindOf(o), opr: pr == null ? null : Number(pr), sitelinks: o.sitelinks,
-      titleMatch: ks.length && hit === ks.length ? 'full' : ks.length && hit / ks.length >= 0.5 ? 'partial' : 'none', you: !!me && (d === me || d.endsWith('.' + me)) };
+      titleMatch: ks.length && hit === ks.length ? 'full' : ks.length && hit / ks.length >= 0.5 ? 'partial' : 'none', you: isYou(o.url, d) };
   });
   const D = difficulty(rows, { assume });
   const kinds = {}; for (const r of rows) kinds[r.kind] = (kinds[r.kind] || 0) + 1;

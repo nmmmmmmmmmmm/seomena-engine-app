@@ -6,7 +6,7 @@ import { createSuggestClient, expandSeeds, expansionQueries, SOURCES } from './s
 import { fetchTrending, relevantTrends, CITIES } from './trends.mjs';
 import { sampleSite } from './sites.mjs';
 import { createLlm, priceOf } from './llm.mjs';
-import { buildTables, uncoveredCompetitorTopics, internalLinks, calendar, intentOf } from './score.mjs';
+import { buildTables, uncoveredCompetitorTopics, internalLinks, calendar, intentOf, WIN_RULES, VERDICT_RULES, NO_STRENGTH, placesText } from './score.mjs';
 import { placesFor, EXPERT_SIGNALS, gapSourcesFromVisibility, INDUSTRIES } from './offsite.mjs';
 import { renderStrategyReport, keywordsCsv, planCsv } from './report.mjs';
 import { normKey, stems, isArabic } from './normalize.mjs';
@@ -237,8 +237,8 @@ export function cardOf(S) {
     client: S.client.nameEn || S.client.nameAr, at: S.at, entity: S.map.central_entity, sourceContext: S.map.source_context,
     counts: { keywords: S.keywords.length, go: v('GO'), maybe: v('MAYBE'), no: v('NO'), pillars: S.map.pillars.length, clusters: S.clusters.length, create: S.clusters.filter((c) => c.action === 'create').length, improve: S.clusters.filter((c) => c.action === 'improve').length, competitorsOnly: S.gaps.competitorsOnly.length, open: S.gaps.open.length, trends: S.trends.length, briefs: S.briefs.length },
     pillars: S.map.pillars.map((p) => ({ ...p, clusters: S.clusters.filter((c) => c.pillarId === p.id).map((c) => ({ id: c.id, name_ar: c.name_ar, name_en: c.name_en, page_type: c.page_type, primary: c.primary, go: c.go, maybe: c.maybe, action: c.action, clientPage: c.clientPage, coveredBy: c.coveredBy, gap: c.gap })) })),
-    topKeywords: S.keywords.filter((k) => k.verdict !== 'NO').slice(0, 60).map((k) => ({ keyword: k.keyword, score: k.score, verdict: k.verdict, intent: k.intent, demand: k.demand, demandBasis: k.demandBasis, win: k.win, winBasis: k.winBasis, difficulty: k.difficulty, room: k.room, ranking: k.ranking, cluster: k.cluster })),
+    topKeywords: S.keywords.filter((k) => k.verdict !== 'NO').slice(0, 60).map((k) => ({ keyword: k.keyword, score: k.score, verdict: k.verdict, intent: k.intent, demand: k.demand, demandBasis: k.demandBasis, win: k.win, winBasis: k.winBasis, difficulty: k.difficulty, places: placesText(k.room), held: !!k.held, ranking: k.ranking, cluster: k.cluster })),
     calendar: S.calendar.slice(0, 40), trends: S.trends.slice(0, 10).map((t) => ({ title: t.title, geo: t.geo, traffic: t.traffic, matches: t.matches })), zeroDayAngles: S.map.zero_day_angles,
-    top10: S.data.top10, places: S.offsite.places.slice(0, 20), gapSources: S.offsite.gapSources, notes: S.notes, usage: S.usage, durationSec: S.durationSec,
+    top10: S.data.top10, winRules: S.data.top10 ? `${WIN_RULES} ${VERDICT_RULES}` : VERDICT_RULES, noStrength: NO_STRENGTH, places: S.offsite.places.slice(0, 20), gapSources: S.offsite.gapSources, notes: S.notes, usage: S.usage, durationSec: S.durationSec,
   };
 }

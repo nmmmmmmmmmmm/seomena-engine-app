@@ -89,10 +89,26 @@ test('difficulty: health authorities are strong, and a site Open PageRank does n
 
 test('room on the first page: directories, portals, hospitals and strong websites hold their places, small businesses and posts do not', () => {
   const serpOf = (hosts) => ({ organic: hosts.map((h, i) => ({ rank: i + 1, title: 'x', url: `https://${h}/a`, sitelinks: false })), features: {}, questions: [], related: [] }); const room = (hosts, opr = {}) => analyzeSerp(serpOf(hosts), { keyword: 'طبيب اطفال', opr }).room;
-  const full = room(['jordan.vezeeta.com', 'www.tebcan.com', 'altibbi.com', 'rofancare.com', 'city-hospital.example', 'ihospitalapp.com', 'ju.edu.jo', 'clinicsjo.com']); assert.deepEqual(full, { open: 0, of: 8, share: 0 }, 'nothing but big houses');
-  const free = room(['one-clinic.example', 'www.instagram.com', 'two-clinic.example', 'www.facebook.com', 'youtube.com']); assert.deepEqual(free, { open: 5, of: 5, share: 1 });
+  const full = room(['jordan.vezeeta.com', 'www.tebcan.com', 'altibbi.com', 'rofancare.com', 'city-hospital.example', 'ihospitalapp.com', 'ju.edu.jo', 'clinicsjo.com']); assert.deepEqual(full, { open: 0, of: 8, social: 0, share: 0 }, 'nothing but big houses');
+  const free = room(['one-clinic.example', 'www.instagram.com', 'two-clinic.example', 'www.facebook.com', 'youtube.com']); assert.deepEqual(free, { open: 5, of: 5, social: 3, share: 1 }, 'the pages on social networks are counted and named');
   const low = room(['vezeeta.com', 'tebcan.com', 'altibbi.com', 'one-clinic.example']); const high = room(['one-clinic.example', 'vezeeta.com', 'tebcan.com', 'altibbi.com']); assert.equal(low.open, 1); assert.equal(high.open, 1); assert.ok(high.share > 2 * low.share, 'a place counts more the higher it stands');
   assert.equal(room(['one-clinic.example', 'chain.example', 'b.example'], { 'chain.example': 6 }).open, 2, 'a strong link graph holds its place'); assert.equal(room(['www.facebook.com', 'a.example', 'b.example'], { 'facebook.com': 10 }).open, 3, 'a post stays a weak page on a strong website'); assert.equal(room(['a.example', 'b.example']), null, 'too few results');
+});
+
+// 25 Dec 2026: without an Open PageRank key Amazon, Booking and brands counted as places that a small shop can take.
+test('room on the first page: marketplaces, travel portals, brands and societies hold their places without an Open PageRank key; a name that only looks like one does not', () => {
+  const serpOf = (list) => ({ organic: list.map((h, i) => ({ rank: i + 1, title: 'x', url: `https://${h.includes('/') ? h : `${h}/a`}`, sitelinks: false })), features: {}, questions: [], related: [] }); const open = (...list) => { const r = analyzeSerp(serpOf(list), { keyword: 'x y', assume: true }); return `${r.room.open} of ${r.room.of}`; };
+  assert.equal(open('www.amazon.ae', 'www.noon.com', 'jo.opensooq.com', 'www.aliexpress.com', 'www.ebay.co.uk', 'www.carrefourjordan.com', 'www.temu.com', 'www.shein.com', 'www.hp.com', 'www.apple.com'), '0 of 10'); assert.equal(open('www.booking.com', 'www.expedia.co.uk', 'www.agoda.com', 'www.trivago.ae', 'ar.hotels.com', 'www.airbnb.com.tr'), '0 of 6');
+  assert.equal(open('one.example', 'two.example', 'three.example', 'jo.opensooq.com', 'www.facebook.com', 'www.lg.com/jo_ar/ac', 'www.samsung.com/levant_ar/ac', 'gree.example/ar-jo/ac'), '4 of 8', 'a folder for a country is the website of an international company'); assert.equal(open('clinic.example/ar/implants', 'clinic2.example/en/', 'clinic3.example/amman/'), '3 of 3', 'folders for a language or a city are not');
+  assert.equal(open('amman-hospitality.example', 'dalila-beauty.example', 'one.example'), '3 of 3'); assert.equal(open('city-hospital.example', 'jordan-dalil.example', 'dalilalteb.example', 'society.org.jo'), '0 of 4');
+  const kinds = analyzeSerp(serpOf(['www.amazon.com.sa', 'society.org.jo', 'www.privatejo.com']), { keyword: 'x' }).top.map((r) => r.kind); assert.deepEqual(kinds, ['big', 'reference', 'listing']);
+  const strong = analyzeSerp(serpOf(['www.amazon.ae', 'www.noon.com', 'www.aliexpress.com']), { keyword: 'x', assume: true }).difficulty; assert.ok(strong.kd >= 50); assert.equal(strong.basis, 'kind of site'); assert.equal(analyzeSerp(serpOf(['www.facebook.com', 'www.instagram.com', 'www.reddit.com']), { keyword: 'x', assume: true }).difficulty.basis, 'kind of site', 'no strength was asked for, so none is measured');
+});
+
+test('your own place: found with www., ar., en. or m. in front, and on a platform only by the name of the page', () => {
+  const at = (you, list = ['www.vezeeta.com/a', 'www.facebook.com/SomeoneElse', 'ar.clinic.example/implants', 'www.facebook.com/OurClinic/photos', 'x.example/a']) => analyzeSerp({ organic: list.map((h, i) => ({ rank: i + 1, title: 'x', url: `https://${h}`, sitelinks: false })), features: {}, questions: [], related: [] }, { keyword: 'x', you }).youRank;
+  for (const you of ['https://clinic.example/', 'clinic.example', 'https://ar.clinic.example/', 'https://en.clinic.example/', 'www.clinic.example', 'https://m.clinic.example/']) assert.equal(at(you), 3, you);
+  assert.equal(at('https://www.facebook.com/'), null, 'not every page on Facebook'); assert.equal(at('https://facebook.com/OurClinic'), 4); assert.equal(at('https://facebook.com/Our'), null); assert.equal(at(''), null);
 });
 
 test('clusters by shared top-10 URLs, with comparable URLs', () => {

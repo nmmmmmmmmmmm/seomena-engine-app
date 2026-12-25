@@ -3,7 +3,7 @@
 // row says which (winBasis).
 // Score = (0.30 Value + 0.25 Demand + 0.25 Winnability + 0.10 Click safety + 0.10 Relevance) / 5 x 100.
 // GO >= 70, MAYBE 50 to 69, NO < 50 (same formula as our keyword-validation playbook). A first page that was read and leaves little room for a
-// small business website (winnability under 2: directories, portals and hospitals hold more than 60% of it) is MAYBE at best, whatever the demand.
+// small business website (winnability under 2: directories, portals, marketplaces, brands and hospitals hold more than 60% of it) is MAYBE at best, whatever the demand.
 import { ownWords } from '../../../engine/src/offsite.js';
 import { normKey, stems, wordCount } from './normalize.mjs';
 
@@ -73,7 +73,7 @@ export function winnabilityOf(keyword, { coverage = 0, clientHasPage = false } =
 
 /**
  * Winnability 0-5 from Google's real first page: 5 x the share of places that a small business website could take (roomOf in engine/src/serp.js),
- * 0 when directories, portals and hospitals hold them all. A website that already stands in the top 10 has shown that it can. null when the page
+ * 0 when directories, portals, marketplaces, brands and hospitals hold them all. A website that already stands in the top 10 has shown that it can. null when the page
  * says nothing. Until 25 Dec 2026 it came from the difficulty; on 40 real searches for clinics in Amman that said GO 40 times, also where no
  * clinic at all stood on the first page.
  */
@@ -81,6 +81,12 @@ export function winnabilityFromTop10({ room = null, youRank = null } = {}, { cli
   if (youRank && youRank <= 10) return 5;
   return room == null ? null : Math.max(0, Math.min(5, 5 * room.share + (clientHasPage ? 0.5 : 0)));
 }
+/** The same in words, for the report and the screen. */
+export const WIN_RULES = 'Measured winnability is 5 × the share of the first page that directories, portals, marketplaces, brands, hospitals and other strong websites do not hold; a place higher up counts more. Pages on Facebook, Instagram and other social networks count as open places. A page the client already has about the topic adds 0.5, and a client who already stands in the top 10 gets 5.';
+export const VERDICT_RULES = 'GO from a score of 70, MAYBE from 50. With a measured winnability under 2 the verdict is MAYBE at best, whatever the score.';
+export const NO_STRENGTH = 'without an Open PageRank key big websites are recognised by their name or kind only, so one that the app does not know counts as open';
+/** "5 of 8 places open, 2 of them on social networks" */
+export const placesText = (room) => (room ? `${room.open} of ${room.of} places open${room.social ? `, ${room.social === room.open ? (room.open === 1 ? 'on a social network' : 'all on social networks') : `${room.social} of them on social networks`}` : ''}` : '');
 export const WIN_LABEL = { 'top 10': 'measured', 'top 10, site strength assumed': 'measured, site strength assumed', estimate: 'estimate' };
 
 export const scoreOf = ({ value, demand, win, click, relevance }) => Math.round(((0.30 * value + 0.25 * demand + 0.25 * win + 0.10 * click + 0.10 * relevance) / 5) * 100);
@@ -131,7 +137,7 @@ export function buildTables({ keywords, assignments, map, clientPages = [], comp
     const value = VALUE[intent] ?? 2; const click = clickSafety(k.keyword, intent);
     const score = scoreOf({ value, demand: dem.value, win, click, relevance });
     const row = { keyword: k.keyword, key: k.key, lang: k.lang, cluster: c ? c.id : null, intent, relevance, value, demand: Math.round(dem.value * 10) / 10, demandBasis: dem.basis,
-      win: Math.round(win * 10) / 10, winBasis: real == null ? 'estimate' : D.basis === 'kind of site' ? 'top 10, site strength assumed' : 'top 10', difficulty: seen ? D.kd : null, room: seen && seen.room ? { open: seen.room.open, of: seen.room.of } : null, youRank: seen ? seen.youRank : null, ranking: seen ? seen.top.slice(0, 3).map((t) => t.domain) : [], click, score, verdict: verdictOf(score, intent, relevance, real), sources: k.sources, hits: k.hits, bestPos: k.bestPos,
+      win: Math.round(win * 10) / 10, winBasis: real == null ? 'estimate' : seen.top.some((t) => t.opr != null) ? 'top 10' : 'top 10, site strength assumed', difficulty: seen ? D.kd : null, room: seen && seen.room ? { open: seen.room.open, of: seen.room.of, social: seen.room.social || 0 } : null, youRank: seen ? seen.youRank : null, ranking: seen ? seen.top.slice(0, 3).map((t) => t.domain) : [], click, score, verdict: verdictOf(score, intent, relevance, real), held: score >= 70 && real != null && real < 2 && verdictOf(score, intent, relevance) === 'GO', sources: k.sources, hits: k.hits, bestPos: k.bestPos,
       gscImpressions: g ? g.impressions : null, gscPosition: g ? g.position : null, note: a.note || '' };
     if (c) c.keywords.push(row);
     return row;
