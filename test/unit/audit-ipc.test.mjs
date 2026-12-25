@@ -70,4 +70,8 @@ test('WhatsApp summary lists three fixes', () => {
   const google = [{ id: 'title_missing', ar: 'أ' }, { id: 'noindex', ar: 'ب' }, { id: 'lcp_slow', ar: 'ج' }]; const other = [...google.slice(0, 2), { id: 'no_entity_schema', ar: 'ج' }];
   assert.match(whatsappSummary(60, google), /أهم 3 أشياء بتحسّن ظهوركم على جوجل:/); assert.ok(!/جوجل/.test(whatsappSummary(60, other))); assert.match(whatsappSummary(60, other), /أهم الملاحظات على الموقع:/); assert.match(whatsappSummary(90, other.slice(2)), /أهم ملاحظة على الموقع:/);
   assert.equal(whatsappSummary(null, google), ''); assert.equal(whatsappSummary(100, []), '');
+  // The texts of some findings name an address. WhatsApp would make a link of it.
+  const said = whatsappSummary(40, [{ id: 'hacked', ar: 'روابط لا علاقة لها بالنشاط (pills.example.com)' }, { id: 'canonical_other', ar: 'صفحات تطلب من جوجل عرض صفحة أخرى بدلاً منها (https://clinic.example/)' }, { id: 'canonical_cross', ar: 'وسم canonical يقول لجوجل إن الصفحات الأصلية في staging.clinic.jo وليس في www.clinic.jo' }]);
+  assert.ok(!/https?:|www\.|\.jo|\.com|example/.test(said), said); assert.match(said, /بالنشاط\n2\. .* بدلاً منها\n3\. .* في عنوان آخر وليس في عنوان الموقع\n/);
+  assert.match(whatsappSummary(80, [{ id: 'x', ar: 'ملف robots.txt غير موجود (اختياري)' }, { id: 'y', ar: 'روابط معطلة (8+)' }, { id: 'z', ar: 'لا توجد خريطة sitemap.xml' }]), /robots\.txt غير موجود \(اختياري\)\n2\. روابط معطلة \(8\+\)\n3\. .*sitemap\.xml/);
 });
