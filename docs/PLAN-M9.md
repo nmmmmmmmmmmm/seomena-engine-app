@@ -31,6 +31,10 @@ test (`engine/test/accuracy-test.mjs`, `rules-test.mjs`, `site-test.mjs`, `facts
 (`final-check-test.mjs`). Kept on purpose: two short pages with the same 95 words are not
 told, an alt text like "icon-tooth-white" passes, and a counter whose figure stands only in a script is not seen.
 
+State on 25 December 2026, run from a clean copy of the branch on Linux: 175 engine tests, 177 unit tests, the four older engine scripts and both app-screen runs
+(`npm test`) pass. Not run yet on Windows. `npm audit` names `domutils` inside `linkedom` (very deeply nested pages can cost much time). Tried: a page with 100,000
+nested elements took 18 seconds and broke nothing. There is no newer `linkedom` without it.
+
 ## Tools of the measurement (not part of the app)
 
 `research/`: a collector that saves raw answers with date and source, a replay that plays saved websites to a changed engine, the blind check (two engines
