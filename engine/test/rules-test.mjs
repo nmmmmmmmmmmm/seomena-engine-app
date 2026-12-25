@@ -257,6 +257,13 @@ test('words, dates and names: Arabic letters keep words apart', () => {
   const list = run(`<div class="posts"><article><h2>أ</h2><p>${words(30)}</p></article><article><h2>ب</h2><p>${words(30)}</p></article></div>`); assert.ok(list.m.words >= 62, 'a list of posts is read whole');
 });
 
+test('images without measures: only those that can push the text down', async () => {
+  const dims = async (img) => of(await auditOf({ '/a/': page({ title: 'زراعة', body: Array.from({ length: 4 }, (_, i) => img.replace('N', i)).join('') }) }), 'img_dims');
+  assert.ok(await dims('<img src="/N.jpg" alt="صورة">')); assert.ok(await dims('<img src="/N.jpg" alt="صورة" style="max-width:100%;height:auto">'));
+  for (const style of ['position:absolute;height:100%;width:100%;inset:0', 'aspect-ratio: 16/9', 'width: 120px; height: 80px']) assert.equal(await dims(`<img src="/N.jpg" alt="صورة" style="${style}">`), undefined, style);
+  assert.equal(await dims('<img src="/N.jpg" alt="صورة" width="80" height="60">'), undefined);
+});
+
 test('"no specific numbers" and "no quote" say what a visitor can check', async () => {
   const f = (t) => run(`<main><p>${t}</p></main>`).m; assert.equal(run('<main><h2><span>15</span>+</h2> <p>Years Experience</p></main>').m.stats, 1, 'a counter box'); assert.equal(f('أكثر من 1000+ مريض').stats, 1);
   assert.deepEqual(['Call +962 7 9000 0001 or 06 500 0002', '© 2026 Clinic. 2025 All rights reserved', 'Posted 18 Oct, 2023 and on 3/11/2024', 'Open 9:00 - 18:00, Friday 10 am to 2 pm', 'Write to info2@clinic1.example', 'Fractional CO2 laser', 'من 9 صباحاً إلى 6 مساءً'].map((t) => f(t).figures), [0, 0, 0, 0, 0, 0, 0]);
