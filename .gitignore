@@ -11,5 +11,6 @@ test-results/
 # The accuracy project: real clinics, other people's pages, clients' data. Never publish.
 research/data/
 research/data-list/
+research/data-list-again/
 research/checks/
 research/results/

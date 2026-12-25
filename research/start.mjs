@@ -28,7 +28,7 @@ const locks = { install: join(base, 'start.lock'), collect: join(work, 'collect.
 if (lockedBy(locks.collect)) busy(locks.collect); const mine = takeLock(locks.install, { freshMs: 30 * 60000 }); if (!mine) busy(locks.install); unlock = mine;
 
 // 1. Copy the code (never the data, never installed packages).
-const skip = new Set(['node_modules', 'data', 'data-list', 'dist', 'out']); const plainName = (p) => p.replace(/^\\\\\?\\/, ''); // Node can hand out Windows paths that start with \\?\
+const skip = { has: (p) => ['node_modules', 'dist', 'out'].includes(p) || /^data(-list(-again)?)?$/.test(p) }; const plainName = (p) => p.replace(/^\\\\\?\\/, ''); // Node can hand out Windows paths that start with \\?\
 mkdirSync(code, { recursive: true });
 for (const dir of ['app', 'engine', 'research']) cpSync(join(root, dir), join(code, dir), { recursive: true, force: true, filter: (from) => !relative(join(root, dir), plainName(from)).split(sep).some((p) => skip.has(p)) });
 for (const f of ['package.json', 'package-lock.json']) cpSync(join(root, 'research', f), join(code, f), { force: true });
