@@ -37,7 +37,7 @@ Cost is $0 for all of them, except where a price stands.
 | 7 | **AI visibility**: the models of today, the model saved with every answer, whole names only, "I found nothing about X" is no mention | Two of the four old models are switched off already, a third ends on 14 January 2027; parts of a name counted as the name | Fewer false mentions; two runs can be compared | medium | `engine/src/visibility.js`, `app/backend/settings.mjs` | built and tested with made-up answers; not measured with real ones |
 | 8 | **Speed**: what real visitors had decides, where Google has it. Scores with and without speed are never compared | Without a speed test the old score was spread over six parts | Comparable scores | small | `engine.js`, `scoring.js`, `app/backend/workspace.mjs` | built and tested |
 | 9 | **A Search Console snapshot every week** while the app is open | The app kept no history: numbers were there only on days when somebody pressed the button | A before and after for every client | small | `app/backend/gsc-weekly.mjs` | built and tested; needs the sign-in |
-| 10 | **Weights of the Content Score** from 28 searches, tested on the 12 others. The old weights stay when the new ones are not better on those 12 | 27 searches with enough readable pages: nothing better was found | the old weights stay | small | `research/measure/calibrate.mjs`, `engine/src/score.js` | measured |
+| 10 | **Weights of the Content Score** from 28 searches, tested on the 12 others. The old weights stay when the new ones are not better on those 12 | 27 searches with enough readable pages: nothing that is better beyond chance was found | the old weights stay | small | `research/measure/calibrate.mjs`, `engine/src/score.js` | measured |
 
 ## 3. Keys and access
 

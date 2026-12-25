@@ -1,7 +1,8 @@
 // Would other weights make the Content Score go better with Google's order? The weights are found on the 28 searches for tuning and judged on
 // the 12 that were set aside before any data was collected. New weights are taken only when they are better there beyond chance: the 95% interval of
-// the difference in the mean rank correlation has to lie above 0. Else today's weights stay. (Until 25 Dec 2026 any higher mean was enough. The first
-// real data showed what that is worth: 0.02 more, better on 4 searches and worse on 4, for weights that count no facts at all.)
+// the difference in the mean rank correlation has to lie above 0. And they have to be better on many other splits of the same searches too. Else today's
+// weights stay. (The real data of 25 Dec 2026 made both rules. A higher mean alone: 0.02 more, better on 4 searches and worse on 4, for weights that count no
+// facts at all. One split alone: at the third measurement, after a repair of the page reader, the 12 said 0.27 more, 0.02 to 0.54; 200 other splits said 0.07, and that may be chance.)
 //   1. Every page of a top 10 has the share (0 to 1) each part of the score reached (engine/src/score.js, competitorScores).
 //   2. A search over all weights (fixed seed) looks for the highest mean Spearman rho, minus a price for moving away from today's weights.
 //      With 28 searches, free weights would only learn the noise. The price is chosen by leaving out groups of searches (7 groups of 4).
@@ -35,16 +36,29 @@ export function fit(searches, price, { seed = SEED, starts = 6, steps = 220, fro
   return best.v;
 }
 
-export function calibrate(searches, { seed = SEED, groups = 7, ...opt } = {}) {
-  const usable = searches.filter((s) => s.rows.length >= 4 && rhoOf(s, CONTENT_WEIGHTS) != null); const tune = usable.filter((s) => s.set !== 'test'); const test = usable.filter((s) => s.set === 'test');
-  if (tune.length < 14 || test.length < 6) return { enough: false, tune: tune.length, test: test.length };
+/** Weights from some searches, judged on others. */
+function judge(tune, test, { seed = SEED, groups = 7, ...opt } = {}) {
   const mixed = shuffle(tune, seeded(seed)); const part = (g) => mixed.filter((_, i) => i % groups === g); const rest = (g) => mixed.filter((_, i) => i % groups !== g);
   const tried = PRICES.map((price) => ({ price, rho: mean(Array.from({ length: groups }, (_, g) => meanRho(part(g), shape(fit(rest(g), price, { seed, starts: 3, steps: 120, ...opt })))).filter((x) => x != null)) }));
-  const stay = meanRho(tune, CONTENT_WEIGHTS); const top = tried.reduce((a, b) => (b.rho > a.rho ? b : a)); // the price that did best on searches it had not seen
-  const found = shape(fit(tune, top.price, { seed, ...opt }), { step: 5 });
-  const pairs = test.map((s) => ({ n: s.n, old: rhoOf(s, CONTENT_WEIGHTS), now: rhoOf(s, found) })).filter((p) => p.now != null);
-  const gain = bootstrap(pairs, (d) => mean(d.map((p) => p.now - p.old))); const before = mean(pairs.map((p) => p.old)); const after = mean(pairs.map((p) => p.now)); const same = JSON.stringify(found) === JSON.stringify(CONTENT_WEIGHTS);
-  return { enough: true, tune: tune.length, test: test.length, tried, price: top.price, today: CONTENT_WEIGHTS, found, onTune: { before: stay, after: meanRho(tune, found) }, onTest: { before, after, gain, better: pairs.filter((p) => p.now > p.old).length, worse: pairs.filter((p) => p.now < p.old).length }, take: !same && gain.low > 0, pairs };
+  const { price } = tried.reduce((a, b) => (b.rho > a.rho ? b : a)); // the price that did best on searches it had not seen
+  const found = shape(fit(tune, price, { seed, ...opt }), { step: 5 }); return { tried, price, found, pairs: test.map((s) => ({ n: s.n, old: rhoOf(s, CONTENT_WEIGHTS), now: rhoOf(s, found) })).filter((p) => p.now != null) };
+}
+
+/**
+ * One split can be lucky, and who measures again after every change of the engine looks at the same searches again and again. So the same is done on many random splits of
+ * all searches. Every search counts once: with its mean over the splits in which it was set aside.
+ */
+function manySplits(searches, aside, { runs = 200, seed = SEED, ...opt } = {}) {
+  const by = new Map(searches.map((s) => [s.n, []]));
+  for (let k = 1; k <= runs; k++) { const mixed = shuffle(searches, seeded(seed + k)); for (const p of judge(mixed.slice(aside), mixed.slice(0, aside), { ...opt, seed: seed + k }).pairs) by.get(p.n).push(p.now - p.old); }
+  const each = [...by.values()].filter((d) => d.length).map(mean); return { runs, searches: each.length, gain: bootstrap(each, mean) };
+}
+
+export function calibrate(searches, { runs, ...opt } = {}) {
+  const usable = searches.filter((s) => s.rows.length >= 4 && rhoOf(s, CONTENT_WEIGHTS) != null); const tune = usable.filter((s) => s.set !== 'test'); const test = usable.filter((s) => s.set === 'test');
+  if (tune.length < 14 || test.length < 6) return { enough: false, tune: tune.length, test: test.length };
+  const { tried, price, found, pairs } = judge(tune, test, opt); const gain = bootstrap(pairs, (d) => mean(d.map((p) => p.now - p.old))); const same = JSON.stringify(found) === JSON.stringify(CONTENT_WEIGHTS); const splits = manySplits(usable, test.length, { ...opt, ...(runs ? { runs } : {}) });
+  return { enough: true, tune: tune.length, test: test.length, tried, price, today: CONTENT_WEIGHTS, found, onTune: { before: meanRho(tune, CONTENT_WEIGHTS), after: meanRho(tune, found) }, onTest: { before: mean(pairs.map((p) => p.old)), after: mean(pairs.map((p) => p.now)), gain, better: pairs.filter((p) => p.now > p.old).length, worse: pairs.filter((p) => p.now < p.old).length }, splits, take: !same && gain.low > 0 && splits.gain.low > 0, pairs };
 }
 
 const r2 = (x) => (x == null ? 'not measured' : round(x, 2)); const words = (W) => `terms ${W.seo.terms}, structure ${W.seo.structure}, headings ${W.seo.headings}, placement ${W.seo.placement} | upfront answer ${W.ai.upfront}, facts ${W.ai.facts}, evidence ${W.ai.evidence}, fan-out ${W.ai.fanout} | SEO half ${round(W.seoShare * 100, 0)}%`;
@@ -52,7 +66,8 @@ export function calibrationReport(C, { label, engine, date }) {
   if (!C.enough) return [`# Weights of the Content Score: ${label}`, '', `Not measured: ${C.tune} searches for tuning and ${C.test} for testing have enough readable pages. At least 14 and 6 are needed. Today's weights stay.`, ''].join('\n');
   return [`# Weights of the Content Score: ${label}`, '', `Engine ${engine}, Google results of ${date}. Weights found on ${C.tune} searches, judged on ${C.test} others. rho = rank correlation between the score and the place on Google.`, '',
     `**${C.take ? 'The new weights are taken' : "Today's weights stay"}.** Mean rho on the searches set aside: ${r2(C.onTest.before)} with today's weights, ${r2(C.onTest.after)} with the new ones (difference ${r2(C.onTest.gain.value)}, 95% interval ${r2(C.onTest.gain.low)} to ${r2(C.onTest.gain.high)}; better on ${C.onTest.better}, worse on ${C.onTest.worse}).`,
-    C.onTest.gain.low > 0 ? 'The interval lies above 0: the new weights are better beyond chance.' : C.onTest.gain.high < 0 ? 'The interval lies below 0: the new weights are worse.' : 'The interval includes 0: this sample does not show a real difference.', 'This is no proof that the score predicts rankings: the sample is too small for that.', '',
+    C.onTest.gain.low > 0 ? 'The interval lies above 0.' : C.onTest.gain.high < 0 ? 'The interval lies below 0: the new weights are worse.' : 'The interval includes 0: this sample does not show a real difference.',
+    `One split can be lucky. On ${C.splits.runs} random splits of all ${C.splits.searches} searches, weights found on one part change the mean rho on the other part by ${r2(C.splits.gain.value)} (95% interval ${r2(C.splits.gain.low)} to ${r2(C.splits.gain.high)}). ${C.splits.gain.low > 0 ? 'This lies above 0 as well: the new weights are better beyond chance.' : 'This includes 0 or lies below it: not better beyond chance.'}`, 'This is no proof that the score predicts rankings: the sample is too small for that.', '',
     '| | Weights |', '| --- | --- |', `| Today | ${words(C.today)} |`, `| Found | ${words(C.found)} |`, '', `On the searches for tuning the new weights reach ${r2(C.onTune.after)} (today ${r2(C.onTune.before)}). That number always looks good, because the weights were made for them.`, '',
     '| Price for moving away from today\'s weights | Mean rho on searches left out |', '| --- | --- |', ...C.tried.map((t) => `| ${t.price}${t.price === C.price ? ' (chosen)' : ''} | ${r2(t.rho)} |`), ''].join('\n');
 }
