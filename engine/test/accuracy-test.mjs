@@ -171,4 +171,5 @@ test('the first repairs: the serious before the small, whatever is quicker', () 
   const i = (id, sev, scope, effort, share = 1) => ({ id, cat: 'tech', sev, scope, effort, share, count: 1, examples: [] });
   const R = finalize({ issues: [i('redirect_links', 'low', 'site', 1), i('no_arabic', 'medium', 'site', 3), i('copied_pages', 'medium', 'page', 2, 0.1), i('hacked', 'critical', 'page', 2, 0.1), i('title_missing', 'high', 'page', 1, 0.5), i('og_missing', 'info', 'page', 1), i('broken_links', 'medium', 'site', 1)] });
   assert.deepEqual(R.quickWins, ['hacked', 'title_missing', 'broken_links', 'no_arabic', 'copied_pages'], 'a redirect comes after all of them, and a note is no repair');
+  assert.deepEqual(finalize({ issues: [i('redirect_links', 'low', 'site', 1), { ...i('home_no_city', 'low', 'site', 1), cat: 'onpage' }] }).quickWins, ['home_no_city', 'redirect_links'], 'what a searcher sees first');
 });
