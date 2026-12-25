@@ -3,7 +3,7 @@
 // (Node) or a browser DOM, and on the editor's "markdown-lite" text. Does not change the input document.
 import { norm, wordCount, sentences, tokenize } from './text.js';
 
-export const PAGE_VERSION = '1.2';
+export const PAGE_VERSION = '1.3';
 
 const DROP = 'script,style,noscript,template,svg,iframe,canvas,select,input,textarea,dialog,video,audio,object,title';
 const CHROME = 'nav,aside,[role="navigation"],[role="complementary"],[role="search"]';
@@ -12,15 +12,17 @@ const word = (list, more) => new RegExp(`^(?:[a-z0-9]+[-_])*(?:${list})(?:[-_](?
 // Parts of a page that are not its content, by the names web designers give them. A name alone is never enough: page builders call every box a "widget",
 // a restaurant calls its dishes "menu-item", a carousel is "owl-nav-show" and a page beside no sidebar is "sidebar-none". What the box holds and where it stands decides too.
 const MENU = word('nav|nav-?bar|navigation|menu|menu-?bar|pagination|pager|toolbar', 'wrap|wrapper|container|area|bar|box|list|items|inner|holder|links|main|primary|secondary|top|header|mobile|desktop|left|right|center|menu|nav');
-const CRUMBS = /(?:^|[-_])bread-?crumbs?(?:$|[-_])/i; const TOP = /(?:^|[-_])(?:top-?bar|header-?top|top-?header|pre-?header|announcement)(?:$|[-_])/i;
+const CRUMBS = /(?:^|[-_])bread-?crumbs?(?:$|[-_])/i; const TOP = /(?:^|[-_])(?:top-?bar|tool-?bar|header-?top|top-?header|pre-?header|announcement)(?:$|[-_])/i;
 const PANEL = /^(?:off-?canvas|mobile-?(?:menu|nav)|slide-?menu|side-?nav|drawer|hamburger)(?:[-_]\w+)*$|(?:^|[-_])(?:offcanvas|sidemenu)(?:$|[-_])/i;
-const FOOT = /(?:^|[-_])footer(?:$|[-_])|^copyrights?(?:$|[-_])/i;
+const FOOT = /(?:^|[-_])footer(?:$|[-_])|^copyrights?(?:$|[-_])/i; const PART_FOOT = /(?:^|[-_])(?:card|modal|entry|post|article|item|product|box|panel|table|comment|dialog|popup|quote|blockquote|review|testimonial|slide|section|widget|form|tab|faq|price|pricing|plan)s?[-_]footer(?:$|[-_])/i; const LAYOUT = /^(?:has|with|without|no|sticky|fixed|js)-/i; // the foot of a card; a layout that has a foot
+// The article before and the article after this one.
+const NEXT = /(?:^|[-_])(?:pagination|pager|posts?-?nav(?:igation)?|nav-?links|single-?nav(?:igation)?|nav-(?:below|above|previous|next|single)|prev-?next|next-?prev|(?:entry|article)-?nav(?:igation)?)(?:$|[-_])/i; const SLIDER = /elementor|swiper|owl|slick|carousel|slide|splide|glide|flickity/i;
 const SIDE = word('side-?bar|side-?menu|widget-area', 'left|right|widgets?|area|primary|main|wrap|wrapper|inner|container|content|col');
 const COOKIE = /(?:^|[-_])cookies?[-_]?(?:notice|bar|banner|consent|law|popup|modal|message|policy|info|overlay|container|wrapper|wrap|box|alert|settings|preferences|compliance|script)(?:$|[-_])|gdpr|onetrust|consent[-_]?(?:banner|bar|popup|manager|root|box|modal)|^(?:cc-(?:window|banner)|cky|cmplz|iubenda|cybot|moove)/i;
 const ABOUT_COOKIES = /cookie|consent|privacy|كوكيز|الكوكي|ملفات تعريف|ملفات الارتباط|الخصوصية/i;
 const EXTRA = /(?:^|[-_])(?:popup|modal|newsletter|subscribe)(?:$|[-_])/i; const LIGHTBOX = /(?:^|[-_])lightbox(?:$|[-_])/i; const AROUND = /(?:^|[-_])related[-_](?:articles|posts|products|topics|links)(?:$|[-_])|^(?:related|adverts?|advertisement|ads?|adsbygoogle|comments?|skip|search-?form)(?:$|[-_])/i; const SHARE = /^(?:share|sharing|social)(?:$|[-_])/i;
 const RIGHTS = /all rights reserved|(?:جميع|كل|كافة) الحقوق محفوظة|حقوق النشر (?:محفوظة|\d{4})|\bcopyright\s*(?:©|\(c\)|\d{4})|©\s*(?:\d{4}|copyright)|\d{4}\s*©/i; // a lawyer's page about copyright keeps its text
-const MADE = /^\s*(?:crafted|designed|developed|powered)\b.{0,30}\bby\b|^\s*(?:تم )?(?:ال)?(?:تصميم|تطوير|برمجة).{0,30}بواسطة/i; const FORMAL = /contact|privacy|terms|sitemap|career|jobs|اتصل|تواصل|الخصوصية|الشروط|وظائف|خارطة|خريطة الموقع/i;
+const MADE = /^\s*(?:crafted|designed|developed|powered)\b.{0,30}\bby\b|^\s*(?:تم )?(?:ال)?(?:تصميم|تطوير|برمجة).{0,30}بواسطة/i; const FORMAL = /^(?:contact(?: us)?|about(?: us)?|home|blog|faqs?|privacy.*|terms.*|site ?map|careers?|jobs|cookies?(?: policy)?|disclaimer|اتصل بنا|تواصل معنا|من نحن|الرئيسية|(?:سياسة )?الخصوصية|الشروط.*|وظائف.*|خارطة.*|خريطة الموقع|إخلاء.*|الأسئلة.*)$/i;
 const NONE = /(?:^|;)\s*display\s*:\s*none/i;
 const OPENS = /accordion|faq|toggle|collaps|question/i; const SKIP_LINK = /^\s*(?:skip to|تجاوز إلى|تخط|انتقل إلى)/i;
 const QUIET = /[\u200b\u200e\u200f\u061c\u202a-\u202e\u2066-\u2069\ufeff]/g; // marks for the writing direction and the like: nobody sees them, and «؟» stands before them
@@ -51,7 +53,7 @@ function cleanClone(doc) {
   for (const e of all('[hidden],[aria-hidden="true"]')) { const id = e.getAttribute('id') || ''; if (!(id && opened.has(id)) && !/^S:/.test(id)) drop(e); }
   dropCopies(root, all, drop);
   for (const e of all('button')) {
-    if (e.hasAttribute('aria-controls') || e.hasAttribute('aria-expanded') || e.closest('h1,h2,h3,h4,h5,h6') || OPENS.test(nameOf(e)) || /[?؟]\s*$/.test(txt(e).replace(QUIET, '')) || wordCount(txt(e)) >= 5) continue; // a card that is a button as a whole
+    if (e.hasAttribute('aria-controls') || e.hasAttribute('aria-expanded') || e.closest('h1,h2,h3,h4,h5,h6') || OPENS.test(nameOf(e)) || /[?؟]\s*$/.test(txt(e).replace(QUIET, '')) || wordCount(txt(e)) >= 5 || PRICE.test(txt(e))) continue; // a card that is a button as a whole
     if (!e.querySelector('img')) { drop(e); continue; } for (const n of [...e.childNodes]) if (n.nodeType === 3) n.remove(); // the words of a picture button go, the picture stays
   }
   for (const e of all('a[href^="#"]')) if (SKIP_LINK.test(txt(e))) drop(e);
@@ -67,15 +69,19 @@ function cleanClone(doc) {
     // A menu: short links, and it stands above the content or at the very end. Breadcrumbs may stand below the heading.
     const start = b <= Math.max(30, 0.1 * total); const end = total - b - w <= 0.1 * total; const menu = w > 0 && l >= 0.6 * w && called(names, MENU, 3) && !names.some((x) => /tabs?(?:$|[-_])/i.test(x)) && l <= 5 * n && pictures(e) <= 2 && ((n >= 3 && (!h || start || end || called(names, /(?:nav|menu)-?bar/i))) || (w <= 25 && called(names, /pagination|pager/i)));
     const rival = () => { let x = e; while (x.parentNode && x.parentNode !== root && of(x.parentNode).w === w) x = x.parentNode; return !!x.parentNode && [...x.parentNode.children].some((y) => y !== x && of(y).w >= w); }; // a sidebar stands beside something bigger
-    if (menu || (w <= 25 && called(names, CRUMBS) && !e.querySelector('h2,h3')) || (w < 40 && start && called(names, TOP)) || (called(names, PANEL) && (!h || end) && w < 0.4 * total) || (called(names, SIDE, 2) && rival()) || called(names, COOKIE) || (called(names, /^cookies?$/i) && ABOUT_COOKIES.test(e.textContent))
-      || (w > 0 && w < 120 && ((called(names, EXTRA) && pictures(e) < 2) || (called(names, LIGHTBOX) && !pictures(e)) || called(names, AROUND))) || (w < 40 && called(names, SHARE))) drop(e);
+    const next = n >= 1 && n <= 4 && h && w <= 60 && l >= 0.6 * w && pictures(e) <= 2 && names.some((x) => NEXT.test(x) && !SLIDER.test(x));
+    if (menu || next || (w <= 25 && called(names, CRUMBS) && !e.querySelector('h2,h3')) || (w < 0.4 * total && start && called(names, TOP) && w - [...e.querySelectorAll('form')].reduce((s, f) => s + of(f).w, 0) < 40) || (called(names, PANEL) && (!h || end) && w < 0.4 * total) || (called(names, SIDE, 2) && rival()) || called(names, COOKIE) || (called(names, /^cookies?$/i) && ABOUT_COOKIES.test(e.textContent))
+      || (w > 0 && w < 120 && ((names.some((x) => EXTRA.test(x) && !/gallery/i.test(x)) && (pictures(e) < 2 || w <= 12)) || (called(names, LIGHTBOX) && !pictures(e)) || called(names, AROUND))) || (w < 40 && called(names, SHARE))) drop(e);
   }
   // The foot of the page: the last thing on it, called or tagged "footer". What carries that name in three places is the foot of a card.
-  again(); let gone = 0; const last = (e, most) => total - of(e).b - of(e).w - gone <= most; const out = (e) => { gone += of(e).w; drop(e); };
+  again(); let end = total; const last = (e, most) => end - of(e).b - of(e).w <= most; const out = (e) => { end = Math.min(end, of(e).b); drop(e); };
+  const feet = all('footer'); const signed = new Set(feet.filter((e) => RIGHTS.test(e.textContent)));
   for (const e of all(`${BOXES},footer`).reverse()) {
-    if (!root.contains(e)) continue; const { w, l, n } = of(e); if (w >= 0.5 * total || e.querySelector('h1') || !last(e, Math.max(25, 0.05 * total))) continue; const names = namesOf(e);
-    const byName = tagOf(e) === 'footer' ? all('footer').length < 3 : called(names, FOOT, 2); const links = n >= 8 && l >= 0.9 * w && l <= 5 * n && !e.querySelector('h1,h2,h3') && [...e.querySelectorAll('a')].some((a) => FORMAL.test(txt(a))); // a row of links to the contact page, jobs and the like
-    if ((byName && (w >= 30 || n >= 3 || RIGHTS.test(e.textContent))) || links) out(e);
+    if (!root.contains(e)) continue; const { w, l, n, b } = of(e); if (!last(e, Math.max(25, 0.05 * total)) || e.querySelector('h1')) continue; const names = namesOf(e);
+    // On a short page the foot can be longer than the page itself. It is one when something stands before it.
+    const site = names.some((x) => FOOT.test(x) && !PART_FOOT.test(x) && !LAYOUT.test(x) && seen.get(x) <= 2); if (w >= 0.5 * total && !(site && b >= Math.max(10, 0.12 * total) && !e.querySelector('main,article'))) continue;
+    const byName = tagOf(e) === 'footer' ? feet.length < 3 : called(names, FOOT, 2); const links = n >= 8 && l >= 0.9 * w && l <= 5 * n && pictures(e) < 2 && !e.querySelector('h1,h2,h3,h4,h5,h6') && [...e.querySelectorAll('a')].filter((a) => FORMAL.test(txt(a))).length >= 2; // a row of links to the contact page, jobs and the like
+    if (site || (byName && (w >= 30 || n >= 3 || signed.has(e) || RIGHTS.test(e.textContent))) || links) out(e);
   }
   // A line with the copyright or the maker of the website, when it is the end of the page, and the box around it when that holds nothing else but links.
   for (const e of all('p,div,span,small,h5,h6').reverse()) {
@@ -133,7 +139,7 @@ function createReader(root, as = null) {
     if (!before || !after || /\s$/.test(before) || /^\s/.test(after) || tag === 'sub' || tag === 'sup') return ''; const a = (before.match(ENDS) || [''])[0]; const b = (after.match(STARTS) || [''])[0]; const number = /^\p{N}/u.test(after);
     if (/(?:[ةى\u064B]|\u064Bا)$/.test(a) && (ARABIC.test(b) || number)) return ' '; if (a.length >= 3 && b.length >= 4 && /^ال/.test(b)) return ' ';
     if ((/\p{Ll}$/u.test(a) && /^\p{Lu}\p{L}{2}/u.test(b)) || (a.length >= 3 && b.length >= 2 && ARABIC.test(a) !== ARABIC.test(b))) return ' ';
-    if ((b.length >= 3 && /(?:\p{N}|[!?؟،,;؛%]|\p{S})$/u.test(before)) || (/\p{N}$/u.test(before) && /^\p{Lu}\p{Ll}/u.test(b)) || (/[^.]\.$/.test(before) && /^(?:\p{Lu}|[\u0621-\u064A])\p{L}{2}/u.test(b)) || (a.length >= 3 && number)) return ' ';
+    if ((b.length >= 3 && /(?:\p{N}|[!?؟،,;؛%]|\p{S})$/u.test(before)) || (/\p{N}$/u.test(before) && /^\p{Lu}\p{Ll}/u.test(b)) || (/[^.]\.$/.test(before) && /^(?:\p{Lu}|[\u0621-\u064A])\p{L}{2}/u.test(b)) || (a.length >= 3 && number) || (/\)$/.test(before) && (number || b.length >= 3))) return ' ';
     if (link && a.length >= 4 && (b.length >= 3 || LITTLE.test(b))) return ' '; if (a && b && a.length === before.trim().length && a.length === 1 && b.length >= 3 && b[0] === a) return ' '; // an initial beside the name
     if (a.length >= 2 && b.length >= 2 && !known.has((a + b).toLowerCase()) && known.has(a.toLowerCase()) && known.has(b.toLowerCase())) return ' ';
     if (inSentence) return ''; return after.trim().length >= 3 && before.trim().length >= 3 ? ' ' : '';
@@ -168,9 +174,14 @@ function createReader(root, as = null) {
       }
     };
     walk(root, 'p', 0); flush('p');
-    // A long text a second time, word for word, is the copy for phones: a visitor sees one of them.
-    const plain = (t) => (as ? clear(t.replace(/!\[[^\]]*\]\([^)]*\)/g, ' ').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')) : t);
-    const seen = new Set(); return out.filter((b) => { const t = plain(b.text); if (b.type === 'h' || wordCount(t) < 25) return true; if (seen.has(t)) return false; seen.add(t); return true; });
+    // What stands there a second time, word for word and in the same order, is the copy for phones, or the article again in the foot of the theme: a visitor sees one of them.
+    const plain = (t) => (as ? clear(t.replace(/!\[[^\]]*\]\([^)]*\)/g, ' ').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')) : t); const text = out.map((b) => (b.type === 'h' ? '# ' : '') + plain(b.text)); const size = text.map((t) => wordCount(t));
+    const first = new Map(); const kept = [];
+    for (let i = 0; i < out.length;) {
+      const j = first.get(text[i]); let k = 0; let w = 0; let title = false; if (j == null) first.set(text[i], i); else while (i + k < out.length && j + k < i && text[i + k] === text[j + k]) { w += size[i + k]; title ||= out[i + k].type === 'h' && out[i + k].level === 1; k++; }
+      if (k && (w >= 40 || (title && k >= 2))) { i += k; continue; } if (!(k && out[i].type !== 'h' && size[i] >= 25)) kept.push(out[i]); i++;
+    }
+    return kept;
   }
   return { said, blocks };
 }
