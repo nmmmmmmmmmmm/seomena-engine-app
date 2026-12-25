@@ -34,7 +34,8 @@ points; tests in `content-test.mjs`, `serp-test.mjs` and `test/unit`. Kept on pu
 told, an alt text like "icon-tooth-white" passes, and a counter whose figure stands only in a script is not seen.
 
 State on 25 December 2026, 20:45 Kaunas, run from a clean copy of the branch on Linux: 191 engine tests, 180 unit tests, the four older engine scripts, the app screens and
-the collector (`npm test`) pass. On Windows all of them passed in the morning of that day, and the installer was built; the repairs of the afternoon have run on Linux only. `npm audit` names `domutils` inside `linkedom` (very deeply nested pages can cost much time). Tried: a page with 100,000
+the collector (`npm test`) pass. On Windows all of them passed for commit 7f6eb7f of the same afternoon, and the installer was built;
+the repairs after it have run on Linux only. `npm audit` names `domutils` inside `linkedom` (very deeply nested pages can cost much time). Tried: a page with 100,000
 nested elements took 18 seconds and broke nothing. There is no newer `linkedom` without it.
 
 ## Tools of the measurement (not part of the app)
