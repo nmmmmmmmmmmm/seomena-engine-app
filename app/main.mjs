@@ -510,7 +510,7 @@ function registerIpc() {
     if (!id) return { id: '', intake: null, clients: Intake.listClients(cDir()) };
     const intake = Intake.loadClient(cDir(), id); const ws = WS.loadWs(rDir(), id);
     const go = ws.keywords.filter((k) => k.verdict === 'GO');
-    return { id, intake, clients: Intake.listClients(cDir()), keywords: go.map((k) => k.family).slice(0, 20), variants: go.flatMap((k) => [k.family, ...k.variants]).slice(0, 40), competitors: [...new Set([...intake.competitors.map((c) => WS.hostOf(c.website)).filter(Boolean), ...ws.competitors.map((c) => c.domain)])] };
+    return { id, intake, address: WS.addressFields(intake.website), rivals: intake.competitors.map((c) => [c.name, WS.addressFields(c.website).domain].filter(Boolean).join(' | ')), clients: Intake.listClients(cDir()), keywords: go.map((k) => k.family).slice(0, 20), variants: go.flatMap((k) => [k.family, ...k.variants]).slice(0, 40), competitors: [...new Set([...intake.competitors.map((c) => WS.hostOf(c.website)).filter(Boolean), ...ws.competitors.map((c) => c.domain)])] };
   }
   function overviewOf(id) {
     const intake = Intake.loadClient(cDir(), id);

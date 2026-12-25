@@ -43,6 +43,7 @@ test('normalizeConfig cleans and validates', () => {
   assert.throws(() => Vis.normalizeConfig({ ...CONFIG, runs: 11 }), /1 to 10/);
   assert.throws(() => Vis.normalizeConfig({ ...CONFIG, brand: { name: 'x', domain: 'not a domain' } }), /domain is not valid/);
   for (const domain of ['https://www.facebook.com/OurClinic', 'instagram.com', 'vezeeta.com']) assert.equal(Vis.normalizeConfig({ ...CONFIG, brand: { name: 'x', domain } }).brand.domain, '', 'an answer that names a platform does not name the clinic');
+  assert.deepEqual(Vis.normalizeConfig({ ...CONFIG, competitors: [{ name: 'Smile', aliases: ['facebook.com', 'smile.example', 'Dr. Smile'] }] }).competitors[0].aliases, ['smile.example', 'Dr. Smile']); assert.equal(Vis.normalizeConfig({ ...CONFIG, brand: { name: 'x', domain: 'https://clinic.wixsite.com/home' } }).brand.domain, 'clinic.wixsite.com');
   assert.throws(() => Vis.normalizeConfig({ ...CONFIG, competitors: [{ name: 'Rank Pro' }, { name: 'rank pro' }] }), /listed twice/);
   assert.throws(() => Vis.normalizeConfig({ ...CONFIG, prompts: Array.from({ length: 51 }, (_, i) => 'q' + i) }), /at most 50/);
   assert.equal(Vis.slug('سيو مينا'), 'سيو_مينا'); assert.equal(Vis.slug('../x'), 'x'); assert.equal(Vis.slug('***'), 'brand');

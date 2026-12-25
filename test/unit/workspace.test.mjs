@@ -215,3 +215,8 @@ test('weekly snapshot: saves what is 7 days old, one file a week, and a client t
     const kept = JSON.parse(readFileSync(join(dir, 'y', 'search-console', 'c', '2026-12-21.json'), 'utf8')); assert.deepEqual([kept.siteUrl, kept.totals.cur.impressions, kept.queryCount, kept.queries.length], ['https://www.clinic.example/', 90, 900, 250]);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('the address of a client for the screens: a page on Facebook is no website and no name', () => {
+  assert.deepEqual(WS.addressFields('https://www.clinic.example/'), { audit: 'clinic.example', top10: 'clinic.example', domain: 'clinic.example' }); assert.deepEqual(WS.addressFields('https://www.facebook.com/OurClinic'), { audit: '', top10: 'facebook.com/OurClinic', domain: '' });
+  assert.deepEqual(WS.addressFields('https://clinic.wixsite.com/home'), { audit: 'clinic.wixsite.com/home', top10: 'clinic.wixsite.com/home', domain: 'clinic.wixsite.com' }); assert.deepEqual(WS.addressFields('https://sites.google.com/view/clinic'), { audit: 'sites.google.com/view/clinic', top10: 'sites.google.com/view/clinic', domain: '' }); assert.deepEqual(WS.addressFields(''), { audit: '', top10: '', domain: '' });
+});

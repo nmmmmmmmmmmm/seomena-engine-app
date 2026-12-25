@@ -3,6 +3,7 @@
 import { DOMParser } from 'linkedom';
 import { parseRobots, rulesFor, robotsAllowed } from '../../../engine/src/engine.js';
 import { bodyText, wholePage } from '../../../engine/src/decode.js';
+import { addressOf } from '../../../engine/src/serp.js';
 
 const UA = 'Mozilla/5.0 (compatible; SEOMENAEngine/2.0; +https://seo-mena.com/)';
 const SKIP = /\.(pdf|jpe?g|png|gif|webp|svg|zip|mp4|mp3|docx?|xlsx?|pptx?)$|\/(tag|tags|author|page|feed|wp-json|cart|checkout|my-account|login)\b/i;
@@ -53,13 +54,17 @@ export function pageFacts(html, url) {
 }
 
 export async function sampleSite(siteUrl, { fetch: f = fetch, signal = null, maxPages = 25, onProgress = () => {} } = {}) {
-  const origin = new URL(siteUrl).origin; const notes = [];
+  const origin = new URL(siteUrl).origin; const notes = []; const A = addressOf(siteUrl);
+  // A page on Facebook or in a directory: the other pages there belong to others, so nothing of it is a page of this business.
+  if (A && !A.own) return { origin, robotsFound: false, sitemapUrls: 0, pages: [], notes: [`this is a page on ${A.host}, not a website of its own, so no pages were read.`], error: null };
+  const base = A && A.folder ? new URL(A.url).pathname : ''; // name.wixsite.com/clinic, sites.google.com/view/clinic: only that folder
+  const inFolder = (u) => { if (!base) return true; try { return `${decodeURIComponent(new URL(u).pathname).toLowerCase()}/`.startsWith(`${A.folder}/`); } catch { return false; } };
   const rb = await get(origin + '/robots.txt', { fetch: f, signal });
   const R = rb.status === 200 && rb.body && !/<html/i.test(rb.body) ? parseRobots(rb.body) : null;
   const rules = rulesFor(R, 'seomenaengine');
   const allowed = (u) => { try { const x = new URL(u); return robotsAllowed(rules, x.pathname + x.search); } catch { return false; } };
   // Sitemaps (index files followed one level), at most 10 files and 3000 URLs.
-  const queue = R && R.sitemaps.length ? [...R.sitemaps] : [origin + '/sitemap.xml', origin + '/sitemap_index.xml', origin + '/wp-sitemap.xml'];
+  const queue = base ? [`${origin}${base}/sitemap.xml`] : R && R.sitemaps.length ? [...R.sitemaps] : [origin + '/sitemap.xml', origin + '/sitemap_index.xml', origin + '/wp-sitemap.xml'];
   const urls = []; let files = 0;
   while (queue.length && files < 10 && urls.length < 3000) {
     const sm = queue.shift(); const r = await get(sm, { fetch: f, signal }); if (!r.body) continue; files++;
@@ -69,14 +74,14 @@ export async function sampleSite(siteUrl, { fetch: f = fetch, signal = null, max
   let candidates = urls;
   if (!candidates.length) {
     notes.push('No sitemap found; pages were found from the home page links.');
-    const home = await get(origin + '/', { fetch: f, signal });
+    const home = await get(origin + (base || '/'), { fetch: f, signal });
     if (home.body) {
       const d = parse(home.body);
-      candidates = [origin + '/', ...Array.from(d.querySelectorAll('a[href]')).map((a) => { try { return new URL(a.getAttribute('href'), origin).toString().split('#')[0]; } catch { return ''; } }).filter(Boolean)];
+      candidates = [origin + (base || '/'), ...Array.from(d.querySelectorAll('a[href]')).map((a) => { try { return new URL(a.getAttribute('href'), origin).toString().split('#')[0]; } catch { return ''; } }).filter(Boolean)];
     }
   }
   candidates = candidates.map((u) => { try { return new URL(u, origin).toString(); } catch { return ''; } }).filter(Boolean);
-  const picked = pickPages(candidates.filter(allowed), origin, maxPages);
+  const picked = pickPages(candidates.filter((u) => allowed(u) && inFolder(u)), origin, maxPages);
   if (candidates.length && !picked.length) notes.push('robots.txt blocks the pages for our crawler, or the sitemap lists other hosts.');
   const pages = [];
   for (const [i, u] of picked.entries()) {

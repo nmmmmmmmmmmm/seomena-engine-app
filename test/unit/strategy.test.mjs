@@ -108,6 +108,13 @@ test('site sampler: sitemap, home links, robots.txt, other hosts and files skipp
   assert.deepEqual(pickPages(['/a/', '/a/x/', '/b/', '/a/y/'], 'http://h.example', 2), ['http://h.example/a/', 'http://h.example/b/']);
 });
 
+test('site sampler: nothing on Facebook or in a directory is a page of the client; a free website in a folder is read, and only its folder', async () => {
+  const asked = []; const site = { '/clinic': '<title>Clinic</title><h1>Clinic</h1><a href="/clinic/services">Services</a><a href="/shop">another website</a>', '/clinic/services': '<title>Services</title><h1>Services</h1>', '/shop': '<h1>Shop</h1>' };
+  const web = async (u) => { asked.push(String(u)); const p = new URL(u).pathname; return site[p] ? new Response(`<!DOCTYPE html><html><body>${site[p]}</body></html>`, { status: 200, headers: { 'content-type': 'text/html' } }) : new Response('', { status: 404 }); };
+  for (const u of ['https://www.facebook.com/OurClinic', 'https://www.medxjordan.com/ar/clinic/clinic-name']) { const r = await sampleSite(u, { fetch: web }); assert.deepEqual([r.pages.length, r.error, asked.length], [0, null, 0]); assert.match(r.notes[0], /not a website of its own/); }
+  const r = await sampleSite('https://name.wixsite.com/clinic', { fetch: web }); assert.deepEqual(r.pages.map((p) => p.h1), ['Clinic', 'Services']);
+});
+
 test('AI client: forced tool JSON, retries, key never in errors', async () => {
   const f = makeFakeFetch(fetch);
   const llm = createLlm({ key: KEY, fetch: f });
@@ -158,7 +165,8 @@ test('intake: validation, saved clients, Search Console CSV', () => {
   assert.equal(i.competitors[0].name, 'مركز أ'); assert.equal(i.competitors[0].website, compa.origin + '/');
   assert.equal(i.experts[0].credentials, 'رقم ترخيص 1234'); assert.equal(i.website, client.origin + '/');
   assert.deepEqual(normalizeIntake(i), i, 'normalising twice changes nothing');
-  const at = (website) => normalizeIntake({ ...INTAKE(), website }).website; assert.deepEqual(['https://www.facebook.com/OurClinic/', 'https://www.facebook.com/profile.php?id=111&ref=x', 'https://clinic.example/ar/about', 'https://www.facebook.com/'].map(at), ['https://www.facebook.com/OurClinic', 'https://www.facebook.com/profile.php?id=111&ref=x', 'https://clinic.example/', 'https://www.facebook.com/'], 'a page on a platform is that page; a website is its first page'); assert.equal(at(at('https://www.facebook.com/OurClinic')), 'https://www.facebook.com/OurClinic');
+  const at = (website) => normalizeIntake({ ...INTAKE(), website }).website; assert.deepEqual(['https://www.facebook.com/OurClinic/', 'https://www.facebook.com/profile.php?id=111&ref=x', 'https://clinic.example/ar/about', 'https://sites.google.com/view/clinic/home'].map(at), ['https://www.facebook.com/OurClinic', 'https://www.facebook.com/profile.php?id=111', 'https://clinic.example/', 'https://sites.google.com/view/clinic'], 'a page on a platform is that page; a website is its first page'); assert.equal(at(at('https://www.facebook.com/OurClinic')), 'https://www.facebook.com/OurClinic');
+  assert.throws(() => at('https://www.facebook.com/share/1AbCdEf/'), /share link does not say which page/);
   assert.throws(() => normalizeIntake({ ...INTAKE(), nameAr: '', nameEn: '' }), /business name/);
   assert.throws(() => normalizeIntake({ ...INTAKE(), services: '' }), /at least one service/);
   assert.throws(() => normalizeIntake({ ...INTAKE(), oneLiner: '' }), /required/);

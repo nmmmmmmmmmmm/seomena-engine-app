@@ -5,16 +5,12 @@
 
 const cl = { ctx: null, inbox: 0, gsc: null };
 window.clientCtx = null;
-const hostOfUrl = (u) => { try { return new URL(/^https?:/i.test(u) ? u : 'https://' + u).hostname.replace(/^www\./, ''); } catch { return ''; } };
-// A business without a website has a page on a platform (facebook.com/name). The client file keeps a path only there. The page is its address, and the platform is not its website.
-const addressOf = (u) => { const h = hostOfUrl(u); if (!h) return ''; const x = new URL(/^https?:/i.test(u) ? u : 'https://' + u); return x.pathname.length > 1 ? h + x.pathname.replace(/\/+$/, '') + x.search : h; };
-const ownSite = (u) => (addressOf(u) === hostOfUrl(u) ? hostOfUrl(u) : '');
 
 function renderClientSwitch() {
   const c = cl.ctx || {}; const list = c.clients || [];
   $('client-switch').replaceChildren(el('option', { value: '', text: list.length ? 'No client chosen' : 'No clients yet' }), ...list.map((x) => el('option', { value: x.id, text: x.name })));
   $('client-switch').value = c.id || '';
-  const site = c.intake && c.intake.website ? addressOf(c.intake.website) : '';
+  const site = c.address ? c.address.top10 : '';
   $('tb-site').hidden = !site; $('tb-site').textContent = site;
 }
 function renderTopbar() {
@@ -34,15 +30,15 @@ function fillField(id, value, prev) {
 // domain and the GO keyword families, the Content editor the country.
 function prefillScreens(prev) {
   const c = cl.ctx; if (!c || !c.intake) return;
-  const p = prev && prev.intake ? prev : null; const i = c.intake; const pi = p ? p.intake : {};
-  fillField('a-site', ownSite(i.website), p && ownSite(pi.website));
+  const p = prev && prev.intake ? prev : null; const i = c.intake; const pi = p ? p.intake : {}; const at = c.address; const was = p && p.address;
+  fillField('a-site', at.audit, was && was.audit);
   fillField('g-url', i.website, p && pi.website);
-  fillField('t-top10-you', addressOf(i.website), p && addressOf(pi.website));
+  fillField('t-top10-you', at.top10, was && was.top10);
   fillField('t-top10-kws', (c.keywords || []).join('\n'), p && (p.keywords || []).join('\n'));
   fillField('v-brand', i.nameEn || i.nameAr, p && (pi.nameEn || pi.nameAr));
-  fillField('v-domain', ownSite(i.website), p && ownSite(pi.website));
+  fillField('v-domain', at.domain, was && was.domain);
   fillField('v-aliases', [i.nameAr, ...(i.aliases || [])].filter((x) => x && x !== (i.nameEn || i.nameAr)).join('\n'), p && [pi.nameAr, ...(pi.aliases || [])].filter((x) => x && x !== (pi.nameEn || pi.nameAr)).join('\n'));
-  fillField('v-comps', (i.competitors || []).map((x) => [x.name, hostOfUrl(x.website)].filter(Boolean).join(' | ')).join('\n'), p && (pi.competitors || []).map((x) => [x.name, hostOfUrl(x.website)].filter(Boolean).join(' | ')).join('\n'));
+  fillField('v-comps', c.rivals.join('\n'), p && p.rivals.join('\n'));
   const country = (i.countries || [])[0];
   if (country && $('c-geo') && [...$('c-geo').options].some((o) => o.value === country) && !(cs && cs.project)) $('c-geo').value = country;
   if (country && $('t-top10-geo') && [...$('t-top10-geo').options].some((o) => o.value === country)) $('t-top10-geo').value = country;

@@ -15,6 +15,8 @@ const path = (u) => { try { const p = new URL(u).pathname; try { return decodeUR
 /** Social networks, forums and video platforms: a post there is a weak page whatever the domain's strength. */
 export const SOCIAL = ['facebook.com', 'instagram.com', 'x.com', 'twitter.com', 'tiktok.com', 'reddit.com', 'quora.com', 'pinterest.com', 'linkedin.com', 'medium.com', 'snapchat.com', 'threads.net', 'tumblr.com'];
 export const VIDEO = ['youtube.com', 'youtu.be', 'vimeo.com', 'dailymotion.com'];
+/** A free website builder by Google: a whole website of somebody small under one address, and not Google. */
+const GOOGLE_SITES = 'sites.google.com';
 export const LISTINGS = ['opensooq.com', 'tripadvisor.com', 'yelp.com', 'foursquare.com', 'booking.com', 'talabat.com', 'vezeeta.com', 'zomato.com',
   // Directories and booking portals on Google's first page for 40 searches for clinics in Amman, read on 25 Dec 2026 (vezeeta.com stood there 41 times, tebcan.com 40 times).
   'tebcan.com', 'rofancare.com', 'ihospitalapp.com', 'clinicsjo.com', 'medxjordan.com', 'whatclinic.com', 'roshiita.com', '21doctors.com', 'bookimed.com', 'medigence.com', 'ilajak.com', 'nathealth.net', 'jordanways.com', 'privatejo.com', 'trip.com'];
@@ -22,6 +24,8 @@ export const LISTINGS = ['opensooq.com', 'tripadvisor.com', 'yelp.com', 'foursqu
 const BIG_HOUSE = /hospital(?!ity)|mustashfa/;
 /** The name in a host: jo.opensooq.com -> opensooq, amazon.com.sa -> amazon. Big companies have one name and the usual ending of a country; noon.cafe is somebody else. */
 const nameIn = (h) => { const m = /(?:^|\.)([a-z0-9-]+)\.(?:com|net|org|co|me|ae|sa|jo|eg|kw|qa|bh|om|iq|lb|tr|uk|us|ca|in|de|fr|es|it|nl|eu|(?:com?|net|org)\.[a-z]{2})$/.exec(h); return m ? m[1] : ''; };
+/** Directories by the name of their website. "dalil" is a directory, "dalila" is a name. */
+const DIRECTORY = /yellowpages|dalil(?!a(?!l))|directory/;
 /** Portals for hotels, flats, jobs and second-hand goods, by name. */
 const PORTAL_NAME = /^(?:tripadvisor|booking|expedia|agoda|trivago|hotels|airbnb|kayak|skyscanner|almosafer|wego|hostelworld|getyourguide|viator|klook|bayut|propertyfinder|aqar|bayt|akhtaboot|indeed|dubizzle|olx|haraj|zomato|talabat|foursquare|yelp|yellowpages)$/;
 /** Marketplaces, store chains, delivery apps and brands, by name. The list holds what is well known in the region; others are only recognised with the Open PageRank key. */
@@ -41,9 +45,9 @@ export function kindOf(o) {
   const h = host(o.url); const t = norm(o.title || '');
   if (under(h, VIDEO)) return 'video';
   if (under(h, SOCIAL)) return 'social';
-  if (under(h, LISTINGS) || PORTAL_NAME.test(nameIn(h)) || /yellowpages|dalil(?!a(?!l))|directory/.test(h)) return 'listing'; // "dalil" is a directory, "dalila" is a name
+  if (under(h, LISTINGS) || PORTAL_NAME.test(nameIn(h)) || DIRECTORY.test(h)) return 'listing';
   if (under(h, REFERENCE) || OFFICIAL.test(h)) return 'reference';
-  if (BIG_NAME.test(nameIn(h))) return 'big';
+  if (BIG_NAME.test(nameIn(h)) && h !== GOOGLE_SITES) return 'big';
   if (/^\/?(index\.\w+)?$/.test(path(o.url)) || /^\/(ar|en)\/?$/.test(path(o.url))) return 'homepage'; // before the title: "Best dental clinic in Amman" is how clinics title their own home page
   if (KIND_LIST.test(t)) return 'list';
   if (KIND_GUIDE.test(t) || ARTICLE_PATH.test(path(o.url))) return 'article';
@@ -137,25 +141,57 @@ export function roomOf(rows) {
   const sum = (list) => list.reduce((a, r) => a + weight(r.rank), 0); return { open: open.length, of: rows.length, social: open.filter((r) => r.kind === 'social' || r.kind === 'video').length, share: Math.round((sum(open) / sum(rows)) * 100) / 100 };
 }
 
-/** Websites where many businesses have a page of their own: social networks, directories, portals, marketplaces. */
-export const isPlatform = (h) => { const x = String(h || '').toLowerCase().replace(/^(www|m|ar|en)\./, ''); return under(x, [...SOCIAL, ...VIDEO, ...LISTINGS]) || PORTAL_NAME.test(nameIn(x)) || BIG_NAME.test(nameIn(x)); };
-/** Which page on the platform: its path, and the number where the page has no name (facebook.com/profile.php?id=...). */
-const pageOn = (u) => { const p = urlKey(u).split('/').slice(1).join('/'); let id = ''; try { id = new URL(u).searchParams.get('id') || ''; } catch { /* no address */ } return /profile\.php$/.test(p) ? `${p}?id=${id}` : p; };
+/** Websites beside SOCIAL, VIDEO and LISTINGS where many businesses have a page of their own: doctors at Altibbi, pages that only hold links, short addresses of Facebook. */
+const SHARED = ['altibbi.com', 'linktr.ee', 'taplink.cc', 'beacons.ai', 'lnk.bio', 'bio.link', 'fb.com', 'fb.me', 'threads.com'];
+const SHORT = { 'fb.com': 'facebook.com', 'fb.me': 'facebook.com', 'threads.com': 'threads.net' };
+/** The part of an address that says nothing about whose page it is: the language, in the first folder or before .html. */
+const LANGUAGE = /^\/(?:(?:ar|en)(?:[-_][a-z]{2})?|[a-z]{2,6}[-_](?:ar|en))(?=\/|$)/; const LANGUAGE_END = /\.(?:ar|en)(?:-[a-z]{2})?(?=\.html?$)/;
+/** Shops and delivery apps: nobody's own website, also without anything after the address. The brands of products are left out: toyota.jo and gree.jo can be the dealer in Amman. */
+const MARKET = /^(?:amazon|noon|aliexpress|alibaba|ebay|temu|shein|jumia|namshi|ounass|careem|uber|ubereats|deliveroo|hungerstation|toters|talabat|google)$/;
+/** Words before the name of a page: linkedin.com/company/name, facebook.com/people/Name/number. */
+const BEFORE_NAME = /^(?:company|in|school|showcase|channel|c|user|add|groups|people|pages|p)$/;
+
+/**
+ * The address of a business: what the app keeps, and how it finds the business in a list of results.
+ *   own: true    a website. name.wixsite.com/clinic and sites.google.com/view/clinic are websites too, with the folder they live in
+ *   own: false   a page on a platform (facebook.com/clinic, a doctor's page in a directory): the platform is not the business.
+ *                page: its path without the language; id: the number of a Facebook page; keys: numbers and codes after the "?" that name the page
+ * The name of a brand, a portal or a directory in the address (toyota.jo, hotels.jo) means a platform only when the address goes on after it. null: no address.
+ */
+export function addressOf(u) {
+  const at = String(u || '').trim(); let x; try { x = new URL(/^https?:\/\//i.test(at) ? at : `https://${at}`); } catch { return null; } if (!x.hostname) return null;
+  const h = x.hostname.toLowerCase().replace(/^(?:www|m|web|mobile|ar|en|[a-z]{2}-[a-z]{2})\.(?=[^.]+\.)/, ''); let path = x.pathname; try { path = decodeURIComponent(path); } catch { /* as it is */ } path = path.replace(/\/+/g, '/').replace(/\/$/, '');
+  const parts = path.split('/').filter(Boolean); const folder = h === GOOGLE_SITES ? parts.slice(0, 2) : /\.wixsite\.com$/.test(h) ? parts.slice(0, 1) : []; if (folder.length) return { own: true, host: h, folder: `/${folder.join('/')}`.toLowerCase(), url: `${x.origin}/${folder.map(encodeURI).join('/')}` };
+  const listed = [...SOCIAL, ...VIDEO, ...LISTINGS, ...SHARED].find((d) => h === d || h.endsWith(`.${d}`)); const social = !!listed && !LISTINGS.includes(listed) && listed !== 'altibbi.com';
+  let page = path.toLowerCase().replace(LANGUAGE, '').replace(LANGUAGE_END, '');
+  const n = h === GOOGLE_SITES ? '' : nameIn(h); const known = PORTAL_NAME.test(n) || BIG_NAME.test(n); const platform = !!listed || (page ? known || DIRECTORY.test(h) : known && (h.endsWith('.com') || MARKET.test(n)));
+  if (!platform) return { own: true, host: h, folder: '', url: `${x.origin}/` };
+  const host = SHORT[listed] || listed || (known ? n : h); const first = page.split('/').filter(Boolean); const fb = host === 'facebook.com';
+  const id = fb ? (/\/profile\.php$/.test(page) ? x.searchParams.get('id') : (/^\/(?:p|people|pages)\/(?:.*[/-])?(\d{8,})(?:\/|$)/.exec(page) || [])[1]) || '' : '';
+  const keys = fb || social ? {} : Object.fromEntries([...x.searchParams].filter(([k]) => /(?:id|code|no)$|^(?:me|seller|store|shop)$/i.test(k) && !/^(?:aid|gclid|fbclid|msclkid|igshid|sid|label_?id)$/i.test(k)));
+  let own = x.pathname.replace(/\/+$/, ''); if (social) { const k = first.length ? (BEFORE_NAME.test(first[0]) ? 2 : 1) : 0; page = first.slice(0, k).map((s) => `/${s}`).join(''); if (!id && k) own = `/${own.split('/').filter(Boolean).slice(0, k).join('/')}`; } // facebook.com/clinic/photos is a page of the clinic
+  const share = fb && page === '/share'; if (share) own = x.pathname; const kept = new URLSearchParams(id && page === '/profile.php' ? { id } : keys).toString(); return { own: false, host, page, id, keys, share, url: `${x.origin}${own || '/'}${kept ? `?${kept}` : ''}` };
+}
+/** Is this result the business? home: its address, read by addressOf. */
+function isBusiness(home, u) {
+  if (!home) return false; const r = addressOf(u); if (!r) return false; const inside = (a, b) => `${a}/`.startsWith(`${b}/`);
+  if (home.own) { let h = ''; let p = ''; try { const x = new URL(u); h = x.hostname.toLowerCase().replace(/^(?:www|m|ar|en)\./, ''); p = decodeURIComponent(x.pathname).toLowerCase(); } catch { return false; } return home.folder ? h === home.host && inside(p.replace(/\/$/, ''), home.folder) : h === home.host || h.endsWith(`.${home.host}`); }
+  if (r.own || r.host !== home.host) return false; if (home.id) return r.id === home.id;
+  return (home.page !== '' || Object.keys(home.keys).length > 0) && inside(r.page, home.page) && Object.entries(home.keys).every(([k, v]) => r.keys[k] === v);
+}
 
 /**
  * Analyse one results page. opr maps a domain to its Open PageRank (0-10); you is your domain (optional).
  */
 export function analyzeSerp(serp, { keyword, opr = {}, you = '', assume = false } = {}) {
   const ks = [...new Set(stems(keyword))];
-  // Your address with or without https://. ar., en., m. and www. in front make no difference. A page on a platform (facebook.com/name) is you only with its name.
-  const at = String(you || '').trim(); const mine0 = at && !/^https?:\/\//i.test(at) ? `https://${at}` : at; const me = host(mine0); const own = isPlatform(me) ? pageOn(mine0) : null;
-  const isYou = (u, d) => !!me && (d === me || d.endsWith('.' + me)) && (own == null || (own !== '' && `${pageOn(u)}/`.startsWith(`${own}/`)));
+  const home = you ? addressOf(you) : null; // your address with or without https://
   const rows = serp.organic.slice(0, 10).map((o) => {
     const d = host(o.url); const ts = new Set(stems(o.title));
     const hit = ks.filter((s) => ts.has(s)).length;
     const pr = opr[d] ?? opr[d.split('.').slice(-2).join('.')] ?? null;
     return { rank: o.rank, url: o.url, domain: d, title: o.title, kind: kindOf(o), opr: pr == null ? null : Number(pr), sitelinks: o.sitelinks,
-      titleMatch: ks.length && hit === ks.length ? 'full' : ks.length && hit / ks.length >= 0.5 ? 'partial' : 'none', you: isYou(o.url, d) };
+      titleMatch: ks.length && hit === ks.length ? 'full' : ks.length && hit / ks.length >= 0.5 ? 'partial' : 'none', you: isBusiness(home, o.url) };
   });
   const D = difficulty(rows, { assume });
   const kinds = {}; for (const r of rows) kinds[r.kind] = (kinds[r.kind] || 0) + 1;

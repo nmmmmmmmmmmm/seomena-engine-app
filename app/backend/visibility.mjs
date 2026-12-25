@@ -4,7 +4,7 @@ import { mkdirSync, writeFileSync, readFileSync, readdirSync, existsSync, statSy
 import { join, resolve, sep } from 'node:path';
 import { trackVisibility, ENGINES, currentModel } from '../../engine/src/visibility.js';
 import { renderVisibility } from '../../engine/src/report.js';
-import { isPlatform } from '../../engine/src/serp.js';
+import { addressOf } from '../../engine/src/serp.js';
 import { InputError } from './validate.mjs';
 
 export const ENGINE_IDS = Object.keys(ENGINES);
@@ -23,12 +23,14 @@ function list(v, max, maxLen, name) {
   for (const x of uniq) if (x.length > maxLen) throw new InputError(`${name}: one line is too long (at most ${maxLen} characters).`);
   return uniq;
 }
+/** facebook.com is nobody's name: as another name of a business it would count every answer that links to Facebook. */
+const isName = (a) => { const A = /^\S+\.\S+$/.test(a) ? addressOf(a) : null; return !(A && !A.own && !A.page); };
 export function cleanDomain(d) {
   d = clean(d).toLowerCase();
-  if (!d) return '';
+  if (!d) return ''; const A = addressOf(d); // before the path goes
   d = d.replace(/^[a-z][a-z0-9+.-]*:\/\//, '').replace(/[/?#].*$/, '').replace(/^www\./, '').replace(/:\d+$/, '');
   if (!/^[\p{L}\p{N}-]+(\.[\p{L}\p{N}-]+)+$/u.test(d) || d.length > 253) throw new InputError('The domain is not valid. Use something like example.com.');
-  return isPlatform(d) ? '' : d; // facebook.com in an answer is not the clinic that has a page there
+  return A && (!A.own || A.host === 'sites.google.com') ? '' : d; // facebook.com in an answer is not the clinic that has a page there
 }
 
 // Validates a config from the form or a saved file. Output is the engine's config format (also works with the CLI).
@@ -37,13 +39,13 @@ export function normalizeConfig(c = {}) {
   const name = clean(b.name);
   if (!name) throw new InputError('Enter the brand name.');
   if (name.length > LIMITS.text) throw new InputError('The brand name is too long.');
-  const brand = { name, aliases: list(b.aliases, LIMITS.aliases, LIMITS.text, 'Brand aliases').filter((a) => a !== name), domain: cleanDomain(b.domain) };
+  const brand = { name, aliases: list(b.aliases, LIMITS.aliases, LIMITS.text, 'Brand aliases').filter((a) => a !== name && isName(a)), domain: cleanDomain(b.domain) };
   const compsIn = Array.isArray(c.competitors) ? c.competitors : [];
   if (compsIn.length > LIMITS.competitors) throw new InputError(`Competitors: at most ${LIMITS.competitors}.`);
   const competitors = compsIn.map((x) => {
     const n = clean(x && x.name);
     if (!n || n.length > LIMITS.text) throw new InputError('Every competitor needs a name (at most 120 characters).');
-    return { name: n, aliases: list(x.aliases, LIMITS.aliases, LIMITS.text, 'Competitor aliases').filter((a) => a !== n) };
+    return { name: n, aliases: list(x.aliases, LIMITS.aliases, LIMITS.text, 'Competitor aliases').filter((a) => a !== n && isName(a)) };
   });
   const seen = new Set([name.toLowerCase()]);
   for (const x of competitors) { if (seen.has(x.name.toLowerCase())) throw new InputError(`"${x.name}" is listed twice.`); seen.add(x.name.toLowerCase()); }

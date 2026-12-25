@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { InputError } from './validate.mjs';
 import { displayName, slug } from './strategy/intake.mjs';
 import { comparable } from '../../engine/src/scoring.js';
+import { addressOf } from '../../engine/src/serp.js';
 
 export const PAGE_STATUSES = ['To do', 'In progress', 'Done'];
 const STAGE = { 'To do': 0, 'In progress': 1, Done: 2 };
@@ -116,6 +117,14 @@ export function addGscSnapshot(ws, snap, now = new Date()) {
 
 // ---- Home overview ----
 const norm = (s) => String(s || '').toLowerCase().normalize('NFKC').replace(/[_\s]+/g, ' ').trim();
+/**
+ * What the screens get as the address of a business. audit: its website; top10: what to look for in Google's results; domain: what an AI answer can be searched for.
+ * A business with a page on Facebook has only the second one: facebook.com is not its website, and an answer that names facebook.com does not name it.
+ */
+export function addressFields(website) {
+  const A = addressOf(website); if (!A) return { audit: '', top10: '', domain: '' }; const plain = A.url.replace(/^https?:\/\/(?:www\.)?/, '').replace(/\/$/, '');
+  return { audit: A.own ? plain : '', top10: plain, domain: A.own && A.host !== 'sites.google.com' ? plain.split('/')[0] : '' };
+}
 export const hostOf = (u) => { try { return new URL(/^https?:/i.test(u) ? u : 'https://' + u).hostname.toLowerCase().replace(/^www\./, ''); } catch { return ''; } };
 const daysSince = (d, now) => (d ? Math.floor((now - new Date(d + 'T12:00:00Z')) / DAY) : null);
 
