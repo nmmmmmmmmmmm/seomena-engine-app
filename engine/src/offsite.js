@@ -138,6 +138,8 @@ export function checkOffsite(data = {}, { host = '', phones = [], names = [] } =
   else reviews('reviews_replies', 'unknown', ['Answers to reviews', 'الردود على التقييمات']);
 
   // ---- Google's map results for the main searches: the first three places. No places in the answer means that nothing was read, not that Google shows none.
+  // Not standing there is noted, not called a mistake. Measured on 26 Dec 2026 with three real answers for Amman: the same search without a place and with the
+  // centre of Amman as the place shared 6 of 10 places and none of the first three, and with the place set the first two stood within 100 metres of it.
   const pack = data.pack && Array.isArray(data.pack.rows) && data.pack.rows.length ? data.pack : null; const shown = pack ? pack.rows.filter((r) => (r.names || []).length) : [];
   const map = (state, text, o = {}) => put('map_box', 'map', state, text, { date: pack && pack.date, by: 'google', source: LOCAL, ...o });
   const none = pack ? pack.rows.length - shown.length : 0; const rest = none ? [`; ${none === 1 ? '1 search' : `${none} searches`} brought no places`, `؛ عمليات بحث لم تصلنا أماكنها: ${none}`] : ['', ''];
@@ -146,7 +148,8 @@ export function checkOffsite(data = {}, { host = '', phones = [], names = [] } =
   else if (!names.length && !P.name) map('info', [`Searches with places on Google’s map: ${shown.length}. No business name was given to look for${rest[0]}`, `عمليات البحث التي ظهرت فيها أماكن على خريطة جوجل: ${shown.length}، ولم يُحدَّد اسم المنشأة للبحث عنه${rest[1]}`]);
   else {
     const all = [...names, P.name].filter(Boolean); const has = (r) => r.names.some((n) => all.some((x) => sameName(n, x))); const out = shown.filter((r) => !has(r)); const others = [...new Set(out.flatMap((r) => r.names))].slice(0, 4);
-    map(out.length ? 'fix' : 'ok', [`Among the first three places on Google’s map for ${shown.length - out.length} of ${shown.length} main searches${rest[0]}`, `ضمن أول ثلاثة أماكن على خريطة جوجل في ${shown.length - out.length} من ${shown.length} من عمليات البحث الرئيسية${rest[1]}`], out.length ? { weight: 3, fix: [`Shown there: ${both(others).en}. Where the searcher stands changes this list.`, `يظهر هناك: ${both(others).ar}. تتغير هذه القائمة حسب مكان الباحث.`] } : {});
+    map(out.length ? 'info' : 'ok', [`Among the first three places on Google’s map for ${shown.length - out.length} of ${shown.length} main searches, asked without a place${rest[0]}`, `ضمن أول ثلاثة أماكن على خريطة جوجل في ${shown.length - out.length} من ${shown.length} من عمليات البحث الرئيسية، من دون تحديد مكان الباحث${rest[1]}`],
+      out.length ? { fix: [`Shown there: ${both(others).en}. Google orders this list mostly by the distance to the searcher, so it is another one in every part of the city. Open the map on a phone near the business before you call this a problem.`, `يظهر هناك: ${both(others).ar}. ترتّب جوجل هذه القائمة غالباً بحسب المسافة من الباحث، فهي تختلف من حيّ إلى آخر. افتحوا الخريطة من هاتف قرب المنشأة قبل أن تعدّوا ذلك مشكلة.`] } : {});
   }
 
   // ---- Directories and other profiles

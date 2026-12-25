@@ -18,7 +18,7 @@ because this folder is public.
 | 8 | The 16-point checklist and the place on Google | -0.27 (-0.50 to -0.04) | -0.17 (-0.33 to -0.01), 23 searches | **no.** It has not been part of the score since 0.7.0, and this is the reason to leave it out |
 | 9 | Weights of the Content Score | today's | today's. Others, found on 17 searches, did 0.25 better on the 10 set aside (-0.03 to 0.57). Weights found the same way on 200 other splits of the 27 searches do 0.05 better on average (-0.05 to 0.16) | **no.** That can be chance, so the old weights stay. It does not show that they are good ones: the sample is too small to tell |
 | 10 | Audit score and the best place on Google | not measured | not measured yet: the audits of 34 more clinics were running when the laptop went offline (25 December, 17:50) | |
-| 11 | Google's map results for the main searches | "Google showed no map box", for every search: the answer of the search service holds none any more | The first three places, from the address that still sends them; an answer without places is "not measured" | yes |
+| 11 | Google's map results for the main searches | "Google showed no map box", for every search: the answer of the search service holds none any more | The first three places, from the address that still sends them (3 real answers on 26 December, 10 places each, 1 free search each); an answer without places is "not measured". The same search with and without the centre of Amman as the place: 6 of 10 places the same, none of the first three; with the place set, the first two stand within 100 m of it. So not standing among the first three is noted, no longer called a problem | yes |
 | 12 | Speed | not measured | not measured yet: the audits of 34 more clinics were running when the laptop went offline (25 December, 17:50) | |
 | 13 | On Windows: tests and installer | not run | engine, app, screens and collector pass; the installer builds and the built app passes the screen test | yes |
 | 14 | Real clicks (Search Console) | not measured | not measured: needs the sign-in | |
@@ -62,6 +62,7 @@ What the app does with it: winnability counts the places that a small business c
 | Pages that are almost empty were only "short pages", a note without points | the only two problems that the reviewers of the unseen clinics called blocking | Now a finding of its own. It names 3 pages on 28 websites, and all three are empty in a browser too |
 | 54 more mistakes, from a tester who tried to break the repairs, three times: the opening of a page or the answers of a FAQ were not read, menus in plain boxes and the foot of small websites were; photo galleries went with the menus; words were torn or joined; Amazon, Booking and brands counted as places a small shop can take; a client's website was not found with ar. in front; a doctor with a page in a directory was "found" in 14 of the 40 searches; an AI answer that names facebook.com counted for every client with a page there | his own inputs, 144 saved pages and 40 saved searches | What happens on real pages is repaired and has a test. A few rare inputs of his own stay as they are |
 | The number of a real Facebook page and the numbers of two doctors in a directory stood in a test | a check of every commit against the collected data, on 26 December, before the first push | They would have been published with the branch. Taken out of the test and out of the commits; `research/privacy.mjs` repeats the check before every push |
+| "Not among the first three places on Google's map" was marked as something to fix | the first three real answers of the list of places, 26 December | The list follows the place of the searcher, and the search names none. A clinic far from the point Google assumes would have been told to fix something that is not broken. Now a note |
 
 ## 4. How it was measured
 
@@ -70,6 +71,6 @@ What the app does with it: winnability counts the places that a small business c
   the saved code (the guide is the same as in Phase 2). Intervals are 95% (Wilson).
 - **Real problems:** one reviewer for each website wrote down up to 30 problems without any tool; another one compared both lists of findings,
   again without names.
-- **Google:** 45 of the 2,500 free searches. Results saved as they came.
+- **Google:** 48 of the 2,500 free searches (40 first pages, 5 repeats with the location Amman, 3 lists of places). Results saved as they came.
 - Not reachable from the laptop: Vezeeta and Tebcan refuse programs (HTTP 403), so 81 of the 329 places could not be compared by content; social
   networks are not opened at all; one of the five clinics set aside is blocked by a filter of the internet provider.
