@@ -55,6 +55,7 @@ Open the card under an audit, or press **Off the website** next to a full report
 
 ## Home, clients and the Claude sync folder
 - Pick the client in the top bar. Add one with **New client** and **Save client** in Client strategy, or import it from Claude. Audit, AI visibility, Keyword research, the Content editor and the GEO Lab fill their empty fields from it (site, brand, other names, competitors, country); they never overwrite what you typed.
+- A client without a website: write the address of its page on Facebook, Instagram or in a directory as the website. The Top 10 check then looks for that page alone, never for Facebook as a whole; the audit and AI visibility get no website from it, and the strategy reads no pages there.
 - Buttons carry the work between screens: page plan and strategy clusters → **Write** (Content editor) or **Top 10** (Keyword research); Content editor → **Test in GEO Lab**; Search Console quick wins → Write, GEO Lab or Top 10.
 - The sync folder is `Desktop\website\claude-sync` when the Desktop has a `website` folder (the folder linked to Claude), otherwise `Documents\SEO MENA Engine\claude-sync`; change it in Settings.
   - `inbox\`: Claude writes import files here. Home shows a banner; **Preview** lists what would change and nothing changes until **Import**. Existing clients keep their own answers (only empty fields are filled); leads are matched by phone and a status only moves forward. The file then moves to `inbox\imported\`.

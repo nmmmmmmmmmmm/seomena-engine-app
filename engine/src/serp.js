@@ -143,7 +143,7 @@ export function roomOf(rows) {
 
 /** Websites beside SOCIAL, VIDEO and LISTINGS where many businesses have a page of their own: doctors at Altibbi, pages that only hold links, short addresses of Facebook. */
 const SHARED = ['altibbi.com', 'linktr.ee', 'taplink.cc', 'beacons.ai', 'lnk.bio', 'bio.link', 'fb.com', 'fb.me', 'threads.com'];
-const SHORT = { 'fb.com': 'facebook.com', 'fb.me': 'facebook.com', 'threads.com': 'threads.net' };
+const SHORT = { 'fb.com': 'facebook.com', 'fb.me': 'facebook.com', 'threads.com': 'threads.net', 'twitter.com': 'x.com' };
 /** The part of an address that says nothing about whose page it is: the language, in the first folder or before .html. */
 const LANGUAGE = /^\/(?:(?:ar|en)(?:[-_][a-z]{2})?|[a-z]{2,6}[-_](?:ar|en))(?=\/|$)/; const LANGUAGE_END = /\.(?:ar|en)(?:-[a-z]{2})?(?=\.html?$)/;
 /** Shops and delivery apps: nobody's own website, also without anything after the address. The brands of products are left out: toyota.jo and gree.jo can be the dealer in Amman. */
@@ -174,7 +174,7 @@ export function addressOf(u) {
 }
 /** Is this result the business? home: its address, read by addressOf. */
 function isBusiness(home, u) {
-  if (!home) return false; const r = addressOf(u); if (!r) return false; const inside = (a, b) => `${a}/`.startsWith(`${b}/`);
+  if (!home || home.share) return false; /* a share link names no page */ const r = addressOf(u); if (!r) return false; const inside = (a, b) => `${a}/`.startsWith(`${b}/`);
   if (home.own) { let h = ''; let p = ''; try { const x = new URL(u); h = x.hostname.toLowerCase().replace(/^(?:www|m|ar|en)\./, ''); p = decodeURIComponent(x.pathname).toLowerCase(); } catch { return false; } return home.folder ? h === home.host && inside(p.replace(/\/$/, ''), home.folder) : h === home.host || h.endsWith(`.${home.host}`); }
   if (r.own || r.host !== home.host) return false; if (home.id) return r.id === home.id;
   return (home.page !== '' || Object.keys(home.keys).length > 0) && inside(r.page, home.page) && Object.entries(home.keys).every(([k, v]) => r.keys[k] === v);
