@@ -674,7 +674,10 @@ function entityFrom(pages, siteHost = '') {
   const e = local || org;
   // One business, told in several blocks without a common @id: the same name on every one of them.
   const nameOf = (o) => String(typeof o.name === 'string' ? o.name : '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim(); const isBusiness = (o) => typesOf(o).some((t) => isLocalType(t) || ORG_TYPES.has(t));
-  if (e && nameOf(e)) for (const o of [...all, ...pages.flatMap((p) => p._slips || [])]) if (o !== e && isBusiness(o) && nameOf(o) === nameOf(e)) for (const k of Object.keys(o)) if (k !== '@type' && (e[k] == null || e[k] === '')) e[k] = o[k];
+  // The doctor and the clinic can stand beside each other as two entries: the same phone number or street says that it is one place.
+  const lineOf = (o) => String([].concat(o.telephone || [])[0] || '').replace(/\D/g, '').slice(-8); const streetOf = (o) => { const a = [].concat(o.address || [])[0]; return String((a && typeof a === 'object' ? a.streetAddress : a) || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim(); };
+  const onePlace = (o) => (nameOf(e) && nameOf(o) === nameOf(e)) || (lineOf(e).length >= 7 && lineOf(o) === lineOf(e)) || (streetOf(e).length >= 8 && streetOf(o) === streetOf(e));
+  if (e) for (const o of [...all, ...pages.flatMap((p) => p._slips || [])]) if (o !== e && isBusiness(o) && onePlace(o)) for (const k of Object.keys(o)) if (k !== '@type' && (e[k] == null || e[k] === '')) e[k] = o[k];
   const place = e && typeof e.location === 'object' && e.location ? { ...e.location, ...(byId.get(e.location['@id']) || {}) } : {}; for (const k of ['address', 'telephone', 'geo', 'openingHours', 'openingHoursSpecification']) if (e && (e[k] == null || e[k] === '') && place[k]) e[k] = place[k]; // the place can stand beside the business
   // Microdata in the page counts as business markup too; its fields are not read.
   const micro = pages.flatMap((p) => p._micro || []).filter((t) => isLocalType(t) || ORG_TYPES.has(t));
@@ -769,7 +772,7 @@ export const RULES = {
   geo_no_date: ['geo', 'low', 'page', 1, 'Articles without a date', 'مقالات بدون تاريخ', 'Show a real "last reviewed" date on advice pages, and change it only when the content changes.', 'أظهر تاريخ "آخر مراجعة" حقيقياً في صفحات النصائح، ولا تغيّره إلا عند تغيّر المحتوى.'],
   geo_no_sources: ['geo', 'low', 'page', 2, 'Articles that name no source', 'مقالات لا تذكر أي مصدر', 'Link medical and factual claims to a trusted source. Google names clear sourcing as a way to earn trust; a gain in AI citations is not proven.', 'اربط المعلومات الطبية والحقائق بمصدر موثوق. تذكر جوجل وضوح المصادر كطريقة لكسب الثقة، ولم يثبت أنه يزيد الذكر في إجابات الذكاء الاصطناعي.'],
   geo_no_stats: ['geo', 'info', 'page', 2, 'Content pages without specific numbers', 'صفحات محتوى بدون أرقام محددة', 'Where you have real figures (price, session length, recovery time), state them plainly. Never add numbers you cannot back up.', 'إذا كانت لديك أرقام حقيقية (السعر، مدة الجلسة، مدة التعافي) فاذكرها بوضوح. لا تضف أرقاماً لا تستطيع إثباتها.'],
-  geo_no_quotes: ['geo', 'info', 'page', 2, 'Long pages without an expert quote', 'صفحات طويلة بدون اقتباس من خبير', 'Optional: a short quote from your doctor, with the name, can help readers trust the page. No proven effect on AI answers.', 'اختياري: اقتباس قصير من طبيبك باسمه قد يزيد ثقة القارئ. لا يوجد أثر مثبت على إجابات الذكاء الاصطناعي.'],
+  geo_no_quotes: ['geo', 'info', 'page', 2, 'Pages of 400 words or more without an expert quote', 'صفحات من 400 كلمة أو أكثر بدون اقتباس من خبير', 'Optional: a short quote from your doctor, with the name, can help readers trust the page. No proven effect on AI answers.', 'اختياري: اقتباس قصير من طبيبك باسمه قد يزيد ثقة القارئ. لا يوجد أثر مثبت على إجابات الذكاء الاصطناعي.'],
   geo_not_answer_first: ['geo', 'info', 'page', 1, 'Articles whose first lines do not name their topic', 'مقالات لا تذكر موضوعها في السطور الأولى', 'Say what the article is about, and the main answer, in the first lines. Bing recommends it, and it helps visitors too.', 'اذكر موضوع المقال والإجابة الرئيسية في السطور الأولى. توصي بذلك Bing، وهو أسهل على الزائر أيضاً.'],
   geo_long_paragraphs: ['geo', 'info', 'page', 1, 'Paragraphs over 120 words', 'فقرات أطول من 120 كلمة', 'Shorter paragraphs are easier to read. This is a reading tip, not a ranking factor.', 'الفقرات الأقصر أسهل للقراءة. هذه نصيحة للقراءة وليست عامل ترتيب.'],
   geo_stuffing: ['geo', 'high', 'page', 1, 'Keyword stuffing ("{x}" {n} times on one page)', 'حشو الكلمات المفتاحية (تكرار "{x}" {n} مرة في صفحة واحدة)', "Write naturally and use synonyms. Keyword stuffing breaks Google's and Bing's spam rules and can lower or remove your pages.", 'اكتب بشكل طبيعي واستخدم مرادفات. حشو الكلمات مخالف لقواعد جوجل وBing وقد يخفض ترتيب صفحاتك أو يحذفها.'],
@@ -999,8 +1002,8 @@ function analyze(R, rawPages) {
   add('geo_below_bar', gpick((p) => !p.geo.pass));
   add('geo_no_date', gpick((p) => isArticle(p) && !p.geo.m.machineDate && !p.geo.m.visibleDate));
   add('geo_no_sources', gpick((p) => isArticle(p) && p.geo.m.words >= 300 && !p.geo.m.sourced));
-  add('geo_no_stats', gpick((p) => p.geo.m.stats === 0 && !p.geo.m.inWords));
-  add('geo_no_quotes', gpick((p) => p.geo.m.words >= 400 && p.geo.m.quotes === 0));
+  add('geo_no_stats', gpick((p) => p.geo.m.stats === 0 && !p.geo.m.inWords && !p.geo.m.figures));
+  add('geo_no_quotes', gpick((p) => p.geo.m.inOne >= 400 && p.geo.m.quotes === 0));
   add('geo_not_answer_first', gpick((p) => isArticle(p) && !p.geo.m.topicEarly));
   add('geo_long_paragraphs', gpick((p) => p.geo.m.longParas > 0));
   const stuffed = pages.filter((p) => p.geo && p.geo.m.stuffing && !p.noindex && !p.geo.risks.some((r) => r.type === 'hidden')); // a hidden list is told as such

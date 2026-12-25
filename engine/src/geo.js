@@ -75,7 +75,7 @@ export const SeoGeo = (() => {
   // GEO methods
   // Figures written as words: "twice a year", "a year and a half", «ثلاث جلسات», «شهرين».
   const IN_WORDS = /(?<!\p{L})(?:(?:once|twice|(?:one|two|three|four|five|six|seven|eight|nine|ten|twelve|fifteen|twenty|thirty)(?: (?:to|or|and) (?:one|two|three|four|five|six|seven|eight|nine|ten|twelve))?)(?: times)? (?:an? |per |every )?(?:hours?|days?|weeks?|months?|years?|sessions?|visits?|minutes?)|half an hour|an? (?:hour|day|week|month|year) and a half|مرتين|يومين|أسبوعين|اسبوعين|شهرين|سنتين|عامين|ساعتين|جلستين|نصف ساعة|ربع ساعة|(?:ساعة|يوم|أسبوع|شهر|سنة|عام) ونصف|(?:ثلاث|أربع|خمس|ست|سبع|ثمان|ثماني|تسع|عشر)[ةه]? (?:أيام|أسابيع|أشهر|شهور|سنوات|أعوام|جلسات|ساعات|دقائق|مرات|زيارات))(?!\p{L})/giu;
-  const STAT = /(?<![\d.,])\d[\d.,]{0,20}\s?(%|percent|per ?cent|x\b|×|بالمئة|بالمائة|في المئة|في المائة)|(\$|€|£|USD|JODs?|JDs?|SAR|AED|EUR|GBP|ILS)\s?\d|(?<![\d.,])\d[\d.,]{0,20}\s?(JODs?\b|JDs?\b|د\s?\.\s?[أا]|USD|SAR|AED|EUR|GBP|ILS|دينار|دولار|ريال|درهم|شيكل|يورو)|(?<![\d.,])\d[\d.,]{0,20}\s?(k\b|m\b|million|billion|thousand|مليون|مليار|ألف|آلاف)|(?<![\p{L}\d.,])\d[\d.,]{0,20}[\s-]?(clients?|customers?|patients?|users?|visitors?|people|pages?|sites?|websites?|years?|months?|weeks?|days?|hours?|minutes?|seconds?|projects?|reviews?|searches|queries|citations|prompts|engines|studies|businesses|companies|steps|sessions?|visits?|treatments?|articles?|posts?|languages?|checks?|questions?|pillars?|runs?|km|m²|sqm)\b|(?<![\d.,])\d[\d.,]{0,20}\s?(عميل|عملاء|مريض|مرضى|زائر|زوار|صفحة|صفحات|موقع|مواقع|سنة|سنوات|عام|أعوام|شهر|أشهر|شهور|أسبوع|أسابيع|يوم|أيام|ساعة|ساعات|دقيقة|دقائق|ثانية|مشروع|مشاريع|تقييم|تقييمات|بحث|عمليات|مصدر|مصادر|استعلام|محرك|محركات|دراسة|شركة|شركات|خطوة|خطوات|جلسة|جلسات|زيارة|زيارات|مقال|مقالات|لغة|لغات|فحص|فحصاً|فحوصات|سؤال|سؤالاً|أسئلة|ركيزة|ركائز|مرات|متر|كم)/giu;
+  const STAT = /(?<![\d.,])\d[\d.,]{0,20}\s?(%|percent|per ?cent|x\b|×|بالمئة|بالمائة|في المئة|في المائة)|(\$|€|£|USD|JODs?|JDs?|SAR|AED|EUR|GBP|ILS)\s?\d|(?<![\d.,])\d[\d.,]{0,20}\s?(JODs?\b|JDs?\b|د\s?\.\s?[أا]|USD|SAR|AED|EUR|GBP|ILS|دينار|دولار|ريال|درهم|شيكل|يورو)|(?<![\d.,])\d[\d.,]{0,20}\s?(k\b|m\b|million|billion|thousand|مليون|مليار|ألف|آلاف)|(?<![\p{L}\d.,])\d[\d.,]{0,20}[\s-]?(?:\+\s?)?(clients?|customers?|patients?|users?|visitors?|people|pages?|sites?|websites?|years?|months?|weeks?|days?|hours?|minutes?|seconds?|projects?|reviews?|searches|queries|citations|prompts|engines|studies|businesses|companies|steps|sessions?|visits?|treatments?|articles?|posts?|languages?|checks?|questions?|pillars?|runs?|km|m²|sqm)\b|(?<![\d.,])\d[\d.,]{0,20}\s?(?:\+\s?)?(عميل|عملاء|مريض|مرضى|زائر|زوار|صفحة|صفحات|موقع|مواقع|سنة|سنوات|عام|أعوام|شهر|أشهر|شهور|أسبوع|أسابيع|يوم|أيام|ساعة|ساعات|دقيقة|دقائق|ثانية|مشروع|مشاريع|تقييم|تقييمات|بحث|عمليات|مصدر|مصادر|استعلام|محرك|محركات|دراسة|شركة|شركات|خطوة|خطوات|جلسة|جلسات|زيارة|زيارات|مقال|مقالات|لغة|لغات|فحص|فحصاً|فحوصات|سؤال|سؤالاً|أسئلة|ركيزة|ركائز|مرات|متر|كم)/giu;
   // Arabic verbs stand alone («قال» is not a part of «مقال»); one letter in front (و, ف) is allowed.
   const ATTRIB = /(according to|source:|sources:|study by|research by|reported by|data from|as reported|survey by|\bsays\b|\bsaid\b|(?<!\p{L})[وف]?(?:وفقاً|وفقا|وفقًا|بحسب|حسب دراسة|حسب تقرير|المصدر|المصادر|دراسة|تقرير|أظهرت|يقول|تقول|قال|قالت|أكد|أكدت)(?!\p{L}))/iu;
   // A source named in words: "according to the ministry", «حسب منظمة الصحة العالمية», «تشير دراسات». «حسب الحالة» (depending on the case) is not one.
@@ -101,6 +101,9 @@ export const SeoGeo = (() => {
   // "Updated" counts with a date beside it; the words alone ("reviewed by patients", «حدث في») do not.
   const UPDATED = new RegExp(`(?:updated|reviewed|modified|published|آخر تحديث|تاريخ التحديث|تاريخ النشر|حُدّث|حُدِّث|تم التحديث|آخر مراجعة|تمت المراجعة|نُشر|نشر في)[^.!؟]{0,40}?${DATE}`, 'i');
   const DATED = new RegExp(DATE, 'i');
+  // Numbers that say nothing about the clinic's work: phone numbers, dates, hours, the year of the copyright, addresses on the web.
+  const RIGHTS = '©|\\(c\\)|copyright|rights reserved|الحقوق محفوظة';
+  const OTHER_NUMBERS = new RegExp(`(?:${DAY}\\s+)?${DATE}|(?:${RIGHTS})[^\\d\\n]{0,40}\\d{4}|\\d{4}[^\\d\\n]{0,40}(?:${RIGHTS})|(?<![\\d.,])\\d{1,2}(?::\\d{2})?\\s?(?:am|pm|a\\.m\\.|p\\.m\\.|صباح|مساء)|\\d{1,2}:\\d{2}|[+(]?\\d[\\d\\s().\\/-]{6,24}\\d|[^\\s@]{1,60}@[^\\s@]{1,60}|https?:[^\\s]{1,200}|www\\.[^\\s]{1,200}`, 'giu');
   // Who wrote or checked an article, as people and themes write it near the title.
   const BYLINE_EN = /(^|[\s|·•(–-])(?:(?:[Ww]ritten|[Rr]eviewed|[Mm]edically [Rr]eviewed|[Pp]osted|[Pp]ublished|[Cc]hecked)\s+)?(?:[Bb]y|BY)\s*:?\s+(?!Appointment|Phone|Google)(?:(?:[Dd][Rr]|DR|[Pp]rof)\.?\s+)?\p{Lu}|(^|[\s|·•(–-])(?:[Aa]uthor|AUTHOR|[Rr]eviewer|[Ww]riter)\s*:\s*\p{Lu}/u;
   // «كتبها فلان» names somebody; «كتابة وصفة» and «إعداد خطة» do not, so the nouns need a colon or a title.
@@ -285,6 +288,8 @@ export const SeoGeo = (() => {
     for (const el of Array.from(bodyClone.querySelectorAll('script,style,noscript,template,svg'))) el.remove();
     const bodyText = digits(t(spaced(bodyClone))); const bodyWords = wordsOf(bodyText).length;
     const W = wordsOf(mainText); const words = W.length;
+    // Some pages hold the same text in two languages and show one of them: there a page is as long as its longer language.
+    const arW = W.filter((w) => /[\u0600-\u06FF]/.test(w)).length; const inOne = Math.min(arW, words - arW) >= words * 0.25 ? Math.max(arW, words - arW) : words;
     const paras = Array.from(root.querySelectorAll('p')).map((p) => digits(t(p))).filter((x) => wordsOf(x).length >= 4);
     const blocks = paras.concat(Array.from(root.querySelectorAll('li,td,blockquote,figcaption,dd')).map((e) => digits(t(e))));
     const sents = sentencesOf(blocks.length ? blocks.join('\n') : mainText);
@@ -433,7 +438,7 @@ export const SeoGeo = (() => {
     };
     return {
       v: VERSION, G, hits, pass: G >= 0.7 && hits >= 12, applicable, bands, scores, fixes, rules, risks,
-      m: { words, sentences: sents.length, avgSent: Math.round(avgSent * 10) / 10, longShare: Math.round(longShare * 100) / 100, avgPara: Math.round(avgPara), longParas, quotes, stats: statHits, inWords: (mainText.match(IN_WORDS) || []).length, cites, ext: ext.length, authExt, attrib, refList, intLinks: intl.length,
+      m: { words, sentences: sents.length, avgSent: Math.round(avgSent * 10) / 10, longShare: Math.round(longShare * 100) / 100, avgPara: Math.round(avgPara), longParas, quotes, stats: statHits, inWords: (mainText.match(IN_WORDS) || []).length, figures: (mainText.replace(OTHER_NUMBERS, ' ').match(/(?<![\p{L}\d])\d+/gu) || []).length, inOne, cites, ext: ext.length, authExt, attrib, refList, intLinks: intl.length,
         qHeads: qHeads.length, direct, answerFirst, topicEarly, summary: summaryBox, stuffing, topTerm: top.phrase, topDensity: Math.round(top.share * 1000) / 10, topCount: top.n, promo, absolute, ttr: Math.round(ttr * 100) / 100, images: imgs.length, altShare: Math.round(altShare * 100) / 100,
         bodyWords, sourced: cites > 0 || attrib > 0 || NAMES_SOURCE.test(bodyText) || SOURCE_SIGN.test(bodyText), machineDate: machineDate ? String(machineDate).slice(0, 25) : '', visibleDate, ageDays, author: authorSchema || authorEl, mainShare: Math.round(mainShare * 100) / 100, ads },
     };

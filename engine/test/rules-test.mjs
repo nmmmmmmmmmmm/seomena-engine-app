@@ -257,6 +257,14 @@ test('words, dates and names: Arabic letters keep words apart', () => {
   const list = run(`<div class="posts"><article><h2>أ</h2><p>${words(30)}</p></article><article><h2>ب</h2><p>${words(30)}</p></article></div>`); assert.ok(list.m.words >= 62, 'a list of posts is read whole');
 });
 
+test('"no specific numbers" and "no quote" say what a visitor can check', async () => {
+  const f = (t) => run(`<main><p>${t}</p></main>`).m; assert.equal(run('<main><h2><span>15</span>+</h2> <p>Years Experience</p></main>').m.stats, 1, 'a counter box'); assert.equal(f('أكثر من 1000+ مريض').stats, 1);
+  assert.deepEqual(['Call +962 7 9000 0001 or 06 500 0002', '© 2026 Clinic. 2025 All rights reserved', 'Posted 18 Oct, 2023 and on 3/11/2024', 'Open 9:00 - 18:00, Friday 10 am to 2 pm', 'Write to info2@clinic1.example', 'Fractional CO2 laser', 'من 9 صباحاً إلى 6 مساءً'].map((t) => f(t).figures), [0, 0, 0, 0, 0, 0, 0]);
+  assert.deepEqual(['one of 40 branches', 'graduated in 1992', 'tendons of 8-10 mm', 'بعمر (30) إلى (50)'].map((t) => f(t).figures > 0), [true, true, true, true]);
+  const long = (n) => `<main><h1>علاج الجذور</h1><p>${words(n)}</p></main>`; const both = `<main><h1>Root canal</h1><p>${words(250)}</p><p lang="en">${Array.from({ length: 250 }, (_, i) => 'treatment' + 'abcdefghij'[i % 10] + 'klmnopqrst'[Math.floor(i / 10) % 10]).join(' ')}</p></main>`;
+  assert.deepEqual([run(long(420)).m.inOne >= 420, run(both).m.words >= 500, run(both).m.inOne < 300], [true, true, true], 'a page that holds both languages is as long as one of them');
+});
+
 test('the documents name the right number of rules, and every rule has its evidence', () => {
   const all = Object.keys(RULES); const notes = all.filter((id) => RULES[id][1] === 'info').length; const read = (f) => readFileSync(new URL(f, import.meta.url), 'utf8');
   assert.match(read('../../README.md'), new RegExp(`- ${all.length} rules .*\\b${notes} of them are notes`)); assert.match(read('../README.md'), new RegExp(`\\(${all.length} rules\\)`)); assert.match(read('../README.md'), new RegExp(`${notes} of ${all.length} rules are now information only`));

@@ -233,6 +233,13 @@ test('business markup: several blocks for one business, and a block with a slip'
   assert.equal(level(S, 'schema_errors'), 'low'); assert.deepEqual(['no_entity_schema', 'org_not_local', 'schema_incomplete', 'no_sameas'].filter((id) => of(S, id)), [], 'the error is told once');
 });
 
+test('business markup: the doctor and the clinic as two entries of one place; another branch stays another one', async () => {
+  const at = { '@type': 'PostalAddress', streetAddress: 'Mecca Street 12, Complex 5', addressLocality: 'Amman' }; const geo = { '@type': 'GeoCoordinates', latitude: 31.96, longitude: 35.93 }; const hours = { '@type': 'OpeningHoursSpecification', dayOfWeek: 'Sunday', opens: '09:00', closes: '17:00' };
+  const doctor = { '@type': 'Physician', name: 'Dr. Lina Haddad', url: O, telephone: '+962-79-000-0001', address: at, geo, sameAs: ['https://facebook.com/x'] }; const clinic = { '@type': 'MedicalClinic', name: 'Haddad Skin Clinic', url: O, telephone: '00962 79 000 0001', address: { ...at, streetAddress: 'Mecca St.' }, geo, openingHoursSpecification: hours };
+  const both = (b) => auditOf({ '/': page({ head: ld(doctor) + ld(b) }) }); assert.equal(of(await both(clinic), 'schema_incomplete'), undefined, 'the same phone number');
+  assert.equal(of(await both({ ...clinic, telephone: '+962 6 500 0002', address: at }), 'schema_incomplete'), undefined, 'the same street'); assert.match(of(await both({ ...clinic, telephone: '+962 6 500 0002' }), 'schema_incomplete').en, /missing: openingHours$/);
+});
+
 test('business markup: an organisation in a review, a school or a membership is not the business; microdata beside other markup is', async () => {
   const review = ld({ '@type': 'Review', author: { '@type': 'Organization', name: 'Patients group' }, reviewBody: 'x' }); const doctor = ld({ '@type': 'Person', name: 'د. ليلى', alumniOf: { '@type': 'EducationalOrganization', name: 'University of Jordan' } });
   assert.equal(level(await auditOf({ '/a/': page({ title: 'زراعة', head: review + doctor }) }), 'no_entity_schema'), 'low'); const micro = await auditOf({ '/': page({ head: ld({ '@type': 'WebSite', name: 'x' }), body: '<div itemscope itemtype="https://schema.org/Dentist"><span itemprop="name">النور</span></div>' }) }); assert.equal(of(micro, 'no_entity_schema'), undefined); assert.equal(of(micro, 'org_not_local'), undefined);
