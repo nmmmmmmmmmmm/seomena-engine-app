@@ -9,26 +9,32 @@ export function renderReport(R, opts = {}) {
   // escape + keep code and Latin words readable inside Arabic (right-to-left) text
   const fmt = (s, rtl) => {
     const codes = [];
-    let t = esc(s).replace(/&lt;.*?&gt;/g, (m) => { codes.push(m); return '\u0000' + (codes.length - 1) + '\u0000'; });
+    const keep = (html) => { codes.push(html); return '\u0000' + (codes.length - 1) + '\u0000'; }; const code = (m) => keep(`<code dir="ltr">${m}</code>`);
+    let t = esc(s).replace(/&lt;.*?&gt;/g, code);
+    // In an Arabic sentence a piece of code, an address and a figure with a sign are read as one piece, from left to right: lang="ar", {title|escape}, [gallery], %%title%%, /ar/?p=1, 8+
+    if (rtl) t = t.replace(/[A-Za-z][\w:-]*=&quot;[^&\u0600-\u06ff]*&quot;|\{\{[^{}]{1,80}\}\}|\{%[^{}]{1,80}%\}|\{[A-Za-z_$][^{}\u0600-\u06ff]{0,80}\}|\[\/?[A-Za-z_][\w-]*(?:\s[^[\]]{0,80})?\]|%%[\w-]{2,40}%%|\bDisallow: \/|\btel:(?!\w)/g, code)
+      .replace(/https?:\/\/[^\s()«»،؛\u0000]+/g, (m) => keep(`<bdi dir="ltr">${m}</bdi>`)).replace(/(?<![\w.,\u0000])\d[\d.,]*\+/g, (m) => keep(`<bdi dir="ltr">${m}</bdi>`));
     if (rtl) t = t.replace(/(?<![&#\w])[A-Za-z][A-Za-z0-9 ,.:_\/\-()+]*[A-Za-z0-9)]/g, (m) => { let after = ''; while (m.endsWith(')') && m.split(')').length > m.split('(').length) { m = m.slice(0, -1); after += ')'; } return `<bdi>${m}</bdi>${after}`; }); // a bracket that was opened before the English words stays with the Arabic text
     else t = t.replace(/[\u0621-\u064A][\u0621-\u0652\u0660-\u0669 .\-]*[\u0621-\u0652]/g, (m) => `<bdi>${m}</bdi>`);
-    return t.replace(/\u0000(\d+)\u0000/g, (_, n) => `<code dir="ltr">${codes[+n]}</code>`);
+    return t.replace(/\u0000(\d+)\u0000/g, (_, n) => codes[+n]);
   };
   const LT = (ar, en) => L(fmt(ar, true), fmt(en, false));
   const T = (k) => L(...S[k]);
   const S = {
     report: ['تقرير فحص الموقع', 'Website audit report'], mini: ['فحص سريع للموقع', 'Quick website check'],
-    overall: ['صحة الموقع', 'Website health'], scope: ['يقيس هذا الرقم موقعك فقط: نبدأ من 100 ونطرح نقاط كل ملاحظة. نتائج البحث المحلية تعتمد أيضاً على ملفك على جوجل والمسافة والتقييمات.', 'This number measures your website only: 100 minus the points of every finding. Local results also depend on your Google profile, the distance and your reviews.'],
+    overall: ['صحة الموقع', 'Website health'], scope: ['يقيس هذا الرقم موقعك فقط: نبدأ من 100 ونخصم نقاطاً عن كل ملاحظة. نتائج البحث المحلية تعتمد أيضاً على ملفك على جوجل والمسافة والتقييمات.', 'This number measures your website only: 100 minus the points of every finding. Local results also depend on your Google profile, the distance and your reviews.'],
     off: ['خارج الموقع: ملف جوجل والتقييمات والأدلة', 'Off the website: Google profile, reviews and directories'],
     offNote: ['تقول جوجل إن النتائج المحلية تعتمد على الصلة والمسافة والشهرة، ومنها عدد التقييمات ودرجتها. هذه البنود لا تدخل في درجة الموقع.', 'Google says that local results depend on relevance, distance and prominence, which includes the number of reviews and the rating. These points are not part of the website score.'],
     offNone: ['لم نفحص ملف جوجل ولا التقييمات ولا الأدلة في هذا التقرير.', 'The Google profile, reviews and directories were not checked in this report.'],
-    googleSays: ['ماذا تقول جوجل', 'What Google says'], checkedOn: ['فُحص في', 'Checked on'], pages: ['الصفحات المفحوصة', 'Pages checked'], sitemap: ['روابط خريطة الموقع', 'Sitemap URLs'], date: ['تاريخ الفحص', 'Checked on'],
+    googleSays: ['ماذا تقول جوجل', 'What Google says'], checkedOn: ['فُحص في', 'Checked on'], pages: ['الصفحات المفحوصة', 'Pages checked'], sitemap: ['خريطة الموقع (sitemap)', 'Sitemap'], links: ['رابط', 'addresses'], date: ['تاريخ الفحص', 'Checked on'],
     fixFirst: ['ابدأ بهذه الإصلاحات', 'Fix these first'], all: ['كل الملاحظات', 'All findings'], speed: ['السرعة على الجوال (Google PageSpeed)', 'Mobile speed (Google PageSpeed)'],
     facts: ['حقائق عن الموقع', 'Site facts'], pagesT: ['الصفحات التي فُحصت', 'Pages checked'], fix: ['الإصلاح', 'Fix'], ex: ['أمثلة', 'Examples'],
     affected: ['الصفحات المتأثرة', 'Pages affected'], noIssues: ['لا توجد ملاحظات في هذا القسم', 'Nothing to fix here'], noSpeed: ['لم يعمل اختبار السرعة هذه المرة', 'The speed test did not run this time'], notes: ['ملاحظات بدون درجة', 'notes, no score'], notMeasured: ['لم تُقَس', 'not measured'], partial: ['لم تُقَس السرعة، والنتيجة محسوبة بدونها. لا تقارنها بنتيجة تشمل السرعة.', 'Speed was not measured and is not in the score. Do not compare it with a score that includes speed.'],
     unread: ['لم نتمكن من قراءة أغلب صفحات الموقع، لذلك لا توجد نتيجة.', 'Most pages of the website could not be read, so there is no score.'],
     field: ['بيانات زوار حقيقيين (آخر 28 يوماً)', 'Real-user data (last 28 days)'], lab: ['اختبار مخبري', 'Lab test'],
     note: ['فحص آلي يقرأ كود الصفحات. لا يعرف إن كانت الصور والمعلومات الطبية صحيحة أو إن كانت كل الأزرار تعمل: المراجعة البشرية هي الخطوة التالية.', 'An automated check that reads the code of the pages. It cannot tell whether photos and medical statements are right or whether every button works: a human review comes next.'],
+    checked: ['قرأ الفحص الآلي كود الصفحات، ثم راجعنا هذه الملاحظات على الموقع نفسه بتاريخ', 'An automated check read the code of the pages. We then looked at these findings on the website itself on'],
+    clean: ['لا ملاحظات', 'no findings'], homePage: ['الصفحة الرئيسية', 'the home page'], notFound: ['غير موجودة', 'not found'], one: ['مثال', 'Example'],
     by: ['أُعدّ بواسطة محرك SEO MENA', 'Prepared with the SEO MENA Engine'],
     ctaT: ['هل تريد أن نصلح هذا لك؟', 'Want us to fix this for you?'],
     ctaP: ['نبني لك موقعاً سريعاً ونحسّن ظهورك في جوجل وأدوات الذكاء الاصطناعي — باشتراك شهري واضح وبدون عقد سنوي.', 'We build a fast website and grow your visibility on Google and AI assistants — clear monthly price, no yearly contract.'],
@@ -36,10 +42,10 @@ export function renderReport(R, opts = {}) {
     status: ['الحالة', 'Status'], words: ['كلمات', 'Words'], title: ['طول العنوان', 'Title length'], schema: ['Schema', 'Schema'], ms: ['زمن', 'Time'],
     yes: ['نعم', 'Yes'], no: ['لا', 'No'],
   };
-  const CAT = { tech: ['تقني', 'Technical'], onpage: ['عناصر الصفحة', 'On-page'], content: ['المحتوى', 'Content'], local: ['بيانات النشاط في الموقع', 'Business details on the site'], ai: ['جاهزية الذكاء الاصطناعي', 'AI readiness'], geo: ['وضوح المحتوى ومصداقيته', 'Clear and honest content'], speed: ['السرعة', 'Speed'] };
-  const SEV = { critical: ['حرج', 'Critical'], high: ['عالٍ', 'High'], medium: ['متوسط', 'Medium'], low: ['منخفض', 'Low'], info: ['معلومة', 'Info'] };
+  const CAT = { tech: ['تقني', 'Technical'], onpage: ['عناصر الصفحة', 'On-page'], content: ['المحتوى', 'Content'], local: ['بيانات المنشأة في الموقع', 'Business details on the site'], ai: ['أدوات الذكاء الاصطناعي', 'AI tools'], geo: ['المصادر والكاتب والنص المخفي', 'Sources, authors, hidden text'], speed: ['السرعة', 'Speed'] };
+  const SEV = { critical: ['أولوية قصوى', 'Critical'], high: ['أولوية عالية', 'High'], medium: ['أولوية متوسطة', 'Medium'], low: ['أولوية منخفضة', 'Low'], info: ['للعلم', 'Info'] };
   const color = (v) => (v == null ? 'var(--muted)' : v >= 75 ? 'var(--good)' : v >= 50 ? 'var(--warn)' : 'var(--bad)'); // green from a B on, as the grades (scoring.js)
-  const verdict = (v) => (v >= 90 ? ['مشاكل قليلة في الصفحات التي فحصناها', 'Few problems on the pages we checked'] : v >= 75 ? ['جيد — مع تحسينات واضحة', 'Good — with clear improvements'] : v >= 60 ? ['متوسط — فرص كبيرة للتحسين', 'Average — big room to grow'] : v >= 40 ? ['ضعيف — يحتاج عملاً قريباً', 'Weak — needs work soon'] : ['ضعيف جداً — يحتاج عملاً عاجلاً', 'Poor — needs urgent work']);
+  const verdict = (v) => (v >= 90 ? ['مشاكل قليلة في الصفحات التي فحصناها', 'Few problems on the pages we checked'] : v >= 75 ? ['جيد، وفيه فرص واضحة للتحسين', 'Good, with clear things to improve'] : v >= 60 ? ['متوسط، وفيه فرص كبيرة للتحسين', 'Average, with a lot to improve'] : v >= 40 ? ['ضعيف، ويحتاج إلى إصلاح قريباً', 'Weak: it needs repairs soon'] : ['ضعيف جداً، ويحتاج إلى إصلاح عاجل', 'Poor: it needs repairs now']);
   const path = (u) => { try { const x = new URL(u); let p = x.pathname + x.search; try { p = decodeURIComponent(p); } catch (e) {} return p || '/'; } catch (e) { return u; } };
   const fmtDate = (d) => { try { return new Date(d).toISOString().slice(0, 10); } catch (e) { return ''; } };
   const sc = R.scores || {};
@@ -49,12 +55,16 @@ export function renderReport(R, opts = {}) {
   const cnt = (i) => (i.scope === 'page' ? `<span class="cnt">${T('affected')}: <b>${i.count}</b></span>` : '');
   const exList = (i) => (i.examples && i.examples.length ? `<details><summary>${T('ex')}</summary><ul class="ex">${i.examples.map((e) => `<li dir="ltr">${esc(e.split(/(  ←  |  =  )/).map((x, k) => (k % 2 ? x : path(x))).join(''))}</li>`).join('')}</ul></details>` : '');
 
+  // The short report names one place for every finding, so that the owner can look at it.
+  const place = (u) => (path(u) === '/' ? T('homePage') : `<bdi dir="ltr">${esc(path(u))}</bdi>`);
+  const exOne = (i) => { const [a, k, b] = ((i.examples || [])[0] || '').split(/(  ←  |  =  )/); if (!a) return ''; const say = !k ? place(a) : k.trim() === '=' ? L(`${place(a)} و ${place(b)}`, `${place(a)} and ${place(b)}`) : L(`في ${place(b)} رابط إلى ${place(a)}`, `on ${place(b)} a link to ${place(a)}`); return `<p class="one">${T('one')}: ${say}</p>`; };
+
   const catCards = Object.keys(CAT).map((c) => {
     const v = sc[c]; const why = c === 'content' ? T('notes') : T('notMeasured');
-    return `<div class="cat"><div class="cat-top"><span>${L(...CAT[c])}</span>${v == null ? `<small class="muted">${why}</small>` : `<b style="color:${color(v)}">${v}</b>`}</div><div class="bar"><i style="width:${v == null ? 0 : v}%;background:${color(v)}"></i></div></div>`;
+    return `<div class="cat"><div class="cat-top"><span>${L(...CAT[c])}</span>${v == null ? `<small class="muted">${why}</small>` : v === 100 ? `<small style="color:var(--good)">${T('clean')}</small>` : `<b style="color:${color(v)}">${v}</b>`}</div><div class="bar"><i style="width:${v == null ? 0 : v}%;background:${color(v)}"></i></div></div>`;
   }).join('');
 
-  const winList = wins.length ? `<ol class="wins">${wins.map((i) => `<li><div class="win-h">${pill(i.sev)}${cnt(i)}</div><p class="t">${LT(i.ar, i.en)}</p><p class="fix">${LT(i.fixAr, i.fixEn)}</p>${mini ? '' : exList(i)}</li>`).join('')}</ol>` : `<p class="muted">${T('noIssues')}</p>`;
+  const winList = wins.length ? `<ol class="wins">${wins.map((i) => `<li><div class="win-h">${pill(i.sev)}${cnt(i)}</div><p class="t">${LT(i.ar, i.en)}</p><p class="fix">${LT(i.fixAr, i.fixEn)}</p>${mini ? exOne(i) : exList(i)}</li>`).join('')}</ol>` : `<p class="muted">${T('noIssues')}</p>`;
 
   const allIssues = Object.keys(CAT).map((c) => {
     const list = (R.issues || []).filter((i) => i.cat === c);
@@ -119,7 +129,8 @@ export function renderReport(R, opts = {}) {
     return `<section><h2>${T('off')}</h2><p class="chips">${chips}</p>${list.length ? `<table class="tbl off"><tbody>${list.map((i) => `<tr><td class="w1"><span class="pill ${STATE[i.state][2]}">${L(...STATE[i.state])}</span></td><td><p class="t">${LT(i.ar, i.en)}</p>${i.fixEn ? `<p class="fix">${LT(i.fixAr, i.fixEn)}</p>` : ''}</td><td class="small muted by">${from(i)}</td></tr>`).join('')}</tbody></table>` : ''}<p class="muted small">${T('offNote')} <a href="https://support.google.com/business/answer/7091" dir="ltr">support.google.com</a></p></section>`;
   })();
   const none = sc.overall == null; const v = none ? 0 : sc.overall; const vd = none ? S.unread : R.critical ? ['مشكلة حرجة: أصلحها أولاً', 'A critical problem: fix it first'] : verdict(v);
-  const cta = mini ? `<section class="cta"><h2>${T('ctaT')}</h2><p>${T('ctaP')}</p>${brand.whatsapp ? `<a class="btn" href="https://wa.me/${esc(String(brand.whatsapp).replace(/\D/g, ''))}">${T('cta')}</a>` : ''}${brand.site ? `<p class="muted small" dir="ltr">${esc(brand.site)}</p>` : ''}</section>` : '';
+  const callable = (n) => { const d = String(n).replace(/\D/g, ''); return '+' + (/^962\d{9}$/.test(d) ? d.replace(/^(\d{3})(\d{2})(\d{3})(\d{4})$/, '$1 $2 $3 $4') : d); }; // printed too: a button does nothing on paper
+  const cta = mini ? `<section class="cta"><h2>${T('ctaT')}</h2><p>${T('ctaP')}</p>${brand.whatsapp ? `<a class="btn" href="https://wa.me/${esc(String(brand.whatsapp).replace(/\D/g, ''))}">${T('cta')}</a><p class="small"><bdi dir="ltr">${esc(callable(brand.whatsapp))}</bdi></p>` : ''}${brand.site ? `<p class="muted small" dir="ltr">${esc(brand.site)}</p>` : ''}</section>` : '';
 
   return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(readableHost(R.site.host))} — ${mini ? 'Quick check' : 'Audit'} · ${esc(brand.name)}</title>
@@ -153,12 +164,12 @@ h2{font-size:18px;margin:0 0 14px;color:var(--brand)}h3{font-size:16px;margin:0 
 .wins{list-style:none;margin:0;padding:0;counter-reset:w;display:grid;gap:10px}
 .wins li{border:1px solid var(--line);border-radius:12px;padding:12px 14px;counter-increment:w;position:relative;padding-inline-start:52px}
 .wins li::before{content:counter(w);position:absolute;inset-inline-start:14px;top:12px;width:26px;height:26px;border-radius:50%;background:var(--brand);color:#fff;display:grid;place-items:center;font-weight:700;font-size:13px}
-.win-h{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.t{margin:6px 0 2px;font-weight:600}.fix{margin:0;color:var(--muted);font-size:14px}
+.win-h{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.t{margin:6px 0 2px;font-weight:600}.fix{margin:0;color:var(--muted);font-size:14px}.one{margin:4px 0 0;font-size:13px;color:var(--muted);word-break:break-word}
 .pill{font-size:12px;font-weight:600;padding:2px 10px;border-radius:999px;white-space:nowrap}
 .s-ok{background:#dcefe4;color:#14643f}.s-critical{background:#f9d9d2;color:#7d1e10}.s-high{background:#fbe3da;color:#a33a24}.s-medium{background:#fbefd3;color:#8a6106}.s-low{background:#e3ebf5;color:#34507a}.s-info{background:#ece9e2;color:#5d6a67}
 .cnt{font-size:13px;color:var(--muted)}
 .grp{margin-bottom:18px}.tbl{width:100%;border-collapse:collapse;font-size:14px}.tbl td{border-top:1px solid var(--line);padding:10px 6px;vertical-align:top}
-.tbl .w1{width:84px}.off .w1{width:104px}.off .by{width:30%}.tbl .w2{width:44px;text-align:center}.tbl .fixc{color:var(--muted);width:38%}.tbl .t{margin:0}
+.tbl .w1{width:128px}.off .w1{width:104px}.off .by{width:30%}.tbl .w2{width:44px;text-align:center}.tbl .fixc{color:var(--muted);width:38%}.tbl .t{margin:0}
 details{margin-top:4px}summary{cursor:pointer;color:var(--muted);font-size:13px}.ex{margin:6px 0 0;padding-inline-start:18px;font-size:12px;color:var(--muted);word-break:break-all}
 .metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.m{border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:2px}.m span{font-size:13px;color:var(--muted)}.m b{font-size:20px}
 .facts{display:grid;grid-template-columns:repeat(2,1fr);gap:0 24px}.f{display:flex;justify-content:space-between;gap:10px;border-bottom:1px dashed var(--line);padding:8px 0;font-size:14px}.f span{color:var(--muted)}
@@ -177,7 +188,7 @@ footer{margin-top:22px;font-size:12px;color:var(--muted);text-align:center}
   <div class="ring" style="--v:${v};--c:${v >= 75 ? '#5fd39b' : v >= 50 ? '#f3c35b' : '#ff8a70'}"><div><b>${none ? '—' : v}</b><small dir="ltr">/ 100</small></div></div>
   <div><h1>${T('overall')}</h1><div class="site" dir="ltr">${esc(readableAddress(R.site.final))}</div>
   <div class="verdict">${none ? '' : `<span class="grade">${esc(R.grade || '')}</span>`}${L(...vd)}</div>
-  <p class="scope">${T('scope')}${sc.speed == null && !none ? ` ${T('partial')}` : ''}</p><div class="meta"><span class="nw">${T('pages')}: <b>${R.crawl ? R.crawl.fetched : 0}</b></span> · <span class="nw">${T('sitemap')}: <b>${R.sitemap ? R.sitemap.urls : 0}</b></span> · <span class="nw">${T('date')}: <bdi dir="ltr">${fmtDate(R.startedAt)}</bdi></span></div></div>
+  <p class="scope">${T('scope')}${sc.speed == null && !none ? ` ${T('partial')}` : ''}</p><div class="meta"><span class="nw">${T('pages')}: <b>${R.crawl ? R.crawl.fetched - (R.crawl.twice || 0) : 0}</b></span> · <span class="nw">${T('sitemap')}: <b>${R.sitemap && R.sitemap.found ? `${R.sitemap.urls} ${T('links')}` : T('notFound')}</b></span> · <span class="nw">${T('date')}: <bdi dir="ltr">${fmtDate(R.startedAt)}</bdi></span></div></div>
 </header>
 <section><div class="cats">${catCards}</div></section>
 <section><h2>${T('fixFirst')}</h2>${winList}</section>
@@ -187,7 +198,7 @@ ${geoSec}
 <section><h2>${T('speed')}</h2>${speed}</section>
 <section><h2>${T('facts')}</h2>${facts}</section>
 <section><h2>${T('pagesT')}</h2><div class="scroll"><table class="pages"><thead><tr><th>URL</th><th>${T('status')}</th><th>${T('words')}</th><th>${T('title')}</th><th>H1</th><th>${T('schema')}</th><th>${T('ms')}</th></tr></thead><tbody>${pageRows}</tbody></table></div></section>`}
-<footer>${T('by')} v${esc(R.version)}${brand.site ? ` · <span dir="ltr">${esc(brand.site)}</span>` : ''}<br>${T('note')}</footer>
+<footer>${T('by')} v${esc(R.version)}${brand.site ? ` · <span dir="ltr">${esc(brand.site)}</span>` : ''}<br>${opts.checked ? `${T('checked')} <bdi dir="ltr">${esc(opts.checked)}</bdi>.` : T('note')}</footer>
 </div></body></html>`;
 }
 

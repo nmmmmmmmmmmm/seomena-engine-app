@@ -50,6 +50,26 @@ test('no page in Arabic: only when nothing points to one', async () => {
   assert.equal(of(await auditOf(plain(site({ head: '<link rel="alternate" hreflang="ar" href="https://clinic.example/ar/">' }))), 'no_arabic'), undefined, 'a language tag names one');
 });
 
+test('reviews in the code: the number decides the form of the word, in both languages', async () => {
+  const at = async (n) => { const i = of(await auditOf({ '/': page({ head: `<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@type': 'Dentist', name: 'عيادة', aggregateRating: { '@type': 'AggregateRating', ratingValue: '4.9', reviewCount: n } })}</script>` }) }), 'self_rating'); return [i.en.match(/\((.*)\)/)[1], i.ar.match(/\((.*)\)/)[1]]; };
+  assert.deepEqual(await at(1), ['4.9 from 1 review', '4.9 من تقييم واحد']); assert.deepEqual(await at(2), ['4.9 from 2 reviews', '4.9 من تقييمين']); assert.equal((await at(7))[1], '4.9 من 7 تقييمات'); assert.equal((await at(364))[1], '4.9 من 364 تقييماً'); assert.equal((await at(100))[1], '4.9 من 100 تقييم'); assert.equal((await at(105))[1], '4.9 من 105 تقييمات');
+});
+
+test('what checkers of the first reports found: numbers of pages, empty tags, an Arabic part in English, sample posts', async () => {
+  const text = (n, w) => `<p>${words(n, w)}</p>`; const en = `<p>${english(90)}</p>`;
+  // /a/ and /a.html are one page: it counts once among the pages that name the home page as the original.
+  const home = O + '/'; const C = await auditOf({ '/': page({ canonical: home, body: text(80) }), '/a/': page({ title: 'زراعة', canonical: home, body: text(80, 'زرع') + '<a href="/a.html">x</a>' }), '/a.html': page({ title: 'زراعة', canonical: home, body: text(80, 'زرع') }), '/b/': page({ title: 'تقويم', canonical: home, body: text(80, 'قوم') }), '/c/': page({ title: 'تبييض', canonical: home, body: text(80, 'بيض') }) });
+  assert.equal(of(C, 'canonical_other').count, 3);
+  const empty = '<link rel="canonical">'; const E = await auditOf({ '/': page({ head: empty }), '/a/': page({ title: 'أ', head: empty }), '/b/': page({ title: 'ب', head: empty }), '/c/': page({ title: 'ج', head: empty }) }); assert.deepEqual([of(E, 'canonical_missing').variant, of(E, 'canonical_missing').count], ['empty', 4]); assert.equal(of(await auditOf({ '/': page({ head: empty }) }), 'canonical_missing').variant, undefined, 'the others have none at all');
+  const U = await auditOf({ '/': page({ body: '<a href="/ar/">العربية</a>' }), '/ar/': page({ title: 'Home AR', lang: 'ar', body: en + en + en }) }); assert.deepEqual([level(U, 'untranslated'), of(U, 'untranslated').examples], ['medium', [O + '/ar/']]); assert.ok(!(of(U, 'lang_mismatch') || { examples: [] }).examples.includes(O + '/ar/'), 'the tag is right, the text is not'); const spanish = await auditOf({ '/': page({ body: '<a href="/ar/">Argentina</a>' }), '/ar/': page({ title: 'Clínica dental', lang: 'es-AR', body: en + en + en }) }); assert.equal(of(spanish, 'untranslated'), undefined, 'Argentina');
+  const post = (i) => page({ title: 'Your blog post', head: '', body: text(20, 'مقال' + i) }); const S = await auditOf({ '/': page({ body: '<a href="/p1/">1</a><a href="/p2/">2</a><a href="/p3/">3</a>' }), '/p1/': post(1), '/p2/': post(2), '/p3/': post(3) }); assert.equal(of(S, 'title_duplicate'), undefined); assert.equal(of(S, 'leftovers').count, 3);
+  // Five pages of the sitemap show an error, two of them are also linked: told once in points, with the full number.
+  const map = { h: `<?xml version="1.0"?><urlset>${['/', '/a/', '/b/', '/c/', ...Array.from({ length: 12 }, (_, i) => `/ok${i}/`), '/x1/', '/x2/', '/x3/', '/x4/', '/x5/'].map((p) => `<url><loc>${O}${p}</loc></url>`).join('')}</urlset>`, headers: { 'content-type': 'application/xml' } };
+  const P = await auditOf({ '/': page({ body: '<a href="/x1/">1</a><a href="/x2/">2</a>' }), ...Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`/ok${i}/`, page({ title: `خدمة ${i} في العيادة` })])), '/sitemap.xml': map }, { maxPages: 40 });
+  assert.deepEqual([of(P, 'pages_error').count, of(P, 'broken_links').count], [5, 2]); assert.match(of(P, 'pages_error').en, /show an error instead of their content/);
+  const pills = (h) => `<div style="position:absolute;left:-9999px"><a href="https://${h}/viagra">buy viagra online</a></div>`; const H = await auditOf({ '/': page({ body: text(60) + pills('one.example.com') }), '/a/': page({ title: 'زراعة', body: text(60, 'زرع') + pills('two.example.com') }) }); assert.match(of(H, 'hacked').vars.x, /one\.example\.com, two\.example\.com/);
+});
+
 test('pages with the same text under different titles; lists, second addresses and branches with a text of their own are none', async () => {
   const text = words(160); const other = words(160, 'الجراحة'); const run = (r) => auditOf(r).then((R) => of(R, 'copied_pages'));
   const hit = await run({ '/a/': page({ title: 'علاج التعب', body: `<p>${text}</p>` }), '/b/': page({ title: 'فحص السرطان', body: `<p>${text}</p>` }), '/c/': page({ title: 'تخفيف التوتر', body: `<p>${other}</p>` }) }); assert.deepEqual([hit.sev, hit.count, hit.vars.x, hit.examples.length], ['medium', 2, 2, 1]); assert.match(hit.examples[0], /\/b\/ {2}= {2}.*\/a\/$/);

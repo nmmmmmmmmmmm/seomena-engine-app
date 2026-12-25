@@ -81,7 +81,7 @@ test('a website that lets us read only a few pages: nothing is said to be missin
 
 test('canonical: pages that name another page as the original, and copies that rightly do', async () => {
   const other = await auditOf({ '/': page({ body: text(80), canonical: O + '/' }), '/a/': page({ title: 'زراعة الأسنان', body: text(80, 'زرع'), canonical: O + '/' }), '/b/': page({ title: 'تقويم الأسنان', body: text(80, 'قوم'), canonical: O + '/' }), '/c/': page({ title: 'تبييض الأسنان', body: text(80, 'بيض'), canonical: O + '/' }) });
-  assert.deepEqual([level(other, 'canonical_other'), of(other, 'canonical_other').count], ['high', 3]); assert.match(of(other, 'canonical_other').en, /\(https:\/\/clinic\.example\/\)/); assert.equal(of(other, 'canonical_missing'), undefined);
+  assert.deepEqual([level(other, 'canonical_other'), of(other, 'canonical_other').count], ['high', 3]); assert.match(of(other, 'canonical_other').en, /: the home page$/); assert.match(of(other, 'canonical_other').ar, /: الصفحة الرئيسية$/); assert.equal(of(other, 'canonical_missing'), undefined);
   // The same text at a second address, a list on page 2, the address with /index.html: a canonical to the main address is right.
   const right = await auditOf({ '/': page({ body: text(80) + '<a href="/a/?print=1">print</a> <a href="/a/print/">print</a> <a href="/index.html">home</a>', canonical: O + '/' }), '/index.html': page({ body: text(80), canonical: O + '/' }), '/a/': page({ title: 'زراعة الأسنان', body: text(80, 'زرع'), canonical: O + '/a/' }), '/a/print/': page({ title: 'زراعة الأسنان', body: text(80, 'زرع'), canonical: O + '/a/' }) }); assert.equal(of(right, 'canonical_other'), undefined);
   // Written in the HTTP header instead of the page.
@@ -105,7 +105,7 @@ test('what a template leaves behind: sample text, sample numbers and code, but n
 
 test('a star rating a business gives itself in the code: told when visitors cannot see it', async () => {
   const own = (v) => ld({ '@type': 'Dentist', name: 'النور', address: 'خلدا', aggregateRating: { '@type': 'AggregateRating', ratingValue: v, reviewCount: 143 } }); const seen = async (body) => { const i = of(await auditOf({ '/': page({ head: own('4.7'), body }) }), 'self_rating'); return i && [i.sev, i.variant, i.vars.x]; };
-  assert.deepEqual(await seen('<p>نص</p>'), ['low', undefined, '4.7 / 143']); assert.deepEqual(await seen('<p>تقييمنا على جوجل 4.7 من 5</p>'), ['info', 'seen', '4.7 / 143']);
+  assert.deepEqual(await seen('<p>نص</p>'), ['low', undefined, '4.7 from 143 reviews']); assert.deepEqual(await seen('<p>تقييمنا على جوجل 4.7 من 5</p>'), ['info', 'seen', '4.7 from 143 reviews']); assert.deepEqual((await seen('<script src="https://elfsightcdn.com/platform.js"></script><div class="elfsight-app-1"></div>'))[1], 'seen', 'a box of another company shows the rating');
   assert.equal(of(await auditOf({ '/': page({ head: ld({ '@type': 'Product', name: 'فرشاة', aggregateRating: { ratingValue: 4.5, reviewCount: 3 } }) }) }), 'self_rating'), undefined, 'a product may have one');
 });
 

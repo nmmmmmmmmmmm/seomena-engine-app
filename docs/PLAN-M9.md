@@ -8,8 +8,8 @@ How it was measured, and what was not measured: [`../research/PHASE-2.md`](../re
 
 | Part | Before (0.6.0) | Now | Code |
 | --- | --- | --- | --- |
-| Rules of the audit | Levels and triggers by hand | 90 rules, each with a source; 27 are notes without points. Every trigger was run on 855 saved pages of 29 clinic websites | `engine/src/engine.js`, `geo.js` |
-| Problems people found by hand and the engine had missed | Not told | Seven checks: no page in Arabic, city missing in the title, wrong point on the map, English title on an Arabic page, one text under several titles, counters that say 0 in the code, call links on a few pages only | `engine/src/facts.js` |
+| Rules of the audit | Levels and triggers by hand | 91 rules, each with a source; 27 are notes without points. Every trigger was run on 855 saved pages of 29 clinic websites | `engine/src/engine.js`, `geo.js` |
+| Problems people found by hand and the engine had missed | Not told | Eight checks: no page in Arabic, an Arabic part that is still in English, city missing in the title, wrong point on the map, English title on an Arabic page, one text under several titles, counters that say 0 in the code, call links on a few pages only | `engine/src/facts.js` |
 | Websites that cannot be read | Judged and graded | The audit stops and says why (a refusal, a check for robots, a password, a parking page, a frame, "coming soon", only a Facebook page). Most pages unread: no score, nothing is called missing | `notTheSite()`, `coverage` |
 | Score | Weighted mean of seven parts; without a speed test it was spread over six | 100 minus the points of every finding; critical 40 at most, serious 74 at most (the same for the part it belongs to), small notes 15 points together. The first repairs are the serious ones, not the quick ones. Says when speed is missing. Only equal things are compared | `engine/src/scoring.js` |
 | Speed | One lab run | What real visitors had in 28 days decides where Google has it, else the lab run | `psiFindings` in `engine.js` |

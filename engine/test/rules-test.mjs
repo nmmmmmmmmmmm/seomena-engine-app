@@ -166,6 +166,15 @@ test('texts: brackets around English words in Arabic open and close on the same 
   const parts = [...report.matchAll(/<bdi>([^<]*)<\/bdi>/g)].map((m) => m[1]); assert.ok(parts.length > 60); assert.deepEqual(parts.filter((x) => x.split('(').length !== x.split(')').length), []); assert.match(report, /صفحات بدون عنوان \(<bdi>title<\/bdi>\)/);
 });
 
+test('report: code and figures with a sign are one piece in Arabic; one example; a part without findings; no sitemap; checked by hand', () => {
+  const make = (o = {}, opts = {}) => renderReport({ version: 'x', startedAt: '2026-12-24T10:00:00Z', site: { host: 'h', final: O, https: true }, robots: {}, sitemap: { found: true, urls: 7 }, crawl: { fetched: 12, twice: 2 }, scores: { overall: 80, tech: 100, onpage: 74 }, grade: 'B', issues: [], quickWins: [], pages: [], ...o }, { mini: true, brand: { whatsapp: '+962 79 000 0000' }, ...opts });
+  const one = (ar, examples = [], en = 'text') => make({ quickWins: ['a'], issues: [{ id: 'a', cat: 'tech', sev: 'low', scope: 'page', count: 1, en, ar, fixEn: 'fix', fixAr: 'أصلح', examples }] });
+  for (const [ar, html] of [['اكتب lang="ar" في الكود', '<code dir="ltr">lang=&quot;ar&quot;</code>'], ['بقي ({title|escape}) هنا', '(<code dir="ltr">{title|escape}</code>)'], ['بقي ([book caption="احجز الآن"]) هنا', '(<code dir="ltr">[book caption=&quot;احجز الآن&quot;]</code>)'], ['العنوان %%title%% فقط', '<code dir="ltr">%%title%%</code>'], ['روابط (8+)', '(<bdi dir="ltr">8+</bdi>)'], ['تشير إلى (https://a.example/x?p=1&q=2) فقط', '(<bdi dir="ltr">https://a.example/x?p=1&amp;q=2</bdi>)'], ['وسم <title> في 3 صفحات', '<code dir="ltr">&lt;title&gt;</code> في 3 صفحات']]) assert.ok(one(ar).includes(html), ar);
+  assert.match(one('نص', [O + '/']), /مثال<\/span>.*الصفحة الرئيسية/); assert.match(one('نص', [O + '/gone/  ←  ' + O + '/list/']), /في <bdi dir="ltr">\/list\/<\/bdi> رابط إلى <bdi dir="ltr">\/gone\/<\/bdi>/); assert.match(one('نص', [O + '/a/  =  ' + O + '/b/']), /<bdi dir="ltr">\/a\/<\/bdi> and <bdi dir="ltr">\/b\/<\/bdi>/); assert.ok(!/class="one"/.test(one('نص')));
+  const m = make(); assert.match(m, /لا ملاحظات/); assert.ok(!/>100<\/b>/.test(m)); assert.match(m, />74<\/b>/); assert.match(m, /Pages checked<\/span>: <b>10<\/b>/); assert.match(m, /<b>7 <span class="ar">رابط/); assert.match(m, /\+962 79 000 0000/);
+  assert.match(make({ sitemap: { found: false, urls: 0 } }), /Sitemap<\/span>: <b><span class="ar">غير موجودة/); assert.match(m, /a human review comes next/); const seen = make({}, { checked: '2026-12-25' }); assert.ok(!/a human review comes next/.test(seen)); assert.match(seen, /on the website itself on<\/span> <bdi dir="ltr">2026-12-25<\/bdi>/);
+});
+
 test('texts: no number or promise without support, in both languages', () => {
   const all = Object.values(RULES).flatMap((r) => r.slice(4)).concat(Object.values(SeoGeo.FIX).flat()).join('\n');
   for (const bad of [/78 ?%/, /0\.68/, /\b(27|28|30|41|8) ?%/, /AutoGEO/, /GEO study/, /30–65|70–160|120–160/, /1–3 (clicks|نقرات)/, /prefer it|يفضّلونه/, /trust your details/, /E-E-A-T/]) assert.ok(!bad.test(all), String(bad));
@@ -257,10 +266,10 @@ test('words, dates and names: Arabic letters keep words apart', () => {
   const list = run(`<div class="posts"><article><h2>أ</h2><p>${words(30)}</p></article><article><h2>ب</h2><p>${words(30)}</p></article></div>`); assert.ok(list.m.words >= 62, 'a list of posts is read whole');
 });
 
-test('a source is named, spoken of, or neither; a paragraph with its translation counts in one language', () => {
+test('a source is named or not ("studies show" names none); a paragraph with its translation counts in one language', () => {
   const sourced = (t, nav = '') => run(`<nav>${nav}</nav><main><p>${t}</p></main>`).m.sourced;
-  for (const t of ['According to the American Dental Association, twice a day is enough.', 'Dr. Lina Haddad says that twice a day is enough.', 'Studies show that twice a day is enough.', 'Recent research links sugar to acne.', 'Research from Jordan University shows this.', 'المصدر: وزارة الصحة', 'أثبتت الدراسات وجود عوامل وراثية', 'لكن الأبحاث الحديثة تربط بين السكر وحب الشباب', 'يقول الدكتور سامر خوري إن العلاج بسيط']) assert.equal(sourced(t), true, t);
-  for (const t of ['We choose the areas according to individual anatomy.', 'Skin problems according to their type.', 'الحشو وحده لا يعالج المصدر.', 'عند تقرير إجراء عملية جراحية', 'كما يُقال في العيادة', 'We offer research-grade devices.']) assert.equal(sourced(t), false, t);
+  for (const t of ['According to the American Dental Association, twice a day is enough.', 'Dr. Lina Haddad says that twice a day is enough.', 'Research from Jordan University shows this.', 'A study published in The Lancet looked at 200 people.', 'المصدر: وزارة الصحة', 'أظهرت دراسة نشرتها مجلة طب الأسنان وجود عوامل وراثية', 'يقول الدكتور سامر خوري إن العلاج بسيط']) assert.equal(sourced(t), true, t);
+  for (const t of ['We choose the areas according to individual anatomy.', 'Skin problems according to their type.', 'الحشو وحده لا يعالج المصدر.', 'عند تقرير إجراء عملية جراحية', 'كما يُقال في العيادة', 'We offer research-grade devices.', 'Studies show that twice a day is enough.', 'Recent research links sugar to acne.', 'Researchers found a link.', 'أثبتت الدراسات وجود عوامل وراثية', 'لكن الأبحاث الحديثة تربط بين السكر وحب الشباب']) assert.equal(sourced(t), false, t);
   assert.equal(sourced('Our clinic opens at nine.', '<a href="/research">Research</a> <a href="/r">الأبحاث</a>'), false, 'a word in the menu');
   const en = Array.from({ length: 70 }, (_, i) => 'word' + 'abcdefghij'[i % 10]).join(' '); assert.equal(run(`<main><p>${en} ${words(66)}</p></main>`).m.longParas, 0); assert.equal(run(`<main><p>${en} ${en}</p></main>`).m.longParas, 1);
 });
