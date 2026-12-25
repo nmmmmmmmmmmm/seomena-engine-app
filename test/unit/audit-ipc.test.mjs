@@ -73,5 +73,6 @@ test('WhatsApp summary lists three fixes', () => {
   // The texts of some findings name an address. WhatsApp would make a link of it.
   const said = whatsappSummary(40, [{ id: 'hacked', ar: 'روابط لا علاقة لها بالنشاط (pills.example.com)' }, { id: 'canonical_other', ar: 'صفحات تطلب من جوجل عرض صفحة أخرى بدلاً منها (https://clinic.example/)' }, { id: 'canonical_cross', ar: 'وسم canonical يقول لجوجل إن الصفحات الأصلية في staging.clinic.jo وليس في www.clinic.jo' }]);
   assert.ok(!/https?:|www\.|\.jo|\.com|example/.test(said), said); assert.match(said, /بالنشاط\n2\. .* بدلاً منها\n3\. .* في عنوان آخر وليس في عنوان الموقع\n/);
+  for (const x of ['عيادة.الاردن', 'xn--mgbb9fbpob.xn--mgbayh7gpa', '185.12.33.4', 'https://clinic.example/a(b)c/']) assert.ok(!/الاردن|xn--|mgbayh7gpa|185|clinic|example|c\//.test(whatsappSummary(80, [{ id: 'x', ar: `يظهر تحذير أمني عند فتح ${x}` }, { id: 'y', ar: `ملف robots.txt يعطي خطأ من الخادم (${x})` }])), x);
   assert.match(whatsappSummary(80, [{ id: 'x', ar: 'ملف robots.txt غير موجود (اختياري)' }, { id: 'y', ar: 'روابط معطلة (8+)' }, { id: 'z', ar: 'لا توجد خريطة sitemap.xml' }]), /robots\.txt غير موجود \(اختياري\)\n2\. روابط معطلة \(8\+\)\n3\. .*sitemap\.xml/);
 });

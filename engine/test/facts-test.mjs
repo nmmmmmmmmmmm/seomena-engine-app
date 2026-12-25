@@ -2,14 +2,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DOMParser } from 'linkedom';
-import { citiesIn, cityOf, saysWhere, kmBetween, markupPoints, mapPins, pointIsOff, counterFigures, isFileName, templateHole } from '../src/facts.js';
+import { citiesIn, cityOf, saysWhere, namesJordan, kmBetween, markupPoints, mapPins, mapsOn, pointIsOff, oddPoint, counterFigures, isFileName, templateHole } from '../src/facts.js';
 import { O, words, page, ld, auditOf, of, level } from './made-up-site.mjs';
 
 const doc = (h) => new DOMParser().parseFromString(`<!doctype html><html><head></head><body>${h}</body></html>`, 'text/html');
 const english = (n) => Array.from({ length: n }, (_, i) => 'treatment' + 'abcdefghij'[i % 10] + 'klmnopqrst'[Math.floor(i / 10) % 10]).join(' ');
 
 test('the city: named in both languages, not Oman, not table salt, and only when one city stands out', () => {
-  assert.deepEqual(citiesIn('عيادة في عمّان، وفي عمان الغربية. Clinic in Amman, Jordan'), { Amman: 3 }); assert.deepEqual(citiesIn('فرع سلطنة عمان، salt water, ammanford'), {}); assert.deepEqual(citiesIn('بعمان وبإربد والعقبة'), { Amman: 1, Aqaba: 1 });
+  assert.deepEqual(citiesIn('عيادة في عمّان، وفي عمان الغربية. Clinic in Amman, Jordan'), { Amman: 3 }); assert.deepEqual(citiesIn('فرع سلطنة عمان، salt water, ammanford'), {}); assert.deepEqual(citiesIn('بعمان وبإربد والعقبة'), { Amman: 1, Irbid: 1, Aqaba: 1 });
   assert.deepEqual(cityOf([{ Amman: 2 }, { Amman: 1, Irbid: 1 }]), { en: 'Amman', ar: 'عمّان' }); assert.equal(cityOf([{ Amman: 2, Irbid: 2 }]), null, 'two cities'); assert.equal(cityOf([{ Amman: 1 }]), null, 'once is not enough'); assert.equal(cityOf([]), null);
   assert.deepEqual(['Dentist in Khalda | Dr. X', 'مركز علاج طبيعي مرج الحمام', 'عيادة الدوار الخامس', 'Dental clinic Amman'].map(saysWhere), [true, true, true, true]); assert.deepEqual(['Dr. X | Eye care in Jordan', 'الرئيسية | مركز الدكتور أحمد'].map(saysWhere), [false, false]);
 });
@@ -17,8 +17,8 @@ test('the city: named in both languages, not Oman, not table salt, and only when
 test('the point on the map: the code against the map of the website', () => {
   const near = [31.9783, 35.843]; const far = [31.9632, 35.9304]; assert.ok(Math.abs(kmBetween(near, far) - 8.4) < 0.1); assert.equal(pointIsOff([near], [[31.979, 35.844, 1]]), null); assert.ok(Math.abs(pointIsOff([far, far], [[...near, 1]]) - 8.4) < 0.1);
   assert.equal(pointIsOff([far], []), null, 'no map to compare with'); assert.equal(pointIsOff([far, near], [[...near, 1]]), null, 'two branches'); assert.equal(pointIsOff([far], [[...near, 12]]), null, 'the map shows a wide area');
-  const map = (u) => mapPins(doc(`<iframe src="${u}"></iframe>`)); assert.deepEqual(map('https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3385.1!2d35.843!3d31.9783!2m3!1f0'), [[31.9783, 35.843, 3.3851]]); assert.deepEqual(map('https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d433868.0!2d35.61!3d31.83!2m3'), [], 'half the country');
-  assert.deepEqual(mapPins(doc('<a href="https://www.google.com/maps/place/X/@31.97,35.85,17z/data=!3m1!4b1!4m6!3m5!8m2!3d31.9783!4d35.843">x</a><a href="https://maps.google.com/?q=31.9783,35.843">y</a><a href="https://clinic.example/?q=31.1,35.1">z</a>')), [[31.9783, 35.843, 1], [31.9783, 35.843, 1]]);
+  const at = (h) => mapPins(doc(h)).map((q) => q.slice(0, 3)); const map = (u) => at(`<iframe src="${u}"></iframe>`); assert.deepEqual(map('https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3385.1!2d35.843!3d31.9783!2m3!1f0'), [[31.9783, 35.843, 3.3851]]); assert.deepEqual(map('https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d433868.0!2d35.61!3d31.83!2m3'), [], 'half the country');
+  assert.deepEqual(at('<a href="https://www.google.com/maps/place/X/@31.97,35.85,17z/data=!3m1!4b1!4m6!3m5!8m2!3d31.9783!4d35.843">x</a><a href="https://maps.google.com/?q=31.9783,35.843">y</a><a href="https://clinic.example/?q=31.1,35.1">z</a>'), [[31.9783, 35.843, 1], [31.9783, 35.843, 1]]);
   assert.deepEqual(markupPoints([{ '@type': 'GeoCoordinates', latitude: '31.963158', longitude: '35.930359' }, { latitude: 0, longitude: 0 }, { latitude: 'x', longitude: 2 }], doc('<meta name="geo.position" content="31.9;35.9"><meta name="ICBM" content="31.9, 35.9">')), [[31.963158, 35.930359], [31.9, 35.9], [31.9, 35.9]]);
 });
 
@@ -28,7 +28,7 @@ test('counters: the code says 0 and an attribute keeps the real figure; bars, sl
 });
 
 test('alt texts that are file names, and template code in the markup', () => {
-  for (const x of ['IMG_4890', 'DSC01234', '155723615448206425 (1).png', 'Knee-Surgery-300x300.png', 'https://x.example/a.jpg', 'WhatsApp Image 2024-01-02 at 10.11', '1737373737', 'abc', 'Before and after.jpg']) assert.equal(isFileName(x), true, x);
+  for (const x of ['IMG_4890', 'DSC01234', '155723615448206425 (1).png', 'Knee-Surgery-300x300.png', 'https://x.example/a.jpg', 'WhatsApp Image 2024-01-02 at 10.11', '1737373737', 'asdf', 'Before and after.jpg']) assert.equal(isFileName(x), true, x);
   for (const x of ['', 'زراعة الأسنان', 'Dr. Lina Haddad', 'SPF 30', 'Image of a dental implant', 'test for allergies', 'HIFU', '3D scan', 'Photo of the clinic']) assert.equal(isFileName(x), false, x);
   assert.deepEqual(['{"headline":"{title|escape}"}', '{"name":"%%title%%"}', '{"datePublished":"{publishedOn}"}'].map(templateHole), ['{title|escape}', '%%title%%', '{publishedOn}']);
   assert.deepEqual(['{"target":"https://x.example/?s={search_term_string}"}', '{"query-input":"required name=search_term_string"}', '{"target":"{search_term_string}"}', '{"text":"a {b} c"}', ''].map(templateHole), ['', '', '', '', '']);
@@ -47,7 +47,8 @@ test('no page in Arabic: only when nothing points to one', async () => {
   const R = await auditOf(plain(site())); assert.ok(R.pages.every((p) => p.ar < 0.1), 'the made-up pages are in English: ' + R.pages.map((p) => p.ar)); assert.equal(level(R, 'no_arabic'), 'medium');
   assert.equal(of(await auditOf(plain(site({ body: text + '<a href="/ar/">العربية</a>' }))), 'no_arabic') === undefined, false, 'a button that leads to an error page is no Arabic version');
   assert.equal(of(await auditOf({ ...plain(site({ body: text + '<a href="/ar/">العربية</a>' })), '/ar/': page({ title: 'عيادة أسنان في عمّان', body: words(100) }) }), 'no_arabic'), undefined);
-  assert.equal(of(await auditOf(plain(site({ head: '<link rel="alternate" hreflang="ar" href="https://clinic.example/ar/">' }))), 'no_arabic'), undefined, 'a language tag names one');
+  const tag = '<link rel="alternate" hreflang="ar" href="https://clinic.example/ar/">'; assert.equal(of(await auditOf({ ...plain(site({ head: tag })), '/ar/': page({ title: 'عيادة أسنان في عمّان', body: words(100) }) }), 'no_arabic'), undefined, 'a language tag names one');
+  assert.ok(of(await auditOf(plain(site({ head: tag }))), 'no_arabic'), 'a language tag that names a page which does not open');
 });
 
 test('reviews in the code: the number decides the form of the word, in both languages', async () => {

@@ -81,11 +81,11 @@ export function resultCard(R) {
 // Findings that Google's own pages tie to finding, reading, indexing or showing a page (research/RULES-EVIDENCE.md). The others help visitors,
 // screen readers or other machines; Google says of some of them that they do not change the ranking.
 const FOR_GOOGLE = new Set(['not_https', 'http_no_redirect', 'host_duplicate', 'robots_error', 'robots_blocks_all', 'robots_blocks_pages', 'resources_blocked', 'sitemap_missing', 'pages_error', 'noindex', 'canonical_cross', 'canonical_other', 'canonical_redirect', 'address_twice', 'orphan_pages',
-  'title_missing', 'title_duplicate', 'title_language', 'home_no_city', 'copied_pages', 'no_arabic', 'no_viewport', 'no_hreflang', 'img_alt', 'lcp_slow', 'cls_high', 'geo_stuffing', 'geo_hidden_text', 'geo_hidden_links', 'geo_injection', 'hacked']);
+  'title_missing', 'title_duplicate', 'title_language', 'home_no_city', 'copied_pages', 'no_arabic', 'untranslated', 'no_viewport', 'no_hreflang', 'img_alt', 'lcp_slow', 'cls_high', 'geo_stuffing', 'geo_hidden_text', 'geo_hidden_links', 'geo_injection', 'hacked']);
 
 // WhatsApp turns every address into a link. A bracket with an address in it is left out; an address in the sentence becomes "another address".
-const ADDRESS = /(?:https?:\/\/|www\.)[^\s)،]+|(?<![\w.-])[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?!(?:txt|xml|php|html?|json|js|css|png|jpe?g|webp|pdf|svg|gz)\b)[a-z]{2,}(?:\/[^\s)،]*)?/gi;
-const noLinks = (t) => { let n = 0; return t.replace(/\s*\([^()]*\)/g, (b) => (b.search(ADDRESS) >= 0 ? '' : b)).replace(ADDRESS, () => (n++ ? 'عنوان الموقع' : 'عنوان آخر')).replace('العنوان عنوان آخر', 'عنواناً آخر'); };
+const ADDRESS = /(?:https?:\/\/|www\.)(?:[^\s()،]|\([^\s()،]*\))+|(?<![\w.-])[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?!(?:txt|xml|php|html?|json|js|css|png|jpe?g|webp|pdf|svg|gz)\b)(?:xn--[a-z0-9-]+|[a-z]{2,})(?:\/(?:[^\s()،]|\([^\s()،]*\))*)?|(?<![\d.])\d{1,3}(?:\.\d{1,3}){3}(?![\d.])(?:\/(?:[^\s()،]|\([^\s()،]*\))*)?|(?<![\p{L}\p{N}.-])[\p{L}\p{N}-]+\.(?:الاردن|امارات|السعودية|السعوديه|قطر|عمان|فلسطين|مصر|المغرب|تونس|عراق|سورية|سوريا|سودان|موريتانيا|البحرين|الجزائر|شبكة|موقع|بازار|كوم)(?!\p{L})(?:\/(?:[^\s()،]|\([^\s()،]*\))*)?/giu;
+const noLinks = (t) => { let n = 0; return t.replace(/\s*\((?:[^()]|\([^()]*\))*\)/g, (b) => (b.search(ADDRESS) >= 0 ? '' : b)).replace(ADDRESS, () => (n++ ? 'عنوان الموقع' : 'عنوان آخر')).replace('العنوان عنوان آخر', 'عنواناً آخر'); };
 // Short Arabic text for WhatsApp: score and 3 top fixes in plain words. No link (not even the domain). It speaks of Google only when all three have to do with Google.
 export function whatsappSummary(score, top) {
   const list = top.slice(0, 3); if (score == null || !list.length) return ''; const lines = list.map((i, n) => `${n + 1}. ${noLinks(i.ar)}`);
