@@ -17,4 +17,14 @@ The engine reads the code of a website. On 25 December 2026 five reviewers wrote
 | **Answers that stop in the middle** | A question without its answer, two answers glued together (2) |
 | **The website button on Google Maps** | It leads to another address, or to an error page (1) |
 
+Then read the five repairs of the short report beside the website. Three readers did that with five reports; these lines needed a person:
+
+- **Which pages came with the template?** The engine knows the usual sample texts, not all of them ("at least"). On one website it named 8 pages and a person found 14:
+  six more showed the name of another clinic. Open the pages of the sitemap that look like `/home-3/` or `/sample-page/`.
+- **What may be deleted?** Never write "delete" for an address that shows an error before you know what stands under it: `/department/` was the parent of eight real service pages.
+- **The name of another business** in a title or heading, left over by the web designer: no rule finds it, every visitor sees it.
+- **"Which home page?"** On a website in two languages say which one a line is about.
+- **A hacked website:** the owner sees nothing on the page. Show the place in the code (Ctrl+U, then search for the address), and say "a backup first".
+- **A mistake in a doctor's own details** (a wrong specialty, a wrong name) is told to the clinic in private, not in a report.
+
 If one of these is wrong, it is worth more in a first talk than any line of the report: the owner can see it on his own phone.
