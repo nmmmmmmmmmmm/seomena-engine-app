@@ -20,6 +20,9 @@ test('two canonical tags that contradict each other: both addresses are named, a
   assert.deepEqual([x.variant, x.sev, x.count, x.of], ['two', 'medium', 4, 4]); assert.match(x.en, /clinic\.example\/ · https:\/\/theme\.example\/demo\//); assert.equal(of(R, 'canonical_other'), undefined);
   const right = await auditOf(four((u) => ({ head: tag(O + u) + tag(demo) }))); assert.deepEqual([of(right, 'canonical_missing').variant, of(right, 'canonical_missing').sev], ['two', 'low'], 'one of the two is right');
   assert.equal(of(await auditOf(four((u) => ({ head: tag(O + u) + tag(O + u) }))), 'canonical_missing'), undefined, 'the same tag twice says one thing');
+  // The template left href="#" beside the right tag: that names no other address. /a and /a.html are one page then, as the right tag says.
+  const open = await auditOf({ ...four((u) => ({ head: tag(O + (u === '/a/' ? '/a.html' : u)) + tag('#') })), '/a.html': page({ title: TITLES[1], head: tag(O + '/a.html') + tag('#'), body: `<p>${ar(80, AR[1])}</p><a href="/a/">x</a>` }) }); assert.equal(of(open, 'canonical_missing'), undefined); assert.equal(of(open, 'address_twice'), undefined); assert.equal(of(open, 'canonical_other'), undefined);
+  assert.equal(of(R, 'few_pages').vars.x, 4, 'with two tags Google decides by itself: all four pages can be shown');
 });
 
 test('hidden links are called hidden, and only what was found is named', async () => {

@@ -286,9 +286,10 @@ function extractPage(doc, pageUrl, res, site) {
   const links = Array.from(doc.querySelectorAll('link'));
   const canon = links.find((l) => relHas(l, 'canonical'));
   const inHeader = /<([^>]+)>\s*;[^,]*rel\s*=\s*"?canonical/i.exec(res.link || '');
-  p.canonical = canon && attr(canon, 'href').trim() ? cleanUrl(attr(canon, 'href'), base) : inHeader ? cleanUrl(inHeader[1], pageUrl) : null;
-  p.emptyCanonical = !p.canonical && !!canon;
-  p._canons = [...new Map(links.filter((l) => relHas(l, 'canonical') && attr(l, 'href').trim()).map((l) => cleanUrl(attr(l, 'href'), base)).filter(Boolean).map((u2) => [keyOf(u2), u2])).values()]; p.canonicals = p._canons.length;
+  const named = links.filter((l) => relHas(l, 'canonical')).map((l) => attr(l, 'href').trim()).filter(Boolean); const real = named.filter((h) => !h.startsWith('#')); // href="#" is a place that the template left open
+  p._canons = [...new Map((real.length ? real : named).map((h) => cleanUrl(h, base)).filter(Boolean).map((u2) => [keyOf(u2), u2])).values()]; p.canonicals = p._canons.length;
+  p.canonical = p._canons[0] || (inHeader && !named.length ? cleanUrl(inHeader[1], pageUrl) : null); p.emptyCanonical = !p.canonical && !!canon;
+  if (p.canonicals > 1) p.canonical = null; // two tags that contradict each other name no original: Google will likely ignore both
   p.hreflang = links.filter((l) => relHas(l, 'alternate') && l.getAttribute('hreflang')).map((l) => (l.getAttribute('hreflang') || '').toLowerCase());
   p._alt = links.filter((l) => relHas(l, 'alternate') && l.getAttribute('hreflang')).map((l) => ({ code: attr(l, 'hreflang').toLowerCase().trim(), url: cleanUrl(attr(l, 'href'), base) })).filter((x) => x.url);
   for (const m of String(res.link || '').matchAll(/<([^>]+)>\s*;([^<]*)/g)) { const code = ((/hreflang\s*=\s*"?([\w-]+)/i.exec(m[2]) || [])[1] || '').toLowerCase(); const url = code && cleanUrl(m[1], pageUrl); if (url) { p.hreflang.push(code); p._alt.push({ code, url }); } } // language tags can stand in the header of the answer
@@ -962,7 +963,7 @@ function analyze(R, rawPages) {
   // Canonical tags. The same page can have a second address; another page with other content must not be named as the original.
   const at = new Map(); for (const p of pages) for (const k of [keyOf(p.url), keyOf(p.final || p.url)]) if (!at.has(k)) at.set(k, p); const me = (p) => keyOf(p.final || p.url);
   const wrong = []; const names = new Map(); for (const p of pages) {
-    if (!p.canonical || p.canonicals > 1 || PAGED.test(p.url) || keyOf(p.canonical) === me(p) || stemOf(keyOf(p.canonical)) === stemOf(me(p))) continue; const t = at.get(keyOf(p.canonical)); if (!t || t === p) continue; const part = alike(p, t); const [n1, n2] = [itsOwn.get(p).text.size, itsOwn.get(t).text.size];
+    if (!p.canonical || PAGED.test(p.url) || keyOf(p.canonical) === me(p) || stemOf(keyOf(p.canonical)) === stemOf(me(p))) continue; const t = at.get(keyOf(p.canonical)); if (!t || t === p) continue; const part = alike(p, t); const [n1, n2] = [itsOwn.get(p).text.size, itsOwn.get(t).text.size];
     if (part != null ? part < 0.5 || (part < 0.95 && t.title !== p.title) || Math.min(n1, n2) < 0.6 * Math.max(n1, n2) : // a copy has the same text and about its length; a paragraph that also stands on the home page makes no copy
       t === home && t.title !== p.title && p.words > 0) { wrong.push(p); names.set(t.final || t.url, (names.get(t.final || t.url) || 0) + 1); }
   }
@@ -1020,7 +1021,7 @@ function analyze(R, rawPages) {
   const untitled = pick((p) => !p.title); add('title_missing', untitled, {}, wide(untitled));
   // Pages that Google is told to skip or to read as a copy, and page 2 of a list, may repeat a title.
   // A second address of the same page is told as such (address_twice).
-  const copies = new Set(wrong); const own = pages.filter((p) => !p.noindex && !PAGED.test(p.url) && !second.has(p) && (!p.canonical || p.canonicals > 1 || copies.has(p) || stemOf(keyOf(p.canonical)) === stemOf(me(p))));
+  const copies = new Set(wrong); const own = pages.filter((p) => !p.noindex && !PAGED.test(p.url) && !second.has(p) && (!p.canonical || copies.has(p) || stemOf(keyOf(p.canonical)) === stemOf(me(p))));
   const sample = (t) => LEFTOVER.some((re) => re.test(t || '')); // three empty posts called "Your blog post" are told as leftovers: they need no better title
   const dup = (field) => { const said = (p) => (sample(p[field]) ? '' : (p[field] || '').trim().toLowerCase()); const m = new Map(); for (const p of own) { const v = said(p); if (v) m.set(v, [...(m.get(v) || []), p]); } const groups = [...m.values()].filter((g) => g.length > 1).sort((a, b) => b.length - a.length); const last = (p) => (p === home ? 2 : /\?/.test(p.url) ? 1 : 0); return { list: groups.flatMap((g) => [...g].sort((a, b) => last(a) - last(b))), same: groups.length ? groups[0][0][field].trim() : '' }; };
   const told2 = (id, d, sev) => { add(id, urls(d.list), {}, sev); if (d.list.length) Object.assign(issues[issues.length - 1], { same: d.same.slice(0, 160), examples: urls(d.list).slice(0, 5) }); }; // the text they share, for the example in the report
