@@ -15,7 +15,11 @@ const path = (u) => { try { const p = new URL(u).pathname; try { return decodeUR
 /** Social networks, forums and video platforms: a post there is a weak page whatever the domain's strength. */
 export const SOCIAL = ['facebook.com', 'instagram.com', 'x.com', 'twitter.com', 'tiktok.com', 'reddit.com', 'quora.com', 'pinterest.com', 'linkedin.com', 'medium.com', 'snapchat.com', 'threads.net', 'tumblr.com'];
 export const VIDEO = ['youtube.com', 'youtu.be', 'vimeo.com', 'dailymotion.com'];
-export const LISTINGS = ['opensooq.com', 'tripadvisor.com', 'yelp.com', 'foursquare.com', 'booking.com', 'talabat.com', 'vezeeta.com', 'zomato.com'];
+export const LISTINGS = ['opensooq.com', 'tripadvisor.com', 'yelp.com', 'foursquare.com', 'booking.com', 'talabat.com', 'vezeeta.com', 'zomato.com',
+  // Directories and booking portals on Google's first page for 40 searches for clinics in Amman, read on 25 Dec 2026 (vezeeta.com stood there 41 times, tebcan.com 40 times).
+  'tebcan.com', 'rofancare.com', 'ihospitalapp.com', 'clinicsjo.com', 'medxjordan.com', 'whatclinic.com', 'roshiita.com', '21doctors.com', 'bookimed.com', 'medigence.com', 'ilajak.com', 'nathealth.net', 'jordanways.com'];
+/** Hospitals by the name of their website: a far bigger house than the clinic, workshop or shop this app is used for. */
+const BIG_HOUSE = /hospital|mustashfa/;
 export const REFERENCE = ['wikipedia.org', 'mawdoo3.com', 'webteb.com', 'altibbi.com', 'britannica.com', 'healthline.com', 'mayoclinic.org', 'webmd.com', 'clevelandclinic.org', 'investopedia.com', 'arageek.com', 'sotor.com',
   'who.int', 'nhs.uk', 'nih.gov', 'cdc.gov', 'medlineplus.gov', 'hopkinsmedicine.org', 'medicalnewstoday.com', 'verywellhealth.com', 'msdmanuals.com', 'drugs.com', 'nature.com', 'sciencedirect.com'];
 /** Governments, universities and international bodies. */
@@ -111,6 +115,16 @@ export function difficulty(all, { assume = false } = {}) {
 const isWeak = (r) => r.kind === 'social' || (r.kind !== 'video' && r.opr != null && r.opr < 3);
 
 /**
+ * How many places of the first page could the website of a small business take? Directories, portals, reference and public sites, hospitals and
+ * websites with a strong link graph (Open PageRank 5 or more) hold theirs; the websites of other small businesses and posts on social networks do
+ * not. share (0 to 1): the same, but a place counts more the higher it stands, as in the difficulty. null when fewer than 3 results were read.
+ */
+export function roomOf(rows) {
+  if (rows.length < 3) return null; const open = rows.filter((r) => r.kind === 'social' || r.kind === 'video' || !(['listing', 'reference'].includes(r.kind) || r.opr >= 5 || BIG_HOUSE.test(r.domain)));
+  const sum = (list) => list.reduce((a, r) => a + weight(r.rank), 0); return { open: open.length, of: rows.length, share: Math.round((sum(open) / sum(rows)) * 100) / 100 };
+}
+
+/**
  * Analyse one results page. opr maps a domain to its Open PageRank (0-10); you is your domain (optional).
  */
 export function analyzeSerp(serp, { keyword, opr = {}, you = '', assume = false } = {}) {
@@ -130,7 +144,7 @@ export function analyzeSerp(serp, { keyword, opr = {}, you = '', assume = false 
   const titled = rows.filter((r) => r.titleMatch === 'full').length;
   const mine = rows.find((r) => r.you);
   return {
-    keyword, top: rows, difficulty: D, intent: serpIntent(keyword, serp, rows), features: featureLabels(serp.features), formats, weakSpots,
+    keyword, top: rows, difficulty: D, room: roomOf(rows), intent: serpIntent(keyword, serp, rows), features: featureLabels(serp.features), formats, weakSpots,
     titleGap: rows.length >= 5 && titled / rows.length < 0.4 ? `Only ${titled} of ${rows.length} titles use the full keyword: a page focused on it can stand out.` : null,
     youRank: mine ? mine.rank : null, questions: serp.questions, related: serp.related,
   };

@@ -87,6 +87,14 @@ test('difficulty: health authorities are strong, and a site Open PageRank does n
   assert.ok(Math.abs(kd([...small, ...big], known(6)).kd - kd([...small, ...big], known(5)).kd) <= 5, 'one missing value does not turn the result around'); assert.ok(kd([...small, ...big], known(6)).kd < 50, 'four small clinics on top can be beaten');
 });
 
+test('room on the first page: directories, portals, hospitals and strong websites hold their places, small businesses and posts do not', () => {
+  const serpOf = (hosts) => ({ organic: hosts.map((h, i) => ({ rank: i + 1, title: 'x', url: `https://${h}/a`, sitelinks: false })), features: {}, questions: [], related: [] }); const room = (hosts, opr = {}) => analyzeSerp(serpOf(hosts), { keyword: 'طبيب اطفال', opr }).room;
+  const full = room(['jordan.vezeeta.com', 'www.tebcan.com', 'altibbi.com', 'rofancare.com', 'city-hospital.example', 'ihospitalapp.com', 'ju.edu.jo', 'clinicsjo.com']); assert.deepEqual(full, { open: 0, of: 8, share: 0 }, 'nothing but big houses');
+  const free = room(['one-clinic.example', 'www.instagram.com', 'two-clinic.example', 'www.facebook.com', 'youtube.com']); assert.deepEqual(free, { open: 5, of: 5, share: 1 });
+  const low = room(['vezeeta.com', 'tebcan.com', 'altibbi.com', 'one-clinic.example']); const high = room(['one-clinic.example', 'vezeeta.com', 'tebcan.com', 'altibbi.com']); assert.equal(low.open, 1); assert.equal(high.open, 1); assert.ok(high.share > 2 * low.share, 'a place counts more the higher it stands');
+  assert.equal(room(['one-clinic.example', 'chain.example', 'b.example'], { 'chain.example': 6 }).open, 2, 'a strong link graph holds its place'); assert.equal(room(['www.facebook.com', 'a.example', 'b.example'], { 'facebook.com': 10 }).open, 3, 'a post stays a weak page on a strong website'); assert.equal(room(['a.example', 'b.example']), null, 'too few results');
+});
+
 test('clusters by shared top-10 URLs, with comparable URLs', () => {
   assert.equal(urlKey('https://www.a.jo/خدمات/?utm=1#x'), urlKey('https://a.jo/%D8%AE%D8%AF%D9%85%D8%A7%D8%AA'));
   const base = Array.from({ length: 10 }, (_, i) => `https://s${i}.jo/p`);

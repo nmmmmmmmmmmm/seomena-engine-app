@@ -2,8 +2,8 @@
 // Winnability is measured when the app has read the real Google top 10 for the keyword (a Serper key), else it is an estimate; every
 // row says which (winBasis).
 // Score = (0.30 Value + 0.25 Demand + 0.25 Winnability + 0.10 Click safety + 0.10 Relevance) / 5 x 100.
-// GO >= 70, MAYBE 50 to 69, NO < 50 (same formula as our keyword-validation playbook). A top 10 that was read and leaves no room for a new
-// website (winnability under 2, difficulty over 60) is MAYBE at best, whatever the demand.
+// GO >= 70, MAYBE 50 to 69, NO < 50 (same formula as our keyword-validation playbook). A first page that was read and leaves little room for a
+// small business website (winnability under 2: directories, portals and hospitals hold more than 60% of it) is MAYBE at best, whatever the demand.
 import { ownWords } from '../../../engine/src/offsite.js';
 import { normKey, stems, wordCount } from './normalize.mjs';
 
@@ -72,12 +72,14 @@ export function winnabilityOf(keyword, { coverage = 0, clientHasPage = false } =
 }
 
 /**
- * Winnability 0-5 from the real top 10. kd = difficulty 0-100 of the pages that rank (engine/src/serp.js): 5 when only weak pages rank,
- * 0 when only the strongest do. A website that already stands in the top 10 has shown that it can. null when the top 10 says nothing.
+ * Winnability 0-5 from Google's real first page: 5 x the share of places that a small business website could take (roomOf in engine/src/serp.js),
+ * 0 when directories, portals and hospitals hold them all. A website that already stands in the top 10 has shown that it can. null when the page
+ * says nothing. Until 25 Dec 2026 it came from the difficulty; on 40 real searches for clinics in Amman that said GO 40 times, also where no
+ * clinic at all stood on the first page.
  */
-export function winnabilityFromTop10({ kd = null, youRank = null } = {}, { clientHasPage = false } = {}) {
+export function winnabilityFromTop10({ room = null, youRank = null } = {}, { clientHasPage = false } = {}) {
   if (youRank && youRank <= 10) return 5;
-  return kd == null ? null : Math.max(0, Math.min(5, 5 - kd / 20 + (clientHasPage ? 0.5 : 0)));
+  return room == null ? null : Math.max(0, Math.min(5, 5 * room.share + (clientHasPage ? 0.5 : 0)));
 }
 export const WIN_LABEL = { 'top 10': 'measured', 'top 10, site strength assumed': 'measured, site strength assumed', estimate: 'estimate' };
 
@@ -95,7 +97,7 @@ export function covers(page, topicStems, extraStop) {
 }
 
 // Builds the scored keyword table and the cluster table from the AI map + assignments + crawls.
-// top10: Map key → { difficulty, youRank, top } for the keywords whose Google top 10 was read (rows of serpCheck).
+// top10: Map key → { difficulty, room, youRank, top } for the keywords whose Google top 10 was read (rows of serpCheck).
 export function buildTables({ keywords, assignments, map, clientPages = [], competitors = [], gscRows = [], locations = [], competitorNames = [], top10 = new Map() }) {
   const extraStop = new Set(locations.flatMap((l) => stems(l)));
   const gsc = new Map(gscRows.map((r) => [normKey(r.query), r]));
@@ -124,12 +126,12 @@ export function buildTables({ keywords, assignments, map, clientPages = [], comp
     const g = gsc.get(k.key) || null;
     const dem = demandOf(k, g);
     const seen = top10.get(k.key) || null; const D = seen ? seen.difficulty : {}; const clientHasPage = !!(c && c.clientPage);
-    const real = seen ? winnabilityFromTop10({ kd: D.kd, youRank: seen.youRank }, { clientHasPage }) : null;
+    const real = seen ? winnabilityFromTop10({ room: seen.room, youRank: seen.youRank }, { clientHasPage }) : null;
     const win = real ?? winnabilityOf(k.keyword, { coverage: c ? c.coveredBy.length : 0, clientHasPage });
     const value = VALUE[intent] ?? 2; const click = clickSafety(k.keyword, intent);
     const score = scoreOf({ value, demand: dem.value, win, click, relevance });
     const row = { keyword: k.keyword, key: k.key, lang: k.lang, cluster: c ? c.id : null, intent, relevance, value, demand: Math.round(dem.value * 10) / 10, demandBasis: dem.basis,
-      win: Math.round(win * 10) / 10, winBasis: real == null ? 'estimate' : D.basis === 'kind of site' ? 'top 10, site strength assumed' : 'top 10', difficulty: seen ? D.kd : null, youRank: seen ? seen.youRank : null, ranking: seen ? seen.top.slice(0, 3).map((t) => t.domain) : [], click, score, verdict: verdictOf(score, intent, relevance, real), sources: k.sources, hits: k.hits, bestPos: k.bestPos,
+      win: Math.round(win * 10) / 10, winBasis: real == null ? 'estimate' : D.basis === 'kind of site' ? 'top 10, site strength assumed' : 'top 10', difficulty: seen ? D.kd : null, room: seen && seen.room ? { open: seen.room.open, of: seen.room.of } : null, youRank: seen ? seen.youRank : null, ranking: seen ? seen.top.slice(0, 3).map((t) => t.domain) : [], click, score, verdict: verdictOf(score, intent, relevance, real), sources: k.sources, hits: k.hits, bestPos: k.bestPos,
       gscImpressions: g ? g.impressions : null, gscPosition: g ? g.position : null, note: a.note || '' };
     if (c) c.keywords.push(row);
     return row;

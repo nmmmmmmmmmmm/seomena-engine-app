@@ -1,7 +1,8 @@
-// Does today's keyword verdict (GO / MAYBE / NO) see who really ranks? For every search the engine's own functions are run under
+// Does the keyword verdict (GO / MAYBE / NO) see who really ranks? Two answers of the app stand side by side: the estimate it gives without a
+// Serper key (until 0.6.0 the only one) and the measured one from Google's first page. For every search the engine's own functions are run under
 // one stated scenario: a new clinic website of that specialty, no page about the topic yet. Next to it stands what the saved
 // top 10 shows. There is no "true" winnability to compare with; the comparison shows whether the estimate moves with the results.
-import { intentOf, demandOf, winnabilityOf, clickSafety, scoreOf, verdictOf, VALUE } from '../../app/backend/strategy/score.mjs';
+import { intentOf, demandOf, winnabilityOf, winnabilityFromTop10, clickSafety, scoreOf, verdictOf, VALUE } from '../../app/backend/strategy/score.mjs';
 import { createCollector } from '../../app/backend/strategy/suggest.mjs';
 import { normKey } from '../../app/backend/strategy/normalize.mjs';
 import { analyzeSerp, fromSerper } from '../../engine/src/serp.js';
@@ -26,6 +27,12 @@ export function todaysVerdict(q, signals, { coverage = 0 } = {}) {
   return { intent, demand: Math.round(demand * 10) / 10, win, score, verdict: verdictOf(score, intent, 5) };
 }
 
+/** The app's answer with a Serper key: the same search, but winnability from the first page that Google really shows. */
+export function measuredVerdict(serp, signals, { opr = {} } = {}) {
+  const e = todaysVerdict(serp.q, signals); const { room } = analyzeSerp(fromSerper(serp.answer), { keyword: serp.q, opr, assume: true }); const win = winnabilityFromTop10({ room }); if (win == null) return { ...e, room: null };
+  const score = scoreOf({ value: VALUE[e.intent], demand: e.demand, win, click: clickSafety(serp.q, e.intent), relevance: 5 }); return { ...e, win: Math.round(win * 10) / 10, score, verdict: verdictOf(score, e.intent, 5, win), room };
+}
+
 /** What the saved results show. kinds: Map website -> kind (corrected by hand where the first guess was wrong). opr: domain -> 0 to 10. */
 export function realTop(serp, { opr = {}, kinds = new Map() } = {}) {
   const a = analyzeSerp(fromSerper(serp.answer), { keyword: serp.q, opr }); const n = a.top.length;
@@ -38,9 +45,9 @@ export function realTop(serp, { opr = {}, kinds = new Map() } = {}) {
 
 export function keywords(serps, { autocomplete, opr = {}, kinds = new Map() }) {
   const signals = demandSignals(autocomplete);
-  const rows = serps.map((s) => ({ n: s.n, q: s.q, group: s.group, set: s.set, open: todaysVerdict(s.q, signals, { coverage: 0 }), crowded: todaysVerdict(s.q, signals, { coverage: 3 }), top: realTop(s, { opr, kinds }) }));
+  const rows = serps.map((s) => ({ n: s.n, q: s.q, group: s.group, set: s.set, open: todaysVerdict(s.q, signals, { coverage: 0 }), crowded: todaysVerdict(s.q, signals, { coverage: 3 }), real: measuredVerdict(s, signals, { opr }), top: realTop(s, { opr, kinds }) }));
   // Positive rho = the estimate calls a search easier when the results really are weaker.
-  const agree = (key, sign) => { const use = rows.filter((r) => r.top[key] != null); return bootstrap(use, (d) => spearman(d.map((r) => r.open.win), d.map((r) => sign * r.top[key]))); };
+  const agree = (key, sign, answer = 'open') => { const use = rows.filter((r) => r.top[key] != null); return bootstrap(use, (d) => spearman(d.map((r) => r[answer].win), d.map((r) => sign * r.top[key]))); };
   const tally = (k) => rows.reduce((t, r) => { t[r[k].verdict] = (t[r[k].verdict] || 0) + 1; return t; }, {});
-  return { rows, verdicts: { open: tally('open'), crowded: tally('crowded') }, winValues: [...new Set(rows.map((r) => r.open.win))].sort(), agreement: { difficulty: agree('kd', -1), clinicsInTop10: agree('clinics', 1), weakSpots: agree('weakSpots', 1) } };
+  return { rows, verdicts: { open: tally('open'), crowded: tally('crowded'), real: tally('real') }, winValues: [...new Set(rows.map((r) => r.open.win))].sort((a, b) => a - b), realRange: [Math.min(...rows.map((r) => r.real.win)), Math.max(...rows.map((r) => r.real.win))], agreement: { difficulty: agree('kd', -1), clinicsInTop10: agree('clinics', 1), clinicsReal: agree('clinics', 1, 'real'), weakSpots: agree('weakSpots', 1) } };
 }

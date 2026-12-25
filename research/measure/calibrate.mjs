@@ -1,6 +1,7 @@
 // Would other weights make the Content Score go better with Google's order? The weights are found on the 28 searches for tuning and judged on
-// the 12 that were set aside before any data was collected. The rule was fixed before the data was there: new weights are taken only when the
-// mean rank correlation over those 12 is higher than with today's weights; else today's weights stay.
+// the 12 that were set aside before any data was collected. New weights are taken only when they are better there beyond chance: the 95% interval of
+// the difference in the mean rank correlation has to lie above 0. Else today's weights stay. (Until 25 Dec 2026 any higher mean was enough. The first
+// real data showed what that is worth: 0.02 more, better on 4 searches and worse on 4, for weights that count no facts at all.)
 //   1. Every page of a top 10 has the share (0 to 1) each part of the score reached (engine/src/score.js, competitorScores).
 //   2. A search over all weights (fixed seed) looks for the highest mean Spearman rho, minus a price for moving away from today's weights.
 //      With 28 searches, free weights would only learn the noise. The price is chosen by leaving out groups of searches (7 groups of 4).
@@ -43,7 +44,7 @@ export function calibrate(searches, { seed = SEED, groups = 7, ...opt } = {}) {
   const found = shape(fit(tune, top.price, { seed, ...opt }), { step: 5 });
   const pairs = test.map((s) => ({ n: s.n, old: rhoOf(s, CONTENT_WEIGHTS), now: rhoOf(s, found) })).filter((p) => p.now != null);
   const gain = bootstrap(pairs, (d) => mean(d.map((p) => p.now - p.old))); const before = mean(pairs.map((p) => p.old)); const after = mean(pairs.map((p) => p.now)); const same = JSON.stringify(found) === JSON.stringify(CONTENT_WEIGHTS);
-  return { enough: true, tune: tune.length, test: test.length, tried, price: top.price, today: CONTENT_WEIGHTS, found, onTune: { before: stay, after: meanRho(tune, found) }, onTest: { before, after, gain, better: pairs.filter((p) => p.now > p.old).length, worse: pairs.filter((p) => p.now < p.old).length }, take: !same && after > before, pairs };
+  return { enough: true, tune: tune.length, test: test.length, tried, price: top.price, today: CONTENT_WEIGHTS, found, onTune: { before: stay, after: meanRho(tune, found) }, onTest: { before, after, gain, better: pairs.filter((p) => p.now > p.old).length, worse: pairs.filter((p) => p.now < p.old).length }, take: !same && gain.low > 0, pairs };
 }
 
 const r2 = (x) => (x == null ? 'not measured' : round(x, 2)); const words = (W) => `terms ${W.seo.terms}, structure ${W.seo.structure}, headings ${W.seo.headings}, placement ${W.seo.placement} | upfront answer ${W.ai.upfront}, facts ${W.ai.facts}, evidence ${W.ai.evidence}, fan-out ${W.ai.fanout} | SEO half ${round(W.seoShare * 100, 0)}%`;
