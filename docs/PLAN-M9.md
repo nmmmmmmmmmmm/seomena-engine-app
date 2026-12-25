@@ -18,7 +18,7 @@ How it was measured, and what was not measured: [`../research/PHASE-2.md`](../re
 | AI visibility | Old models; any part of a name counted | Current models, the model is saved with every answer; whole names, titles and spellings; "I found nothing about X" does not count; "cited" is only what the answer cites | `engine/src/visibility.js`, `settings.mjs` |
 | Off the website | Nothing | A card for the Google profile, reviews, directories, the map box and the sites AI answers cite. Typed by a person or from an official answer, with a date; Google Maps is not scraped | `engine/src/offsite.js`, `backend/offsite.mjs` |
 | Search Console | On demand | A snapshot once a week while the app is open | `backend/gsc-weekly.mjs` |
-| Report | Code pieces and brackets broke the Arabic lines; no place named | One example for every finding, code and "8+" from left to right, the number of WhatsApp in print, "no findings" in place of 100, a line that says when a person has looked at the findings | `engine/src/report.js` |
+| Report | Code pieces and brackets broke the Arabic lines; no place named | Numbers with their total ("17 of 38"), a place for every finding, all pages when they are few, two pages together with the title they share; code, addresses and figures from left to right; the number of WhatsApp in print; words an owner understands («برامج قراءة الشاشة», not «قارئات الشاشة»); the parts and how they relate to the total in the full report only; a line that says when a person has gone through the findings | `engine/src/report.js` |
 | Reading pages | UTF-8 only, no address with `?` | Older Arabic encodings, `<base>`, pages that forward, packed sitemaps, rules in HTTP headers, robots.txt in every spelling, the contact page first | `engine/src/decode.js`, `engine.js` |
 
 What stayed as it was: the stack, the security settings (`contextIsolation`, `sandbox`, the strict page policy, encrypted keys), the lead openers
@@ -27,7 +27,8 @@ What stayed as it was: the stack, the security settings (`contextIsolation`, `sa
 ## How it was tested
 
 Three testers who wrote none of the code tried to prove the engine wrong with made-up and recorded websites: 51, 54 and 42 defects. Every one that was repaired has a
-test (`engine/test/accuracy-test.mjs`, `rules-test.mjs`, `site-test.mjs`, `facts-test.mjs`, `round3-test.mjs`). Kept on purpose: two short pages with the same 95 words are not
+test (`engine/test/accuracy-test.mjs`, `rules-test.mjs`, `site-test.mjs`, `facts-test.mjs`, `round3-test.mjs`). Two more checkers read the five short reports the way an owner would, beside the live websites
+(`final-check-test.mjs`). Kept on purpose: two short pages with the same 95 words are not
 told, an alt text like "icon-tooth-white" passes, and a counter whose figure stands only in a script is not seen.
 
 ## Tools of the measurement (not part of the app)
