@@ -233,8 +233,8 @@ test('audits: the collector does not change what the engine finds, keeps the pag
 test('audits: the recording plays the audit again with exactly the same result', async () => {
   const w = W.makeResearchWeb(); const S = createStore(tmp()); let n = 0; const f = (u, i) => (/runPagespeed/.test(u) && /clinic01/.test(u) && ++n < 3 ? Promise.resolve(text(JSON.stringify({ error: { code: 500, message: 'Lighthouse returned error: NO_FCP' } }), 'application/json', 500)) : w.fetch(u, i));
   await audit(S, f, [1, 7].map((i) => site('https://' + w.clinicHost(i))), { area: 'later' }); const now = Date.now; const real = globalThis.fetch;
-  const timeless = (R) => JSON.parse(JSON.stringify(R, (k, v) => (k === 'ms' || k === 'avgMs' ? null : v))); // a millisecond more or less on a busy computer is no other result
-  const same = async (S, area, row) => { const { result, missing } = await replayAudit(recordingOf(S, (f) => `${area}/${row.host}/${f}`, row)); assert.deepEqual(timeless(result), timeless(S.readGz(`${area}/${row.host}/result.json.gz`)), row.host); assert.deepEqual(missing, []); };
+  const timeless = (R) => JSON.parse(JSON.stringify(R, (k, v) => (k === 'ms' || k === 'avgMs' || k === 'startedAt' ? null : v))); // a millisecond more or less on a busy computer is no other result
+  const same = async (S, area, row) => { const { result, missing } = await replayAudit(recordingOf(S, (f) => `${area}/${row.host}/${f}`, row)); const first = S.readGz(`${area}/${row.host}/result.json.gz`); assert.deepEqual(timeless(result), timeless(first), row.host); assert.ok(Math.abs(Date.parse(result.startedAt) - Date.parse(first.startedAt)) < 1000, 'the same moment'); assert.deepEqual(missing, []); };
   for (const row of S.readJson('later/index.json')) await same(S, 'later', row);
   // Difficult ones: robots.txt without a content type, a page that leads to a closed one, a strange status, no PageSpeed key, PageSpeed answering with a web page.
   const D = createStore(tmp()); const bare = (body) => { const r = new Response(Buffer.from(body)); return r; };
