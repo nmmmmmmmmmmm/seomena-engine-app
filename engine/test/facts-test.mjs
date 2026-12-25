@@ -37,7 +37,7 @@ test('alt texts that are file names, and template code in the markup', () => {
 test('the title of the home page names the city, an Arabic page has an Arabic title', async () => {
   const body = '<p>عيادتنا في عمّان، شارع مكة. نستقبلكم في عمان كل يوم.</p>'; const at = async (title, h = '') => of(await auditOf({ '/': page({ title, body: body + h }) }), 'home_no_city');
   const bad = await at('عيادة النور لطب الأسنان'); assert.deepEqual([bad.sev, bad.vars.x, bad.vars.y], ['low', 'Amman', 'عمّان']); assert.match(bad.ar, /عمّان\)$/); assert.equal(await at('عيادة النور لطب الأسنان في عمان'), undefined); assert.equal(await at('عيادة النور', '<h1>طبيب أسنان في خلدا</h1>'), undefined);
-  const long = `<p>${words(120)}</p>`; const T = (title) => ({ '/': page({ title: 'عيادة النور في عمّان | النور', body: long }), '/a/': page({ title, body: long }), '/b/': page({ title: 'تقويم الأسنان | النور', body: long }), '/c/': page({ title: 'تبييض الأسنان | النور', body: long }) });
+  assert.equal(await at('متجر النور', '<a href="/cart">السلة</a>'), undefined, 'an online shop'); const long = `<p>${words(120)}</p>`; const T = (title) => ({ '/': page({ title: 'عيادة النور في عمّان | النور', body: long }), '/a/': page({ title, body: long }), '/b/': page({ title: 'تقويم الأسنان | النور', body: long }), '/c/': page({ title: 'تبييض الأسنان | النور', body: long }) });
   const said = async (title) => of(await auditOf(T(title)), 'title_language'); assert.equal((await said('Clinic Tour | النور')).vars.x, 'Clinic Tour | النور'); assert.ok(await said('Contact | النور')); assert.ok(await said('Testimonials')); for (const ok of ['زراعة الأسنان | النور', 'HIFU | النور', 'Botox بوتوكس | النور']) assert.equal(await said(ok), undefined, ok);
 });
 
