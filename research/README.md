@@ -77,6 +77,13 @@ of no use without the app's key file, which is not copied. Delete `%LOCALAPPDATA
 | `node research/measure.mjs replay`, then `compare` | plays the saved websites to the engine as it is now, and shows both engines side by side |
 
 Results go to `results/`.
+
+## Before a push
+
+The repository is public. `node research/privacy.mjs` looks through every commit that is on no remote branch yet for the websites, page names and
+numbers of the clinics in the collected data of this computer, and ends with an error when it finds one. Run it on the computer that holds
+`research/data`, before every push. On 26 December 2026 it found the number of a real Facebook page and the numbers of two doctors in a directory in a
+test; they were taken out of the test and out of the commits.
 `node research/measure/known-problems.mjs` shows the five engine problems again; it needs no collected data.
 
 ## Tests

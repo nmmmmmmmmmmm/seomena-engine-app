@@ -17,6 +17,7 @@ import { auditSite, collectAudits, collectSpeed, withoutTwins, recordingOf, CRAW
 import { replayAudit } from '../../research/lib/replay.mjs';
 import { pagesToOpen, collectRendered } from '../../research/lib/rendered.mjs';
 import { takeLock, lockedBy } from '../../research/lib/lock.mjs';
+import { privateTokens, findPrivate, readPrivate } from '../../research/privacy.mjs';
 import { collectSearchConsole } from '../../research/lib/searchconsole.mjs';
 import { serperRaw } from '../../app/backend/content.mjs';
 import { runAudit, robotsAllowed } from '../../engine/src/engine.js';
@@ -147,6 +148,17 @@ test('searches: the same request as the app, 45 in all, resumable, with a hard c
   const S2 = createStore(tmp()); S2.json('serps/usage.json', { answered: 45, lost: 0, credits: 45 }); const n = w.requests.length;
   await assert.rejects(collectSerps({ plan, key: KEY, fetch: w.fetch, store: S2, gapMs: 0, ...quiet }), /is the limit/); assert.equal(w.requests.length - n, 5);
   noKeys(dir, KEY);
+});
+
+test('before a push: the websites of clinics, the names of their pages and their numbers are found in what would be published', () => {
+  const tokens = privateTokens({ clinics: ['https://www.clinic-one.example', 'ar.clinic-two.example/'], links: ['https://www.facebook.com/p/Some-Clinic-61500000000000/?locale=ar_AR', 'https://www.facebook.com/SomeClinic.JO/posts/1', 'https://www.instagram.com/someclinic/reel/Cx1/',
+    'https://www.nathealth.net/ar/Details?PARENT_HCP_ID=10001&HCP_ID=10001&city=Amman', 'https://jordan.vezeeta.com/ar/dr/x', 'https://third-clinic.example/ar/prices', 'https://www.facebook.com/groups/', 'https://www.reddit.com/r/jordan/comments/abc123/best_dentist/', 'https://medicine.ju.edu.jo/x', 'not an address'] });
+  assert.deepEqual([...tokens.keys()].sort(), ['10001', '61500000000000', 'clinic-one.example', 'clinic-two.example', 'some-clinic-61500000000000', 'someclinic', 'someclinic.jo', 'third-clinic.example'].sort(), 'facebook.com, vezeeta.com, a talk in a forum and a university name nobody');
+  const diff = "+const id = 'profile.php?id=61500000000000'; // from https://Clinic-One.example/ar\n+natheal(10001), natheal(110001), 2026-12-25, myclinic-one.example\n+https://www.facebook.com/SomeClinic.JO";
+  assert.deepEqual(findPrivate(diff, tokens).map((f) => [f.token, f.times]).sort(), [['10001', 1], ['61500000000000', 1], ['clinic-one.example', 1], ['someclinic', 1], ['someclinic.jo', 1]], 'a longer number and a longer name are something else');
+  assert.deepEqual(findPrivate('const clinic = "https://clinic.example"; // facebook.com/ClinicName, 0790000000', tokens), []); assert.deepEqual(readPrivate(tmp()), { clinics: [], links: [] });
+  const dir = tmp(); writeFileSync(join(dir, 'sites.json'), JSON.stringify({ audit: [{ origin: 'https://a.example' }], holdout: [{ origin: 'https://b.example' }] })); writeFileSync(join(dir, 'serps.json'), JSON.stringify([{ answer: { organic: [{ link: 'https://c.example/x' }] } }]));
+  assert.deepEqual(readPrivate(dir), { clinics: ['https://a.example', 'https://b.example'], links: ['https://c.example/x'] });
 });
 
 test('the map results: three searches at the list of places, counted with the others, never past 50 in all, and not asked twice', async () => {
