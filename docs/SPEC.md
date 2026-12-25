@@ -140,7 +140,7 @@ Reports folder; PageSpeed key; Places key; Knowledge Graph key; OpenAI, Gemini, 
 - M6: Client strategy (keyword research, topical map, gap, briefs).
 - M7: Content editor, GEO Lab, keyword data (engine 2.1, app 0.4.0). See `docs/PLAN-M7.md`.
 - M8: Home, grouped sidebar and client switcher, linked screens, Keyword research screen, Search Console, Claude sync folder (import and summaries), lead log statuses, notes and filter (app 0.5.0). See `docs/PLAN-M8.md`.
-- M9: accuracy (engine 2.2, app 0.7.0): rules after their sources, comparable scores, winnability from the real top 10, off the website, weekly Search Console snapshot. Evidence, data and measurements: `research/`.
+- M9: accuracy (engine 2.2, app 0.7.0): rules after their sources, comparable scores, winnability from who holds the real first page, off the website, weekly Search Console snapshot. Evidence, data and measurements: `research/`.
 
 ## 10. Out of scope for v1
 Auto-update, code signing, WhatsApp automation, scraping Google Maps, multi-user accounts, cloud sync (the Claude sync folder is a local folder), macOS build.

@@ -1,0 +1,72 @@
+# Phase 4: before and after (25 December 2026)
+
+The same measurements as in Phase 1, once with the old app (0.6.0, engine 2.1) and once with the new one (0.7.0, engine 2.2), plus clinics
+the new engine had never seen. Every number has a date and a source. "Not measured" means that nobody measured it. No clinic is named here,
+because this folder is public.
+
+## 1. Before and after
+
+| # | What | Before (0.6.0) | After (0.7.0) | Better? |
+| --- | --- | --- | --- | --- |
+| 1 | False findings, 24 clinics the engine was repaired with | 50 of 147 = 34% (27% to 42%) | 1 of 146 = 1% (0% to 4%) | yes |
+| 2 | False findings, clinics it had never seen | 18 of 58 = 31% (21% to 44%), 4 clinics | **0 of 38 = 0%** (0% to 9%), the same 4 clinics | yes. This is the honest number: nothing was repaired with these websites |
+| 3 | Real problems found, 5 clinics the engine was repaired with | 4 of 150, 10 more in part | 13 of 150, 6 more in part | yes, but most still need a person |
+| 4 | Real problems found, clinics it had never seen | 3 of 111, 10 more in part | 4 of 111, 8 more in part | **no.** The gain of line 3 stays on the websites it was built with |
+| 5 | Keyword verdicts on 40 real searches | GO 40 times, winnability 3.5 to 4.5 whoever ranks | 20 GO, 20 MAYBE, winnability 0 to 5 | yes |
+| 6 | Pages from Google's first results that the Content editor reads as almost empty although they have 150 words or more | 33 of 144 | 0 of 144 | yes |
+| 7 | Content Score and the place on Google (rho, 1 = goes together, 0 = nothing) | -0.27 (-0.56 to 0.03), only 12 searches could be compared | -0.02 (-0.22 to 0.19), 27 searches | **no.** The score goes with nothing. It stays a list of what a page lacks |
+| 8 | The 16-point checklist and the place on Google | -0.27 (-0.50 to -0.04) | -0.17 (-0.33 to -0.01), 23 searches | **no.** It has not been part of the score since 0.7.0, and this is the reason to leave it out |
+| 9 | Weights of the Content Score | today's | today's. Looked for on 17 searches, to be judged on 10 others: nothing better was found | **no.** The old weights stay |
+| 10 | Audit score and the best place on Google | {A_OLD} | {A_NEW} | {A_BETTER} |
+| 11 | Google's map results for the main searches | "Google showed no map box", for every search: the answer of the search service holds none any more | The first three places, from the address that still sends them; an answer without places is "not measured" | {MAP} |
+| 12 | Speed | not measured | {SPEED} | {SPEED_BETTER} |
+| 13 | On Windows: tests and installer | not run | engine, app, screens and collector pass; the installer builds and the built app passes the screen test | yes |
+| 14 | Real clicks (Search Console) | not measured | not measured: needs the sign-in | |
+| 15 | AI visibility, 10 questions, 7 times | not measured | not measured: paid ($2.66 to $9.29), not approved | |
+
+**What these numbers do not say.** 40 searches in one country on one day are too few to prove that a score predicts a place on Google, and ours
+does not even go with it. The score counts what is wrong on a website. Google's own page about local results names relevance, distance and
+prominence.
+
+## 2. Who stands on Google's first page (40 searches for clinics in Amman)
+
+Serper, Jordan, 25 December 2026, 329 places. Kinds of websites sorted by rules and looked through by hand.
+
+| Who | All places | Places 1 to 3 | In 28 Arabic searches | In 12 English searches |
+| --- | --- | --- | --- | --- |
+| Directories and booking portals (Vezeeta 41, Tebcan 40, Rofancare 21) | 44% | 56% | 45% | 41% |
+| Websites of clinics | 23% | 18% | 16% | 40% |
+| Facebook and Instagram | 22% | 21% | 28% | 9% |
+| Hospitals | 5% | 4% | 3% | 9% |
+| Reference, universities, societies | 5% | 2% | 7% | 0% |
+
+- On 9 of the 40 searches no clinic website stands on the first page, on 15 one stands among the first three.
+- In the three searches about prices clinic websites hold 11 of 27 places.
+- In the Arabic searches 31 of the 32 clinic pages that could be read are in Arabic (the other one is mixed). In the English ones all 38 are in
+  English. Seven more could not be saved or hold no text without JavaScript.
+- 64 of 74 clinic pages name the city, a part of it or the country in their title. The other ten stand at place 3 to 9.
+- With the location set to Amman five repeated searches showed mostly the same websites (30 of 35).
+
+What the app does with it: winnability counts the places that a small business could take; a missing Arabic version is a high finding now
+(it was medium); a missing city in the title stays a low one.
+
+## 3. Found in Phase 4 and repaired
+
+| What | How it was found | What it did |
+| --- | --- | --- |
+| The Content editor lost the text of page builders (boxes named "widget"), of pages inside one form and of plain divs | 144 saved pages from the first results | Pages of competitors were left out of the guidelines, and your own page looked empty |
+| Winnability from the difficulty of the top 10 still said GO 40 times | the 40 real answers | A GO that means nothing |
+| The search service sends no map box, no "People also ask" and no related searches any more | 45 real answers, none holds one | "Google showed no map box" would have stood in reports. The Top 10 check now says "not sent" |
+| The rule for new weights would have taken a difference of 0.02 | the first real calibration | New weights now have to be better beyond chance |
+| 28 more mistakes, from a tester who tried to break the repairs: the opening of a page or the answers of a FAQ were not read, menus in plain boxes were; words were torn or joined; Amazon, Booking and brands counted as places a small shop can take; a client's website was not found with ar. in front | his own inputs, 144 saved pages and 40 saved searches | Each one is repaired and has a test |
+
+## 4. How it was measured
+
+- **Clinics never seen:** {UNSEEN_HOW}
+- **False findings:** every statement of both engines was mixed and judged by checkers who did not know which engine spoke, on the live page and
+  the saved code (the guide is the same as in Phase 2). Intervals are 95% (Wilson).
+- **Real problems:** one reviewer for each website wrote down up to 30 problems without any tool; another one compared both lists of findings,
+  again without names.
+- **Google:** 45 of the 2,500 free searches{EXTRA}. Results saved as they came.
+- Not reachable from the laptop: Vezeeta and Tebcan refuse programs (HTTP 403), so 81 of the 329 places could not be compared by content; social
+  networks are not opened at all; one of the five clinics set aside is blocked by a filter of the internet provider.
