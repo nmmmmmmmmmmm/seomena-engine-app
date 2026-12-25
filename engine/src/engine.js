@@ -47,6 +47,8 @@ const Q_AR = /^(ما|ماذا|كيف|لماذا|لما|هل|متى|أين|اين
 const FAQ_WORD = /(الأسئلة|أسئلة|اسئلة|الاسئلة|أسئلتكم|اسئلتكم)\s+(الشائعة|شائعة|المتكررة|متكررة|المتداولة|متداولة|الأكثر|أكثر|[تي]طرح\p{L}*|[تي]سأل\p{L}*|[تي]هم\p{L}*|المرضى|مرضانا|وأجوبة|واجوبة|و أجوبة|وإجابات|والإجابات)|سؤال وجواب|س و ?ج|\bfaqs?\b|frequently asked|(common|popular) questions|questions? (&|and) answers?|\bq ?& ?a\b/iu;
 const FAQ_PATH = /\/(faqs?|الأسئلة|اسئلة|أسئلة|الاسئلة)([/._-]|$)/i;
 const CONTACT_PATH = /\/(contact|اتصل|تواصل)/i;
+const WAITS = /BAILOUT_TO_CLIENT_SIDE_RENDERING|<!--\$\?-->/; // a part that Next.js or React fills in later
+const SOMETHING = 'video,iframe,form,input,textarea,select,canvas,object,embed,audio,table,[aria-busy=true],[style*=background-image],[data-bg],[data-background],[data-src],' + ['skeleton', 'loading', 'loader', 'spinner', 'placeholder', 'pulse', 'shimmer', 'elfsight', 'slider', 'swiper', 'carousel', 'gallery', 'instagram', 'widget-container'].map((c) => `[class*=${c}]`).join(',');
 const GENERIC_TITLE = /^(home( ?page)?|index|untitled|new page|page|welcome|الرئيسية|الصفحة الرئيسية|رئيسية|صفحة|بدون عنوان|أهلا وسهلا)$/i;
 const BLOG_PATH = /\/(blogs?|articles?|news|insights|tips|health-tips|advice|(?:ال)?مقالات|(?:ال)?مقالة|(?:ال)?مقال|(?:ال)?مدونة|مدونتنا|(?:ال)?نصائح|(?:ال)?[أا]خبار)(?:\.(?:html?|php|aspx?))?(\/|$|\?)/i;
 const BLOG_NAME = /^[^\p{L}\p{N}]*(?:(?:(?:our|the|health|medical|clinic) )?(?:blogs?|articles)|(?:\p{L}+ ){0,2}(?:ال)?(?:مدونة|مدونتنا|مقالات|مقالاتنا)(?: \p{L}+){0,3})[^\p{L}\p{N}]*$/iu;
@@ -396,6 +398,10 @@ function extractPage(doc, pageUrl, res, site) {
   for (const el of Array.from(root.querySelectorAll(noise))) el.remove();
   SeoGeo.spaced(root); const text = textOf(root);
   p.words = text ? text.split(' ').filter((w) => /[\p{L}\p{N}]/u.test(w)).length : 0;
+  // Made and never filled: a heading, perhaps a line and a button. A form, a frame, pictures, an address to write to, a link to another website, or a place that waits for a script is something.
+  const bareWords = p.words - Array.from(root.querySelectorAll('h1,h2,h3')).reduce((n, h) => n + textOf(h).split(' ').filter((w) => /[\p{L}\p{N}]/u.test(w)).length, 0);
+  p.empty = p.words > 0 && p.words <= 20 && bareWords <= 12 && !WAITS.test(res.body || '') && !root.querySelector(SOMETHING) && root.querySelectorAll('img,picture').length <= 1 && !/@|\d{4}/.test(text) && !Array.from(root.querySelectorAll('*')).some((e) => e.tagName.includes('-'))
+    && !Array.from(root.querySelectorAll('a[href]')).some((a) => { const to = cleanUrl(attr(a, 'href'), base); return !to || !sameSite(new URL(to).host, site.host); });
   const letters = (text.match(/\p{L}/gu) || []).length;
   const arabic = (text.match(/[\u0620-\u064A\u066E-\u06D3\u06FA-\u06FC]/g) || []).length;
   p.ar = letters ? Math.min(1, Math.round((arabic / letters) * 100) / 100) : 0;
@@ -795,6 +801,7 @@ export const RULES = {
   title_language: ['onpage', 'low', 'page', 1, 'Arabic pages with an English title ({x})', 'صفحات عربية بعنوان إنجليزي ({x})', 'Write the title in the language of the page. When the two do not match, Google may put another text above the result.', 'اكتبوا العنوان بلغة الصفحة نفسها. إذا اختلفا فقد تضع جوجل نصاً آخر فوق النتيجة.'],
   home_no_city: ['onpage', 'low', 'site', 1, 'Your city ({x}) is missing in the title of the {e}home page for the search results and in its main heading', 'اسم مدينتكم ({y}) غائب عن عنوان الصفحة الرئيسية{l} في نتائج البحث (title) وعن العبارة الكبيرة في أعلاها', 'The title is the line people see in Google and at the top of the browser window. Write into it: the service, {x}, and the name of the business. Google\'s guide calls the place a useful part of a title.', 'العنوان هو السطر الذي يظهر في نتائج جوجل وفي أعلى نافذة المتصفح. اكتبوا فيه الخدمة ثم {y} ثم الاسم. ويقول دليل جوجل إن ذكر المكان في العنوان مفيد.'],
   copied_pages: ['onpage', 'medium', 'page', 2, 'Pages with the same text under different titles ({x})', 'صفحات بالنص نفسه تحت عناوين مختلفة ({x})', 'Readers do not find what the title promises, and Google usually shows only one of several equal pages. Write a text for each title, or delete the pages you do not need.', 'لا يجد القارئ ما يعده به العنوان، وتعرض جوجل عادةً صفحة واحدة فقط من صفحات متطابقة. اكتبوا نصاً لكل عنوان، أو احذفوا الصفحات التي لا تحتاجونها.'],
+  empty_pages: ['onpage', 'medium', 'page', 2, 'Pages that are almost empty', 'صفحات شبه فارغة', 'A visitor finds a heading there and nothing more, and Google can count an empty page as an error. Put the content there, or take the page out of the menu and the sitemap.', 'يجد الزائر فيها عنواناً ولا شيء بعده، وقد تعدّ جوجل الصفحة الفارغة صفحة خطأ. أضيفوا المحتوى، أو احذفوا الصفحة من القائمة ومن ملف sitemap.'],
   desc_missing: ['onpage', 'low', 'page', 1, 'Pages without a meta description', 'صفحات بدون وصف (meta description)', 'Write one or two sentences that say what the page offers. Start with the home page and the services. It does not change the ranking; Google shows it when it fits the search better than the page text.', 'اكتبوا جملة أو جملتين توضحان ما تقدمه الصفحة، وابدؤوا بالرئيسية وصفحات الخدمات. لا يغيّر الوصف الترتيب، وتعرضه جوجل عندما يناسب البحث أكثر من نص الصفحة.'],
   desc_duplicate: ['onpage', 'low', 'page', 1, 'Pages whose description also stands on another page (meta description)', 'صفحات لها الوصف نفسه (meta description)', 'Write one or two sentences of its own for every page.', 'اكتبوا لكل صفحة جملة أو جملتين خاصتين بها.'],
   desc_length: ['onpage', 'info', 'page', 1, 'Meta descriptions that are very short or very long', 'أوصاف قصيرة جداً أو طويلة جداً', 'Google sets no length; it cuts the text by the width of the screen. Put the important words first.', 'لا تحدد جوجل طولاً للوصف، بل تقصّه حسب عرض الشاشة. ضعوا الكلمات المهمة أولاً.'],
@@ -1064,7 +1071,8 @@ function analyze(R, rawPages) {
   add('img_dims', pick((p) => p.imgs && p.noDims / p.imgs > 0.5));
   const noPic = pick((p) => !p.ogPic); if (pages.some((p) => p.og)) add('og_missing', noPic, {}, undefined, 'picture'); else add('og_missing', noPic);
   // content (shown, not scored)
-  add('thin_content', pages.filter((p) => !p.noindex && p.words < 300 && !isUtility(p)).map((p) => p.url));
+  const unfilled = pages.filter((p) => p.empty && p !== home && !p.noindex && !p.app && !p.shell && !second.has(p) && !isUtility(p)); add('empty_pages', urls(unfilled));
+  add('thin_content', pages.filter((p) => !p.noindex && p.words < 300 && !isUtility(p) && !unfilled.includes(p)).map((p) => p.url));
   // One page counts once, at the address its canonical tag names; the Arabic and the English version of a page are one page for the visitor.
   // Two pages are taken for one another's translation when their addresses are equal without the language part, or when they carry language tags.
   const once = (list) => new Map(list.filter((p) => !p.noindex && !second.has(p)).map((p) => [stemOf(p.canonical && !copies.has(p) && sameSite(hostIn(p), mine) ? keyOf(p.canonical) : me(p)), p])); const inAr = once(pages.filter((p) => p.ar > 0.5)); const inEn = once(pages.filter((p) => p.ar <= 0.5));

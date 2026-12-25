@@ -71,6 +71,15 @@ test('what checkers of the first reports found: numbers of pages, empty tags, an
   const pills = (h) => `<div style="position:absolute;left:-9999px"><a href="https://${h}/viagra">buy viagra online</a></div>`; const H = await auditOf({ '/': page({ body: text(60) + pills('one.example.com') }), '/a/': page({ title: 'زراعة', body: text(60, 'زرع') + pills('two.example.com') }) }); assert.match(of(H, 'hacked').vars.x, /one\.example\.com · two\.example\.com/);
 });
 
+// 25 Dec 2026: two blogs without an article, a booking page with nothing to book, three pages of a gallery and of services that hold only their heading.
+test('pages that are almost empty; a form, pictures, an address to write to or a place that waits for a script is something', async () => {
+  const bare = (body, title = 'المدونة') => page({ title, body }).replace(/<h1>.*?<\/h1>/, `<h1>${title}</h1>`); const full = Object.fromEntries(['a', 'b', 'c'].map((x) => [`/${x}/`, page({ title: `خدمة ${x}`, body: `<p>${words(80)}</p>` })])); const run = async (body, o = {}) => of(await auditOf({ ...full, '/': page({ body: '<a href="/x/">x</a>' }), '/x/': { h: bare(body, o.title), status: 200, headers: { 'content-type': 'text/html' } } }), 'empty_pages');
+  for (const body of ['', '<p>No posts yet, check back soon.</p>', '<a href="/book/">احجز موعدك</a>', '<img src="/line.png" alt=""><p>Next Previous</p>']) { const i = await run(body); assert.ok(i, body); assert.deepEqual([i.sev, i.count, i.examples], ['medium', 1, [O + '/x/']]); }
+  for (const body of ['<form><input name="q"></form>', '<img src="/1.jpg"><img src="/2.jpg">', '<p>أرسلوا السيرة الذاتية إلى hr@clinic.example</p>', '<p>065001234</p>', '<a href="https://zoom.example/j/1">Join</a>', '<div class="posts-skeleton"></div>', '<div class="swiper"></div>', '<iframe src="https://maps.example/"></iframe>', '<sb-feed></sb-feed>', '<!--$?--><template id="B:0"></template>', '<div style="background-image:url(/a.jpg)"></div>', `<p>${words(14)}</p>`]) assert.equal(await run(body), undefined, body);
+  assert.equal(await run('', { title: 'اتصل بنا' }), undefined, 'a contact page'); const R = await auditOf({ ...full, '/x/': bare('') }); assert.equal(of(R, 'empty_pages'), undefined, 'no page leads there');
+  const both = await auditOf({ ...full, '/': page({ body: '<a href="/x/">x</a>' }), '/x/': bare('') }); assert.ok(!(of(both, 'thin_content') || { examples: [] }).examples.includes(O + '/x/'), 'told once');
+});
+
 test('pages with the same text under different titles; lists, second addresses and branches with a text of their own are none', async () => {
   const text = words(160); const other = words(160, 'الجراحة'); const run = (r) => auditOf(r).then((R) => of(R, 'copied_pages'));
   const hit = await run({ '/a/': page({ title: 'علاج التعب', body: `<p>${text}</p>` }), '/b/': page({ title: 'فحص السرطان', body: `<p>${text}</p>` }), '/c/': page({ title: 'تخفيف التوتر', body: `<p>${other}</p>` }) }); assert.deepEqual([hit.sev, hit.count, hit.vars.x, hit.examples.length], ['medium', 2, 2, 1]); assert.match(hit.examples[0], /\/b\/ {2}= {2}.*\/a\/$/);

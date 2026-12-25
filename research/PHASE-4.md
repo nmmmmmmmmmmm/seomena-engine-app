@@ -58,6 +58,8 @@ What the app does with it: winnability counts the places that a small business c
 | Winnability from the difficulty of the top 10 still said GO 40 times | the 40 real answers | A GO that means nothing |
 | The search service sends no map box, no "People also ask" and no related searches any more | 45 real answers, none holds one | "Google showed no map box" would have stood in reports. The Top 10 check now says "not sent" |
 | The rule for new weights would have taken a difference of 0.02 | the first real calibration | New weights now have to be better beyond chance |
+| On a website with more than 40 pages the check followed the order of the sitemap: next to nothing of the second language, or 28 articles and no service page | comparing the pages it had read with the problems people found on the four unseen clinics; 17 of 28 clinics have more than 40 pages, on 6 of them a language was missing | Real problems stayed unseen. Languages and kinds of pages take turns now |
+| Pages that are almost empty were only "short pages", a note without points | the only two problems that the reviewers of the unseen clinics called blocking | Now a finding of its own. It names 3 pages on 28 websites, and all three are empty in a browser too |
 | 28 more mistakes, from a tester who tried to break the repairs: the opening of a page or the answers of a FAQ were not read, menus in plain boxes were; words were torn or joined; Amazon, Booking and brands counted as places a small shop can take; a client's website was not found with ar. in front | his own inputs, 144 saved pages and 40 saved searches | Each one is repaired and has a test |
 
 ## 4. How it was measured

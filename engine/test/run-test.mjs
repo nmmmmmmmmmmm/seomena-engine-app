@@ -15,7 +15,7 @@ const routes = {
   '/': ['text/html', page({ title: 'عيادة النور للعلاج الطبيعي في عمان | جلسات وتأهيل', desc: 'عيادة النور للعلاج الطبيعي في عمان: جلسات تأهيل بعد الإصابات والعمليات، علاج آلام الظهر والرقبة، ومواعيد سريعة في مرج الحمام.', h1: ['عيادة النور للعلاج الطبيعي'],
     head: ld({ '@context': 'https://schema.org', '@type': 'MedicalClinic', name: 'عيادة النور', telephone: '+962791234567', address: { '@type': 'PostalAddress', addressLocality: 'Amman' } }),
     body: `<script src="/js-private/app.js"></script><p>${arText(30)}</p><img src="/a.jpg"><img src="/b.jpg" alt=""><img src="/c.jpg" alt="غرفة العلاج" width="400" height="300"><a href="tel:0791234567">اتصل</a> <a href="/blog/first-visit/">مقال</a> <a href="/missing-page/">رابط معطل</a> <a href="/old-page">صفحة قديمة</a> <a href="/old-offer">عرض قديم</a> <a href="https://example.org/">خارجي</a> <a href="/private/x/">خاص</a>` })],
-  '/services/': ['text/html', page({ title: 'من نحن | عيادة النور', h1: ['خدماتنا', 'خدمات أخرى'], body: '<p>نقدم جلسات علاج طبيعي وتأهيل.</p>' })],
+  '/services/': ['text/html', page({ title: 'من نحن | عيادة النور', h1: ['خدماتنا', 'خدمات أخرى'], body: '<p>نقدم جلسات علاج طبيعي وتأهيل بعد الإصابات والعمليات، ونضع لكل مراجع خطة تناسب حالته ونتابعها معه حتى يعود إلى نشاطه.</p>' })],
   '/about/': ['text/html', page({ lang: 'en', title: 'من نحن | عيادة النور', desc: 'قصير', h1: ['من نحن'], head: '<meta name="robots" content="noindex,follow">', body: `<p>${arText(8)}</p>` })],
   '/contact/': ['text/html', page({ viewport: false, title: 'تواصل معنا | عيادة النور للعلاج الطبيعي في عمان', desc: 'تواصل مع عيادة النور للعلاج الطبيعي في عمان عبر الهاتف أو واتساب، واحجز موعدك بسهولة في فرعنا في مرج الحمام اليوم.', h1: ['تواصل معنا'],
     body: '<iframe src="https://www.google.com/maps/embed?pb=xyz"></iframe><a href="https://wa.me/962799999999">واتساب</a> <a href="/services">الخدمات</a>' })],
@@ -38,7 +38,7 @@ const R = await runAudit({ url: O + '/', maxPages: 20, psi: false, delay: 0 }, e
 server.close();
 
 const ids = new Set(R.issues.map((i) => i.id));
-const expect = { yes: ['not_https', 'ai_bots_blocked', 'title_duplicate', 'desc_missing', 'h1_multiple', 'thin_content', 'noindex', 'lang_mismatch', 'no_viewport', 'img_alt', 'schema_incomplete', 'no_sameas', 'broken_links', 'redirect_links', 'no_author', 'few_pages', 'no_llms', 'orphan_pages', 'resources_blocked'],
+const expect = { yes: ['not_https', 'ai_bots_blocked', 'title_duplicate', 'desc_missing', 'h1_multiple', 'empty_pages', 'thin_content', 'noindex', 'lang_mismatch', 'no_viewport', 'img_alt', 'schema_incomplete', 'no_sameas', 'broken_links', 'redirect_links', 'no_author', 'few_pages', 'no_llms', 'orphan_pages', 'resources_blocked'],
   no: ['no_blog', 'no_hreflang', 'slow_server', 'pages_unchecked', 'no_whatsapp', 'no_tel', 'no_map', 'no_faq', 'sitemap_missing', 'robots_missing', 'soft_404', 'robots_blocks_all'] };
 let fail = 0;
 for (const id of expect.yes) if (!ids.has(id)) { fail++; console.log('MISSING expected issue:', id); }
