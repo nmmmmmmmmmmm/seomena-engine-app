@@ -29,11 +29,12 @@ What stayed as it was: the stack, the security settings (`contextIsolation`, `sa
 
 Three testers who wrote none of the code tried to prove the engine wrong with made-up and recorded websites: 51, 54 and 42 defects. Every one that was repaired has a
 test (`engine/test/accuracy-test.mjs`, `rules-test.mjs`, `site-test.mjs`, `facts-test.mjs`, `round3-test.mjs`). Two more checkers read the five short reports the way an owner would, beside the live websites
-(`final-check-test.mjs`). Kept on purpose: two short pages with the same 95 words are not
+(`final-check-test.mjs`). A fourth tester worked on the repairs of Phase 4 (page reader, winnability, map results, weights) in three rounds: 28, 14 and 12
+points; tests in `content-test.mjs`, `serp-test.mjs` and `test/unit`. Kept on purpose: two short pages with the same 95 words are not
 told, an alt text like "icon-tooth-white" passes, and a counter whose figure stands only in a script is not seen.
 
-State on 25 December 2026, run from a clean copy of the branch on Linux: 175 engine tests, 177 unit tests, the four older engine scripts and both app-screen runs
-(`npm test`) pass. Not run yet on Windows. `npm audit` names `domutils` inside `linkedom` (very deeply nested pages can cost much time). Tried: a page with 100,000
+State on 25 December 2026, 20:45 Kaunas, run from a clean copy of the branch on Linux: 191 engine tests, 180 unit tests, the four older engine scripts, the app screens and
+the collector (`npm test`) pass. On Windows all of them passed in the morning of that day, and the installer was built; the repairs of the afternoon have run on Linux only. `npm audit` names `domutils` inside `linkedom` (very deeply nested pages can cost much time). Tried: a page with 100,000
 nested elements took 18 seconds and broke nothing. There is no newer `linkedom` without it.
 
 ## Tools of the measurement (not part of the app)
