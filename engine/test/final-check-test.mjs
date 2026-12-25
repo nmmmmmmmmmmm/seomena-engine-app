@@ -73,6 +73,11 @@ test('numbers in the head: a page of the sitemap once, a page that shows an erro
   assert.equal(R.sitemap.urls, 5); assert.equal(R.crawl.opened, 4); assert.equal(of(R, 'pages_error').of, undefined, 'counted among other pages than those that opened');
 });
 
+test('pictures: the one with a security code is not told as a picture without a text (the only false alarm of the third blind check)', async () => {
+  const code = '<img class="mw-captcha-img" src="/api/captcha?w=100&h=60&uid=1">'; assert.equal(of(await auditOf(four((u, i) => ({ body: i === 1 ? code : '' }))), 'img_alt'), undefined); assert.match(of(await auditOf(four((u, i) => ({ body: i === 1 ? code + '<img src="/clinic.jpg">' : '' }))), 'img_alt').en, /at least 1$/);
+  const two = of(await auditOf({ '/a/': page({ title: 'أ', body: '<p>Lorem ipsum dolor sit amet</p>' }), '/b/': page({ title: 'ب', body: '<p>هاتف 123-456-7890</p>' }) }), 'leftovers'); assert.equal(two.vars.x, 'Lorem ipsum · 123-456-7890', 'different samples are both named');
+});
+
 test('what to repair first: between nearly equal points the title comes before the plumbing', () => {
   const i = (id, cat, sev, share = 1, scope = 'page') => ({ id, cat, sev, scope, share, count: 1, effort: 1 }); const R = finalize({ issues: [i('links', 'tech', 'medium', 1, 'site'), i('title', 'onpage', 'medium', 0.6), i('small', 'onpage', 'medium', 0.05), i('big', 'tech', 'high', 0.1)], psi: null, geo: { pages: 0 } });
   assert.deepEqual(R.quickWins, ['big', 'title', 'links', 'small']);

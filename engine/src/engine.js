@@ -252,6 +252,7 @@ const APP_ROOT = '#root,#app,#__next,#__nuxt,#react-root,#main-app,#svelte,#q-ap
 function needsAlt(i) {
   if (/^(presentation|none)$/i.test(attr(i, 'role')) || attr(i, 'aria-hidden') === 'true') return false;
   if (+attr(i, 'width') === 1 || +attr(i, 'height') === 1 || /facebook\.com\/tr\?|\/pixel[.?/]/i.test(attr(i, 'src'))) return false; // counting pixels
+  if (/captcha/i.test(`${attr(i, 'src')} ${attr(i, 'id')} ${attr(i, 'class')}`)) return false; // the picture of a security code: its words must not stand in the code
   if (i.closest && (i.closest('noscript') || i.closest('[aria-hidden="true"]'))) return false; // the copy for browsers without JavaScript, and what screen readers are told to pass over
   if (!i.hasAttribute('alt')) return true;
   if (attr(i, 'alt').trim()) return false;
@@ -1046,7 +1047,7 @@ function analyze(R, rawPages) {
   const noAlt = new Set(pages.flatMap((p) => p._noAlt || [])).size; const fileAlt = new Set(pages.flatMap((p) => p._fileAlt || []));
   if (fileAlt.size) add('img_alt', pick((p) => p.noAlt > 0 || p._fileAlt.length), { x: new Set([...pages.flatMap((p) => p._noAlt || []), ...fileAlt]).size }, undefined, 'names'); else add('img_alt', pick((p) => p.noAlt > 0), { x: noAlt });
   const leftovers = pages.filter((p) => p.leftover && !second.has(p)); const holes = pages.filter((p) => p.hole && !second.has(p));
-  if (leftovers.length) add('leftovers', leftovers.map((p) => p.url), { x: leftovers[0].leftover }, leftovers.length >= 3 && leftovers.length * 10 >= pages.length - second.size ? 'medium' : undefined); else if (holes.length) add('leftovers', holes.map((p) => p.url), { x: holes[0].hole }, undefined, 'markup');
+  if (leftovers.length) add('leftovers', leftovers.map((p) => p.url), { x: [...new Set(leftovers.map((p) => p.leftover))].slice(0, 2).join(' · ') }, leftovers.length >= 3 && leftovers.length * 10 >= pages.length - second.size ? 'medium' : undefined); else if (holes.length) add('leftovers', holes.map((p) => p.url), { x: holes[0].hole }, undefined, 'markup');
   add('img_dims', pick((p) => p.imgs && p.noDims / p.imgs > 0.5));
   const noPic = pick((p) => !p.ogPic); if (pages.some((p) => p.og)) add('og_missing', noPic, {}, undefined, 'picture'); else add('og_missing', noPic);
   // content (shown, not scored)
