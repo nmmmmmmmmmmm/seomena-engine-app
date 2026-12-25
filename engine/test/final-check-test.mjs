@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { DOMParser } from 'linkedom';
 import { mapPins } from '../src/facts.js';
 import { finalize } from '../src/scoring.js';
+import { summarize } from '../src/engine.js';
 import { O, page, ld, auditOf, of, level } from './made-up-site.mjs';
 
 const doc = (h) => new DOMParser().parseFromString(`<!doctype html><html><head></head><body>${h}</body></html>`, 'text/html');
@@ -71,7 +72,7 @@ test('schema code with a slip: the slip is named', async () => {
 
 test('numbers in the head: a page of the sitemap once, a page that shows an error is no page', async () => {
   const map = { h: `<?xml version="1.0"?><urlset>${['', '/', '/a/', '/a', '/b/', '/c/', '/gone/'].map((p) => `<url><loc>${O}${p}</loc></url>`).join('')}</urlset>`, headers: { 'content-type': 'application/xml' } }; const R = await auditOf({ ...four(), '/sitemap.xml': map });
-  assert.equal(R.sitemap.urls, 5); assert.equal(R.crawl.opened, 4); assert.equal(of(R, 'pages_error').of, undefined, 'counted among other pages than those that opened');
+  assert.equal(R.sitemap.urls, 5); assert.equal(R.crawl.opened, 4); assert.equal(summarize(R).pages, 4, 'the screen of the app says the same number as the report'); assert.equal(of(R, 'pages_error').of, undefined, 'counted among other pages than those that opened');
 });
 
 test('pictures: the one with a security code is not told as a picture without a text (the only false alarm of the third blind check)', async () => {

@@ -1214,7 +1214,7 @@ export function applyPsi(R, psi) {
 
 export function summarize(R) {
   return {
-    site: R.site.final, grade: R.grade, scores: R.scores, points: R.points, small: R.small, cap: R.cap, reach: { limit: R.crawl.maxPages, all: R.crawl.complete }, scoring: R.scoring, critical: R.critical, coverage: R.coverage, pages: R.crawl.fetched, sitemapUrls: R.sitemap.urls, durationSec: R.durationSec,
+    site: R.site.final, grade: R.grade, scores: R.scores, points: R.points, small: R.small, cap: R.cap, reach: { limit: R.crawl.maxPages, all: R.crawl.complete }, scoring: R.scoring, critical: R.critical, coverage: R.coverage, pages: R.crawl.opened ?? R.crawl.fetched, sitemapUrls: R.sitemap.urls, durationSec: R.durationSec,
     psi: R.psi && !R.psi.error ? { performance: R.psi.performance, lcp: R.psi.lcp, cls: R.psi.cls, tbt: R.psi.tbt, seo: R.psi.seo } : R.psi,
     entity: R.entity, robots: R.robots, quickWins: R.quickWins, geo: R.geo,
     issues: R.issues.map((i) => ({ id: i.id, sev: i.sev, count: i.count, en: i.en })), stats: R.stats,
