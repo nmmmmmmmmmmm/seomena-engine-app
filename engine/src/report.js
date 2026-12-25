@@ -11,9 +11,9 @@ export function renderReport(R, opts = {}) {
     const codes = [];
     const keep = (html) => { codes.push(html); return '\u0000' + (codes.length - 1) + '\u0000'; }; const code = (m) => keep(`<code dir="ltr">${m}</code>`);
     let t = esc(s).replace(/&lt;.*?&gt;/g, code);
-    // In an Arabic sentence a piece of code, an address and a figure with a sign are read as one piece, from left to right: lang="ar", {title|escape}, [gallery], %%title%%, /ar/?p=1, 8+
+    // In an Arabic sentence a piece of code, an address and a figure with a sign are read as one piece, from left to right: lang="ar", {title|escape}, [gallery], %%title%%, /ar/?p=1, 8+, 123-456-7890
     if (rtl) t = t.replace(/[A-Za-z][\w:-]*=&quot;[^&\u0600-\u06ff]*&quot;|\{\{[^{}]{1,80}\}\}|\{%[^{}]{1,80}%\}|\{[A-Za-z_$][^{}\u0600-\u06ff]{0,80}\}|\[\/?[A-Za-z_][\w-]*(?:\s[^[\]]{0,80})?\]|%%[\w-]{2,40}%%|\bDisallow: \/|\btel:(?!\w)/g, code)
-      .replace(/https?:\/\/[^\s()«»،؛\u0000]+/g, (m) => keep(`<bdi dir="ltr">${m}</bdi>`)).replace(/(?<![\w.,\u0000])\d[\d.,]*\+/g, (m) => keep(`<bdi dir="ltr">${m}</bdi>`));
+      .replace(/https?:\/\/[^\s()«»،؛\u0000]+/g, (m) => keep(`<bdi dir="ltr">${m}</bdi>`)).replace(/(?<![\w.,\u0000])(?:\+|0)\d[\d -]{6,16}\d(?!\d)|(?<![\w.,\u0000])\d[\d.,]*(?:(?:[-–\/:]\d[\d.,]*)+\+?|\+)/g, (m) => keep(`<bdi dir="ltr">${m}</bdi>`));
     if (rtl) t = t.replace(/(?<![&#\w])[A-Za-z][A-Za-z0-9 ,.:_\/\-()+]*[A-Za-z0-9)]/g, (m) => { let after = ''; while (m.endsWith(')') && m.split(')').length > m.split('(').length) { m = m.slice(0, -1); after += ')'; } return `<bdi>${m}</bdi>${after}`; }); // a bracket that was opened before the English words stays with the Arabic text
     else t = t.replace(/[\u0621-\u064A][\u0621-\u0652\u0660-\u0669 .\-]*[\u0621-\u0652]/g, (m) => `<bdi>${m}</bdi>`);
     return t.replace(/\u0000(\d+)\u0000/g, (_, n) => codes[+n]);
