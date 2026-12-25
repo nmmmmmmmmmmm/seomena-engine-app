@@ -9,6 +9,7 @@ export const SERPER_URL = 'https://google.serper.dev/search';
 export const PLACES_URL = 'https://google.serper.dev/places';
 export const LOCATIONS = ['Amman, Amman Governorate, Jordan', 'Amman, Jordan', 'Jordan']; // first one Serper accepts
 export const SPARE = 5;
+export const LIMIT_ALL = 50; // every search of this project together: 40 first pages, 5 repeats with a location, and what is left for lost ones and the map results
 const NOT_SENT = /ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ENETUNREACH|EHOSTUNREACH|ENETDOWN|CONNECT_TIMEOUT|CERT|SSL|TLS/i; // the request never reached Serper
 
 export const serpFile = (n, repeat = false) => `serps/${String(n).padStart(2, '0')}${repeat ? '-amman' : ''}.json`;
@@ -74,9 +75,15 @@ export async function collectSerps({ plan, key, fetch: f, store, now = () => new
  */
 export async function collectPlaces({ key, fetch: f, store, now = () => new Date(), onLine = () => {} }) {
   if (!key) throw problem('No Serper key in the app.'); const asks = [{ q: 'دكتور اسنان عمان' }, { q: 'دكتور اسنان عمان', location: LOCATIONS[0] }, { q: 'مركز علاج طبيعي عمان', location: LOCATIONS[0] }];
-  const rows = store.has('places.json') ? store.readJson('places.json') : [];
-  for (const a of asks.slice(rows.length)) { const body = { gl: 'jo', hl: 'ar', ...a }; const answer = await askSerper(body, { key, fetch: f, url: PLACES_URL }); rows.push({ params: body, at: now().toISOString(), source: PLACES_URL, answer }); store.json('places.json', rows); onLine(`Places ${rows.length} of ${asks.length}: ${(answer.places || []).length} results`); }
-  return { asked: asks.length, saved: rows.length, credits: rows.reduce((s, r) => s + (Number(r.answer.credits) || 1), 0) };
+  const rows = store.has('places.json') ? store.readJson('places.json') : []; const paid = (r) => Number(r.answer.credits) || 1;
+  // These searches count against the same limit as the first pages (45 planned, 50 at most). What one of them costs is known only after the first answer.
+  const before = store.has('serps/usage.json') ? (({ credits = 0, answered = 0, lost = 0 }) => Math.max(credits, answered + lost))(store.readJson('serps/usage.json')) : 0; const limit = LIMIT_ALL;
+  for (const a of asks.slice(rows.length)) {
+    const spent = before + rows.reduce((s, r) => s + paid(r), 0); const next = rows.length ? paid(rows[rows.length - 1]) : 1;
+    if (spent + next > limit) { onLine(`Stopped before search ${rows.length + 1} of ${asks.length}: ${spent} free searches are used, one more here costs ${next}, and ${limit} is the limit.`); break; }
+    const body = { gl: 'jo', hl: 'ar', ...a }; const answer = await askSerper(body, { key, fetch: f, url: PLACES_URL }); rows.push({ params: body, at: now().toISOString(), source: PLACES_URL, answer }); store.json('places.json', rows); onLine(`Places ${rows.length} of ${asks.length}: ${(answer.places || []).length} results, ${paid(rows[rows.length - 1])} free search${paid(rows[rows.length - 1]) === 1 ? '' : 'es'}`);
+  }
+  return { asked: asks.length, saved: rows.length, credits: rows.reduce((s, r) => s + paid(r), 0), usedInAll: before + rows.reduce((s, r) => s + paid(r), 0) };
 }
 
 /** Searches that are still missing, without those that failed in two runs: they will not come. */

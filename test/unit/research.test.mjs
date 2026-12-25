@@ -10,7 +10,7 @@ import W from '../helpers/research-web.cjs';
 import { createStore, readBody } from '../../research/lib/store.mjs';
 import { siteOf } from '../../research/lib/host.mjs';
 import { createPolite, readRules, plainPath } from '../../research/lib/polite.mjs';
-import { collectSerps, missingSearches, readSerps, topOf } from '../../research/lib/serps.mjs';
+import { collectSerps, collectPlaces, missingSearches, readSerps, topOf, PLACES_URL } from '../../research/lib/serps.mjs';
 import { collectPages, readPages } from '../../research/lib/pages.mjs';
 import { siteTable, pickSites, kindOfSite, drawList } from '../../research/lib/sites.mjs';
 import { auditSite, collectAudits, collectSpeed, withoutTwins, recordingOf, CRAWL } from '../../research/lib/audits.mjs';
@@ -147,6 +147,18 @@ test('searches: the same request as the app, 45 in all, resumable, with a hard c
   const S2 = createStore(tmp()); S2.json('serps/usage.json', { answered: 45, lost: 0, credits: 45 }); const n = w.requests.length;
   await assert.rejects(collectSerps({ plan, key: KEY, fetch: w.fetch, store: S2, gapMs: 0, ...quiet }), /is the limit/); assert.equal(w.requests.length - n, 5);
   noKeys(dir, KEY);
+});
+
+test('the map results: three searches at the list of places, counted with the others, never past 50 in all, and not asked twice', async () => {
+  const asked = []; const answer = (credits) => async (url, o) => { asked.push([url, JSON.parse(o.body), o.headers['x-api-key']]); return new Response(JSON.stringify({ places: [{ title: 'A' }, { title: 'B' }], credits }), { status: 200 }); };
+  const S = createStore(tmp(), { secrets: [KEY] }); S.json('serps/usage.json', { answered: 45, lost: 0, credits: 45 }); const said = [];
+  const r = await collectPlaces({ key: KEY, fetch: answer(1), store: S, onLine: (l) => said.push(l) }); assert.deepEqual([r.saved, r.credits, r.usedInAll], [3, 3, 48]); assert.equal(asked.length, 3); assert.ok(asked.every(([url, body, key]) => url === PLACES_URL && body.gl === 'jo' && key === KEY)); assert.equal(asked.filter(([, b]) => b.location).length, 2);
+  await collectPlaces({ key: KEY, fetch: answer(1), store: S }); assert.equal(asked.length, 3, 'a second run asks nothing'); noKeys(S.path(), KEY);
+  // A dearer kind of search: after the first answer it is known, and the run stops before the limit is passed.
+  const D = createStore(tmp(), { secrets: [KEY] }); D.json('serps/usage.json', { answered: 45, lost: 0, credits: 45 }); const lines = []; const d = await collectPlaces({ key: KEY, fetch: answer(3), store: D, onLine: (l) => lines.push(l) });
+  assert.deepEqual([d.saved, d.usedInAll], [1, 48]); assert.match(lines.at(-1), /Stopped before search 2 of 3: 48 free searches are used, one more here costs 3, and 50 is the limit/);
+  const full = createStore(tmp(), { secrets: [KEY] }); full.json('serps/usage.json', { answered: 48, lost: 2, credits: 48 }); const n = asked.length; assert.equal((await collectPlaces({ key: KEY, fetch: answer(1), store: full })).saved, 0); assert.equal(asked.length, n, 'lost searches count too');
+  await assert.rejects(collectPlaces({ key: '', fetch: answer(1), store: S }), /No Serper key/);
 });
 
 test('searches: a search that was sent counts, also when no answer came, the file could not be saved or the program was killed', async () => {
