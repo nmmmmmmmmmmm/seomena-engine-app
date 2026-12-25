@@ -4,6 +4,7 @@ import { mkdirSync, writeFileSync, readFileSync, readdirSync, existsSync, statSy
 import { join, resolve, sep } from 'node:path';
 import { trackVisibility, ENGINES, currentModel } from '../../engine/src/visibility.js';
 import { renderVisibility } from '../../engine/src/report.js';
+import { isPlatform } from '../../engine/src/serp.js';
 import { InputError } from './validate.mjs';
 
 export const ENGINE_IDS = Object.keys(ENGINES);
@@ -27,7 +28,7 @@ export function cleanDomain(d) {
   if (!d) return '';
   d = d.replace(/^[a-z][a-z0-9+.-]*:\/\//, '').replace(/[/?#].*$/, '').replace(/^www\./, '').replace(/:\d+$/, '');
   if (!/^[\p{L}\p{N}-]+(\.[\p{L}\p{N}-]+)+$/u.test(d) || d.length > 253) throw new InputError('The domain is not valid. Use something like example.com.');
-  return d;
+  return isPlatform(d) ? '' : d; // facebook.com in an answer is not the clinic that has a page there
 }
 
 // Validates a config from the form or a saved file. Output is the engine's config format (also works with the CLI).
