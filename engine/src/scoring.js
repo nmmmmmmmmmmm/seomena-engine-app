@@ -32,7 +32,7 @@ export function overallOf(points, { without = [], small = {}, cap = 100 } = {}) 
 /** The most a score can be with these findings. Speed takes points only: it is one run of one page. */
 const capOf = (issues) => (issues.some((i) => i.sev === 'critical') ? CRITICAL_CAP : issues.some((i) => i.sev === 'high' && i.cat !== 'speed' && (i.scope !== 'page' || i.share >= 0.25)) ? SERIOUS_CAP : 100);
 
-/** Scores, order, grade and quick wins from R.issues and R.psi. */
+/** Scores, order, grade and the first five repairs from R.issues and R.psi. */
 export function finalize(R) {
   const ps = R.psi; const scores = {}; const points = {}; const small = {}; const timed = !!ps && !ps.error && ps.performance != null; const sum = (list) => Math.round(list.reduce((t, i) => t + penalty(i), 0) * 10) / 10;
   for (const c of PARTS) { const list = R.issues.filter((i) => i.cat === c); points[c] = sum(list); small[c] = sum(list.filter((i) => i.sev === 'low')); scores[c] = Math.max(0, Math.round(100 - points[c])); }
@@ -45,7 +45,8 @@ export function finalize(R) {
   const order = { critical: 0, high: 1, medium: 2, low: 3, info: 4 };
   R.issues.sort((a, b) => order[a.sev] - order[b.sev] || b.share - a.share || b.count - a.count);
   R.scores = scores; R.points = points; R.scoring = SCORING; R.grade = gradeOf(scores.overall);
-  R.quickWins = R.issues.filter((i) => i.sev !== 'info').map((i) => ({ id: i.id, v: penalty(i) / i.effort + (i.sev === 'critical' ? 100 : 0) })).sort((a, b) => b.v - a.v).slice(0, 5).map((x) => x.id);
+  // What to repair first: the serious before the small, then what costs the most points, then what is done quickest. (Until 2.1 the quickest repairs came first: a redirect stood before a missing title.)
+  R.quickWins = R.issues.filter((i) => i.sev !== 'info').sort((a, b) => order[a.sev] - order[b.sev] || penalty(b) - penalty(a) || a.effort - b.effort).slice(0, 5).map((x) => x.id);
   return R;
 }
 

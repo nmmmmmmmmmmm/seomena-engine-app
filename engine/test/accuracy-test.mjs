@@ -166,3 +166,9 @@ test('browser build: the one-file engine starts and audits a page', async () => 
     const report = readFileSync(join(out, readdirSync(out).find((f) => f.endsWith('-report.html'))), 'utf8'); assert.ok(report.includes('No XML sitemap at the usual addresses') && !report.includes('undefined')); rmSync(out, { recursive: true, force: true });
   }
 });
+
+test('the first repairs: the serious before the small, whatever is quicker', () => {
+  const i = (id, sev, scope, effort, share = 1) => ({ id, cat: 'tech', sev, scope, effort, share, count: 1, examples: [] });
+  const R = finalize({ issues: [i('redirect_links', 'low', 'site', 1), i('no_arabic', 'medium', 'site', 3), i('copied_pages', 'medium', 'page', 2, 0.1), i('hacked', 'critical', 'page', 2, 0.1), i('title_missing', 'high', 'page', 1, 0.5), i('og_missing', 'info', 'page', 1), i('broken_links', 'medium', 'site', 1)] });
+  assert.deepEqual(R.quickWins, ['hacked', 'title_missing', 'broken_links', 'no_arabic', 'copied_pages'], 'a redirect comes after all of them, and a note is no repair');
+});
