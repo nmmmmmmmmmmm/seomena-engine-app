@@ -6,6 +6,7 @@
 import { langOf } from '../../engine/src/text.js';
 
 export const SERPER_URL = 'https://google.serper.dev/search';
+export const PLACES_URL = 'https://google.serper.dev/places';
 export const LOCATIONS = ['Amman, Amman Governorate, Jordan', 'Amman, Jordan', 'Jordan']; // first one Serper accepts
 export const SPARE = 5;
 const NOT_SENT = /ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ENETUNREACH|EHOSTUNREACH|ENETDOWN|CONNECT_TIMEOUT|CERT|SSL|TLS/i; // the request never reached Serper
@@ -14,10 +15,10 @@ export const serpFile = (n, repeat = false) => `serps/${String(n).padStart(2, '0
 const problem = (message, more = {}) => Object.assign(new Error(message), more);
 
 /** One search. Throws with a short reason; the key is never part of it. sent = Serper may have charged it. */
-export async function askSerper(body, { key, fetch: f, timeoutMs = 30000 }) {
+export async function askSerper(body, { key, fetch: f, timeoutMs = 30000, url = SERPER_URL }) {
   const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), timeoutMs); const hide = (s) => String(s || '').split(key).join('[key]').slice(0, 160);
   let r; let text;
-  try { r = await f(SERPER_URL, { method: 'POST', headers: { 'x-api-key': key, 'content-type': 'application/json' }, body: JSON.stringify(body), signal: ctrl.signal }); text = await r.text(); }
+  try { r = await f(url, { method: 'POST', headers: { 'x-api-key': key, 'content-type': 'application/json' }, body: JSON.stringify(body), signal: ctrl.signal }); text = await r.text(); }
   catch (e) { const code = String((e.cause && (e.cause.code || e.cause.message)) || ''); throw problem(ctrl.signal.aborted ? 'no answer in 30 seconds' : hide(`${e.message || e}${code ? ` (${code})` : ''}`), { offline: NOT_SENT.test(code), sent: !NOT_SENT.test(code) }); }
   finally { clearTimeout(t); }
   let j = null; try { j = JSON.parse(text); } catch { /* not JSON */ }
@@ -65,6 +66,17 @@ export async function collectSerps({ plan, key, fetch: f, store, now = () => new
     await sleep(gapMs);
   }
   return { asked: jobs.length, saved: saved(), used: usage.answered + usage.lost, lost: usage.lost, credits: usage.credits, failed };
+}
+
+/**
+ * Three searches at Serper's list of places. Found on 25 Dec 2026: none of our 45 answers of /search holds "places" (Google's map box), "people also
+ * ask" or "related searches" any more, so an empty list there says nothing about Google. This shows what the other address sends for Jordan.
+ */
+export async function collectPlaces({ key, fetch: f, store, now = () => new Date(), onLine = () => {} }) {
+  if (!key) throw problem('No Serper key in the app.'); const asks = [{ q: 'دكتور اسنان عمان' }, { q: 'دكتور اسنان عمان', location: LOCATIONS[0] }, { q: 'مركز علاج طبيعي عمان', location: LOCATIONS[0] }];
+  const rows = store.has('places.json') ? store.readJson('places.json') : [];
+  for (const a of asks.slice(rows.length)) { const body = { gl: 'jo', hl: 'ar', ...a }; const answer = await askSerper(body, { key, fetch: f, url: PLACES_URL }); rows.push({ params: body, at: now().toISOString(), source: PLACES_URL, answer }); store.json('places.json', rows); onLine(`Places ${rows.length} of ${asks.length}: ${(answer.places || []).length} results`); }
+  return { asked: asks.length, saved: rows.length, credits: rows.reduce((s, r) => s + (Number(r.answer.credits) || 1), 0) };
 }
 
 /** Searches that are still missing, without those that failed in two runs: they will not come. */

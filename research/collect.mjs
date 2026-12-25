@@ -3,6 +3,7 @@
 // file is checked against them first (lib/store.mjs). The app's own folder is only read.
 // Start it with research/collect.cmd (Windows) or `npm run research`. It can be stopped and started again: it keeps what it has.
 //   --only=serps,strength,searchconsole,pages,audits,later,rendered   run some steps only
+//   --only=places       three searches at Serper's list of places (Google's map results), not part of a normal run
 //   --status            show which keys are saved and what is already collected, then stop
 //   --plan              what start.mjs asks the user about before a run: missing keys and the price of the paid part
 //   --plan --quiet      the same without a word: start.mjs looks again whether a key was saved in the meantime
@@ -19,7 +20,7 @@ import { openPageRank } from '../app/backend/strategy/wiki.mjs';
 import { VERSION as ENGINE } from '../engine/src/engine.js';
 import { createStore } from './lib/store.mjs';
 import { createPolite, isOnline, NO_INTERNET } from './lib/polite.mjs';
-import { collectSerps, missingSearches, readSerps, serpFile, topOf } from './lib/serps.mjs';
+import { collectPlaces, collectSerps, missingSearches, readSerps, serpFile, topOf } from './lib/serps.mjs';
 import { collectPages, readPages, countOf } from './lib/pages.mjs';
 import { hostOf } from './lib/host.mjs';
 import { siteTable, pickSites, drawList } from './lib/sites.mjs';
@@ -59,7 +60,7 @@ app.on('window-all-closed', () => {}); // hidden windows come and go; the progra
 const parents = [process.ppid, Number(process.env.SEOMENA_RESEARCH_PARENT)].filter((p) => p > 1); setInterval(() => { if (parents.some((p) => !isAlive(p))) { unlock(); app.exit(1); } }, 4000).unref();
 
 async function main() {
-  const unknown = only.filter((s) => !STEPS.includes(s)); if (unknown.length) { say(`Unknown step: ${unknown.join(', ')}. Steps: ${STEPS.join(', ')}.`); return 2; }
+  const unknown = only.filter((s) => ![...STEPS, 'places'].includes(s)); if (unknown.length) { say(`Unknown step: ${unknown.join(', ')}. Steps: ${STEPS.join(', ')}.`); return 2; }
   if (!existsSync(join(appDir, 'settings.json')) && !existsSync(join(appDir, 'keys.bin'))) { say('No settings of SEO MENA Engine on this computer. Install and open the app once, save the keys, then run this again.'); return 1; }
   const settings = createSettings({ dir: appDir, documents: app.getPath('documents'), safeStorage });
   const key = (n) => settings.getKey(n); const refresh = settings.getSecret('gscRefresh'); const clientId = settings.get().gscClientId || ''; const models = settings.get().models || {};
@@ -127,6 +128,8 @@ async function main() {
   const headers = { 'user-agent': UA };
 
   await step('serps', 'Google top 10 for every search (free Serper searches)', () => collectSerps({ plan, key: key('serper'), fetch: realFetch, store: work, gapMs: fast ? 0 : 500, onLine: line, ...pauses }), (r) => (r.failed.length ? `${r.failed.length} of ${r.asked} searches failed (${r.failed[0].reason})` : ''));
+
+  await step('places', 'Google\'s map results for three searches (free Serper searches)', async () => { const r = await collectPlaces({ key: key('serper'), fetch: realFetch, store: work, onLine: line }); put('places.json', () => out.json('places.json', work.readJson('places.json'))); return r; });
 
   await step('strength', 'how strong the ranking domains are (Open PageRank, free)', async () => {
     if (!key('opr')) { line('No Open PageRank key in the app: not measured.'); return { measured: false }; }
