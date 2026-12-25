@@ -350,7 +350,7 @@ function extractPage(doc, pageUrl, res, site) {
   // phone numbers a visitor can read or tap, and those of the business markup. Numbers inside scripts are no phone numbers.
   for (const el of Array.from(doc.querySelectorAll('script,style,template,noscript'))) el.remove();
   const shown = textOf(doc.body || html); for (const n of phonesInText(shown)) phones.add(n);
-  const quoted = Array.from(doc.querySelectorAll('code,pre,textarea,input,option')).map(textOf).filter(Boolean); const left = LEFTOVER.map((re) => (re.exec(p.title + ' \n ' + (p.desc || '') + ' \n ' + shown) || [])[0]).find((x) => x && !quoted.some((q) => q.includes(x))); if (left) p.leftover = left.slice(0, 60); else if (sc.hole) p.leftover = sc.hole.slice(0, 60);
+  const quoted = Array.from(doc.querySelectorAll('code,pre,textarea,input,option')).map(textOf).filter(Boolean); const left = LEFTOVER.map((re) => (re.exec(p.title + ' \n ' + (p.desc || '') + ' \n ' + shown) || [])[0]).find((x) => x && !quoted.some((q) => q.includes(x))); if (left) p.leftover = left.slice(0, 60); p.hole = sc.hole.slice(0, 60);
   p._cities = citiesIn(shown); p._arabicCode = ((res.body || '').match(/[\u0620-\u064A]/g) || []).length;
   // A star rating the code gives the business itself: Google shows no stars for it, and code must describe what visitors can see.
   const rated = sc.objs.find((o) => o.aggregateRating && typeof o.aggregateRating === 'object' && typesOf(o).some((t) => isLocalType(t) || ORG_TYPES.has(t)) && !(sc.foreign && sc.foreign.has(o))); if (rated) { const r = rated.aggregateRating; const v = String(r.ratingValue ?? '').trim(); if (v) { p.selfRating = v + (r.reviewCount || r.ratingCount ? ` / ${r.reviewCount || r.ratingCount}` : ''); p.ratingSeen = shown.includes(v) || shown.includes(v.replace(/\.0$/, '')); } }
@@ -755,7 +755,7 @@ export const RULES = {
   og_missing: ['onpage', 'info', 'page', 1, 'No share-preview tags (og:title / og:image)', 'لا توجد وسوم معاينة المشاركة (og:title / og:image)', 'Add Open Graph tags so WhatsApp and Facebook show a proper preview. They do not affect the search results.', 'أضف وسوم Open Graph لتظهر معاينة جيدة عند المشاركة في واتساب وفيسبوك. لا تؤثر على نتائج البحث.'],
   // content: shown, not scored. No source ties these to ranking; Google rules out a minimum length and a number of pages.
   thin_content: ['content', 'info', 'page', 3, 'Short pages (under 300 words)', 'صفحات قصيرة (أقل من 300 كلمة)', "Not a problem by itself: Google sets no minimum length. Check that the page answers what customers ask: who it's for, steps, prices, common questions.", 'ليست مشكلة بحد ذاتها: لا تحدد جوجل حداً أدنى للكلمات. تأكد أن الصفحة تجيب عما يسأله العملاء: لمن الخدمة، الخطوات، الأسعار، والأسئلة الشائعة.'],
-  few_pages: ['content', 'info', 'site', 3, 'Small site: {x} pages in one language that Google can show', 'موقع صغير: عدد الصفحات بلغة واحدة التي يمكن لجوجل عرضها {x}', 'More pages alone do not raise a site. Local search experts rate a page of its own for each service as the most useful step: check that every main service has one.', 'كثرة الصفحات وحدها لا ترفع الموقع. لكن خبراء البحث المحلي يعتبرون وجود صفحة خاصة لكل خدمة الخطوة الأكثر فائدة: تأكد أن لكل خدمة رئيسية صفحة.'],
+  few_pages: ['content', 'info', 'site', 3, 'Small site: {x} pages that Google can show, not counting translations', 'موقع صغير: عدد الصفحات التي يمكن لجوجل عرضها {x}، دون احتساب الترجمات', 'More pages alone do not raise a site. Local search experts rate a page of its own for each service as the most useful step: check that every main service has one.', 'كثرة الصفحات وحدها لا ترفع الموقع. لكن خبراء البحث المحلي يعتبرون وجود صفحة خاصة لكل خدمة الخطوة الأكثر فائدة: تأكد أن لكل خدمة رئيسية صفحة.'],
   no_blog: ['content', 'info', 'site', 3, 'No articles section (optional)', 'لا يوجد قسم مقالات (اختياري)', 'Optional. Write an article only when it answers a question your customers really ask.', 'اختياري. اكتب مقالاً فقط عندما يجيب عن سؤال يسأله عملاؤك فعلاً.'],
   // business details on the site. They describe the business to machines; Google's local ranking looks at the Google profile, distance and prominence.
   no_entity_schema: ['local', 'low', 'site', 1, 'No business schema (LocalBusiness / Organization)', 'لا يوجد ترميز Schema للنشاط التجاري', 'Add LocalBusiness schema (the closest type, e.g. MedicalClinic) with name, address, phone and hours. It makes the details readable for machines; Google says it does not raise the ranking.', 'أضف ترميز LocalBusiness (بالنوع الأدق مثل MedicalClinic) مع الاسم والعنوان والهاتف والساعات. يجعل البيانات مقروءة للآلات، وتقول جوجل إنه لا يرفع الترتيب.'],
@@ -814,6 +814,7 @@ const VARIANTS = {
   'sitemap_missing:away': ['The sitemap lists only addresses of another website ({x})', 'خريطة الموقع تذكر عناوين موقع آخر فقط ({x})', 'Create it again for this address (your SEO plugin does it once the address of the website is right in its settings), then send it in Google Search Console.', 'أنشئها من جديد لهذا العنوان (تفعل ذلك إضافة السيو بعد تصحيح عنوان الموقع في إعداداتها)، ثم أرسلها في Google Search Console.'],
   'sitemap_missing:empty': ['The sitemap is empty', 'خريطة الموقع فارغة', 'Let your SEO plugin create it again and check that it lists your pages.', 'اطلب من إضافة السيو إنشاءها من جديد وتأكد أنها تذكر صفحاتك.'],
   'no_hreflang:wrong': ['Language tags (hreflang) that Google cannot use', 'وسوم اللغة hreflang لا تستطيع جوجل استخدامها', 'Every page has to name itself and its version in the other language, each at an address of its own. These pages do not name themselves, or give both languages the same address.', 'يجب أن تذكر كل صفحة نفسها ونسختها باللغة الأخرى، ولكل نسخة عنوان خاص بها. هذه الصفحات لا تذكر نفسها، أو تعطي اللغتين العنوان نفسه.'],
+  'leftovers:markup': ['Template code stands in the schema markup where a value should be ({x})', 'في ترميز Schema كود من القالب مكان قيمة لم تُملأ ({x})', 'Look for it in the schema code (JSON-LD) of these pages: the template did not replace the field. Repair the template, or remove the field.', 'ابحث عنه في كود Schema (JSON-LD) لهذه الصفحات: لم يضع القالب القيمة مكان الحقل. أصلح القالب، أو احذف الحقل.'],
   'og_missing:picture': ['Pages without a preview picture for shared links (og:image)', 'صفحات بدون صورة معاينة عند مشاركة الرابط (og:image)', 'WhatsApp and Facebook take the picture beside a shared link from og:image. It does not affect the search results.', 'يأخذ واتساب وفيسبوك الصورة التي تظهر بجانب الرابط من og:image. لا يؤثر ذلك على نتائج البحث.'],
   'img_alt:names': ['Images without a useful alt text ({x}): none at all, or only the name of the file', 'صور بدون نص بديل مفيد ({x}): لا نص، أو اسم الملف فقط', RULES.img_alt[6], RULES.img_alt[7]],
   'self_rating:seen': ['The code gives your own business a star rating ({x})', 'الكود يعطي نشاطك تقييماً بالنجوم ({x})', 'Not a problem. Google shows no stars for a rating that a business gives itself, so it brings nothing.', 'ليست مشكلة. لا تعرض جوجل نجوماً لتقييم يعطيه النشاط لنفسه، فلا فائدة منه.'],
@@ -928,7 +929,7 @@ function analyze(R, rawPages) {
     const x = hostIn(abroad[0]); const forTests = /^(staging|stage|dev|develop|test|testing|demo|beta|old|new|preview|tmp|temp|sandbox|backup)\d*[.-]/.test(x);
     if (forTests || (abroad.length >= 3 && abroad.length * 2 >= pages.length)) add('canonical_cross', urls(abroad), { x, y: mine }, forTests ? 'high' : 'medium', 'sub');
   }
-  const twoTags = pages.filter((p) => p.canonicals > 1 && !p.noindex); if (twoTags.length) add('canonical_missing', urls(twoTags), {}, 'low', 'two'); else add('canonical_missing', pick((p) => !p.canonical && !p.noindex));
+  const twoTags = pages.filter((p) => p.canonicals > 1 && !p.noindex && !second.has(p)); if (twoTags.length) add('canonical_missing', urls(twoTags), {}, 'low', 'two'); else add('canonical_missing', pick((p) => !p.canonical && !p.noindex));
   const times = pages.map((p) => p.ms).filter((x) => x != null).sort((x, y) => x - y); const middle = times[Math.floor(times.length / 2)];
   if (times.length >= 5 && middle > 1800) addCount('slow_server', times.length, { x: (middle / 1000).toFixed(1), n: times.length });
   const active = pick((p) => p.mixedActive > 0); if (active.length) add('mixed_content', active); else add('mixed_content', pick((p) => p.mixed > 0), {}, 'low', 'media');
@@ -979,7 +980,8 @@ function analyze(R, rawPages) {
   add('h1_multiple', pick((p) => p.h1n > 1));
   const noAlt = new Set(pages.flatMap((p) => p._noAlt || [])).size; const fileAlt = new Set(pages.flatMap((p) => p._fileAlt || []));
   if (fileAlt.size) add('img_alt', pick((p) => p.noAlt > 0 || p._fileAlt.length), { x: new Set([...pages.flatMap((p) => p._noAlt || []), ...fileAlt]).size }, undefined, 'names'); else add('img_alt', pick((p) => p.noAlt > 0), { x: noAlt });
-  const leftovers = pages.filter((p) => p.leftover && !second.has(p)); if (leftovers.length) add('leftovers', leftovers.map((p) => p.url), { x: leftovers[0].leftover });
+  const leftovers = pages.filter((p) => p.leftover && !second.has(p)); const holes = pages.filter((p) => p.hole && !second.has(p));
+  if (leftovers.length) add('leftovers', leftovers.map((p) => p.url), { x: leftovers[0].leftover }); else if (holes.length) add('leftovers', holes.map((p) => p.url), { x: holes[0].hole }, undefined, 'markup');
   add('img_dims', pick((p) => p.imgs && p.noDims / p.imgs > 0.5));
   const noPic = pick((p) => !p.ogPic); if (pages.some((p) => p.og)) add('og_missing', noPic, {}, undefined, 'picture'); else add('og_missing', noPic);
   // content (shown, not scored)
@@ -1015,7 +1017,8 @@ function analyze(R, rawPages) {
   const away = pointIsOff(pages.flatMap((p) => p._points || []), pages.flatMap((p) => p._pins || [])); if (away != null) add('map_point', null, { x: away < 10 ? away.toFixed(1) : Math.round(away) });
   // The city: named in the text of the website, and missing where Google and the searcher look first. A clinic in Jordan without a page in Arabic: said only when
   // no button, language tag or address names an Arabic version we did not read, and the code holds no Arabic that a script could show.
-  const sells = !E.local && pages.some((p) => (p.schema || []).includes('Product') || (p._internal || []).some((u) => /\/(cart|checkout|basket|collections|products?)(\/|$)/i.test(new URL(u).pathname))); // an online shop sells to the whole country
+  const visited = /clinic|cent(?:er|re)|medical|dent|physio|therap|doctor|\bdr\b|hospital|salon|restaurant|studio|عياد|مركز|دكتور|طبيب|مستشفى|صالون|مطعم|مكتب/i.test(`${home.title || ''} ${(home._h1 || []).join(' ')}`); // people go there
+  const sells = !E.local && !visited && pages.some((p) => (p.schema || []).includes('Product') || (p._internal || []).some((u) => /\/(cart|checkout|basket|collections|products?)(\/|$)/i.test(new URL(u).pathname))); // an online shop sells to the whole country
   const city = cityOf(pages.map((p) => p._cities)); if (city && !sells && pages.includes(home) && home.title && !saysWhere(`${home.title} ${(home._h1 || []).join(' ')}`)) add('home_no_city', null, { x: city.en, y: city.ar });
   const arabicWay = (u) => /(^|[/_-])(ar|arabic)([/_-]|$|\.)|[?&](lang|language|locale|hl)=ar/i.test(safeDecode(new URL(u).pathname + new URL(u).search)) || /^(ar|arabic)\./i.test(new URL(u).host); const goneKeys = new Set(gone.map(keyOf)); const unreadWay = (u) => !at.has(keyOf(u)) && !goneKeys.has(keyOf(u));
   if (city && (R.crawl.complete || pages.length >= 8) && !pages.some((p) => p.ar >= 0.1 || p._arabicCode > 400 || (p.hreflang || []).some((c) => /^ar\b/.test(c)) || [...(p._switch || []), ...(p._internal || []).filter(arabicWay)].some(unreadWay))) siteWide('no_arabic', { x: city.en, y: city.ar });
@@ -1034,7 +1037,7 @@ function analyze(R, rawPages) {
   if (subs >= 10 && qs / subs < 0.1) add('few_questions');
   if (!R.llms) add('no_llms');
   // GEO — content pages only (150+ words, not contact/privacy, indexable)
-  const gp = pages.filter((p) => p.geo && p.geo.applicable && !p.noindex);
+  const gp = pages.filter((p) => p.geo && p.geo.applicable && !p.noindex && !second.has(p)); // the second address of a page is not another page
   const gpick = (f) => gp.filter(f).map((p) => p.url);
   add('geo_below_bar', gpick((p) => !p.geo.pass));
   add('geo_no_date', gpick((p) => isArticle(p) && !p.geo.m.machineDate && !p.geo.m.visibleDate));

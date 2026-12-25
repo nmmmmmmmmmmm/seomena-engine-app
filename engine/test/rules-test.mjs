@@ -257,6 +257,14 @@ test('words, dates and names: Arabic letters keep words apart', () => {
   const list = run(`<div class="posts"><article><h2>أ</h2><p>${words(30)}</p></article><article><h2>ب</h2><p>${words(30)}</p></article></div>`); assert.ok(list.m.words >= 62, 'a list of posts is read whole');
 });
 
+test('a source is named, spoken of, or neither; a paragraph with its translation counts in one language', () => {
+  const sourced = (t, nav = '') => run(`<nav>${nav}</nav><main><p>${t}</p></main>`).m.sourced;
+  for (const t of ['According to the American Dental Association, twice a day is enough.', 'Dr. Lina Haddad says that twice a day is enough.', 'Studies show that twice a day is enough.', 'Recent research links sugar to acne.', 'Research from Jordan University shows this.', 'المصدر: وزارة الصحة', 'أثبتت الدراسات وجود عوامل وراثية', 'لكن الأبحاث الحديثة تربط بين السكر وحب الشباب', 'يقول الدكتور سامر خوري إن العلاج بسيط']) assert.equal(sourced(t), true, t);
+  for (const t of ['We choose the areas according to individual anatomy.', 'Skin problems according to their type.', 'الحشو وحده لا يعالج المصدر.', 'عند تقرير إجراء عملية جراحية', 'كما يُقال في العيادة', 'We offer research-grade devices.']) assert.equal(sourced(t), false, t);
+  assert.equal(sourced('Our clinic opens at nine.', '<a href="/research">Research</a> <a href="/r">الأبحاث</a>'), false, 'a word in the menu');
+  const en = Array.from({ length: 70 }, (_, i) => 'word' + 'abcdefghij'[i % 10]).join(' '); assert.equal(run(`<main><p>${en} ${words(66)}</p></main>`).m.longParas, 0); assert.equal(run(`<main><p>${en} ${en}</p></main>`).m.longParas, 1);
+});
+
 test('images without measures: only those that can push the text down', async () => {
   const dims = async (img) => of(await auditOf({ '/a/': page({ title: 'زراعة', body: Array.from({ length: 4 }, (_, i) => img.replace('N', i)).join('') }) }), 'img_dims');
   assert.ok(await dims('<img src="/N.jpg" alt="صورة">')); assert.ok(await dims('<img src="/N.jpg" alt="صورة" style="max-width:100%;height:auto">'));
