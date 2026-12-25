@@ -53,8 +53,8 @@ test('findings: the false-alarm rate, per rule and corrected for the drawing; no
   assert.equal(F.all.k, 1); assert.equal(F.all.unclear, 1); assert.equal(F.all.n, 149); near(F.all.rate, 1 / 149, 1e-9); near(F.all.weighted, 1 / all.length, 0.001); assert.equal(F.rules[0].rule, 'once'); assert.equal(F.rules[0].fired, 1);
 });
 
-const words = (n, extra = '') => Array.from({ length: n }, (_, i) => `نشرح في العيادة خطوات علاج الاسنان ${extra} ومدة الجلسة رقم ${i + 1} وما يحتاجه المريض قبل الموعد.`).join('</p><p>'); // one paragraph each: the reader cuts a paragraph at 2,000 characters
-const html = (n, title, extra) => `<html lang="ar"><head><title>${title}</title></head><body><main><h1>${title}</h1><p>${words(n, extra)}</p><h2>كم السعر؟</h2><p>السعر 40 دينار. ${words(3, extra)}</p></main></body></html>`;
+const words = (n, extra = '', from = 1) => Array.from({ length: n }, (_, i) => `نشرح في العيادة خطوات علاج الاسنان ${extra} ومدة الجلسة رقم ${i + from} وما يحتاجه المريض قبل الموعد.`).join('</p><p>'); // each paragraph once: a paragraph that stands on a page twice is read once
+const html = (n, title, extra) => `<html lang="ar"><head><title>${title}</title></head><body><main><h1>${title}</h1><p>${words(n, extra)}</p><h2>كم السعر؟</h2><p>السعر 40 دينار. ${words(3, extra, 100)}</p></main></body></html>`;
 const serp = (n, q, urls, extra = {}) => ({ n, q, group: 'dental', set: n % 2 ? 'train' : 'test', at: '2026-12-23T10:00:00Z', params: {}, answer: { organic: urls.map((link, i) => ({ position: i + 1, link, title: `${q} ${i}` })), ...extra } });
 
 test('positions: a score that follows the order gives a positive rho; pages that could not be read are named', () => {

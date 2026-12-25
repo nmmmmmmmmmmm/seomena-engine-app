@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DOMParser } from 'linkedom';
 import * as T from '../src/text.js';
-import { readPage, readDraft, toDraftText, isQuestion } from '../src/page.js';
+import { readPage, readDraft, toDraftText, pageToDraft, isQuestion } from '../src/page.js';
 import { buildModel, mergeQuestions } from '../src/terms.js';
 import { scoreDraft, competitorScores, spearman, termTargets, combine, CONTENT_WEIGHTS } from '../src/score.js';
 import { templateQueries, fanoutCoverage, passagesOf } from '../src/fanout.js';
@@ -54,14 +54,76 @@ test('page: the ways real websites are built keep their text (page builders, one
   const menu = '<header><nav><ul><li>الرئيسية</li><li>اتصل بنا</li></ul></nav></header>'; const foot = '<footer>جميع الحقوق محفوظة</footer>';
   const widget = (t) => `<div class="elementor-element elementor-widget elementor-widget-text-editor"><div class="elementor-widget-container"><p>${t}</p></div></div>`;
   const elementor = read(`${menu}<main class="site-main">${[1, 2, 3, 4].map((i) => widget(`القسم ${i}: ${long(5)}`)).join('')}</main>${foot}`); assert.ok(elementor.words > 120, `page builder ${elementor.words}`); assert.ok(!/الرئيسية|محفوظة/.test(elementor.text));
-  const box = read(`${menu}<div class="content">${[1, 2, 3].map((i) => `<div class="widget gsc-heading"><h2>قسم ${i}</h2><ul><li>${long(6)}</li></ul></div>`).join('')}</div>${foot}`); assert.ok(box.words > 100, `boxes named widget ${box.words}`);
+  const box = read(`${menu}<div class="content">${[1, 2, 3].map((i) => `<div class="widget gsc-heading"><h2>قسم ${i}</h2><ul><li>${i}: ${long(6)}</li></ul></div>`).join('')}</div>${foot}`); assert.ok(box.words > 100, `boxes named widget ${box.words}`);
   const form = read(`<form id="aspnetForm" action="./"><input type="hidden" value="1">${menu}<div><h1>عن العيادة</h1><p>${long(30)}</p><form><label>الاسم</label><input></form><button>ارسل</button></div>${foot}</form>`); assert.ok(form.words > 150, `one form around the page ${form.words}`);
   const small = read(`<div><p>${long(30)}</p></div><form><p>املأ النموذج وسنتصل بك</p><select><option>اختر</option></select></form>`); assert.ok(!/النموذج|اختر/.test(small.text), 'a form that is a part of the page is dropped');
-  const divs = read(`${menu}<div class="wrap"><div class="card"><div>د. ${long(12)}</div><span>25 دينار</span></div><div class="card"><div>د. ${long(12)}</div></div></div>${foot}`); assert.ok(divs.words > 100, `plain divs ${divs.words}`); assert.ok(divs.hasPrice); assert.equal(divs.blocks[0].type, 'p');
+  const divs = read(`${menu}<div class="wrap"><div class="card"><div>د. ${long(12)}</div><span>25 دينار</span></div><div class="card"><div>د. ${long(12, 'تقويم الاسنان للاطفال بدون الم')}</div></div></div>${foot}`); assert.ok(divs.words > 100, `plain divs ${divs.words}`); assert.ok(divs.hasPrice); assert.equal(divs.blocks[0].type, 'p');
   const labels = read(`<div><p>${long(20)}</p><div><span>ليزر</span><span>بوتوكس</span><span>فيلر</span></div><h2><span>W</span><span>e</span>lcome</h2><div><span>12</span><span>سنة خبرة</span></div></div>`); assert.match(labels.text, /ليزر بوتوكس فيلر/); assert.match(labels.text, /Welcome/); assert.match(labels.text, /12 سنة خبرة/);
   const faq = read(`<main><p>${long(20)}</p><h3><button aria-expanded="false" aria-controls="a1">كم سعر الزراعة؟</button></h3><div id="a1" hidden><p>من 300 دينار</p></div><div hidden><p>نص لا يفتحه شيء</p></div></main>`); assert.ok(faq.questions.includes('كم سعر الزراعة؟')); assert.match(faq.text, /300 دينار/); assert.ok(!/لا يفتحه/.test(faq.text));
   const side = read(`<div id="wrap"><div class="post"><h1>x</h1><p>${long(40)}</p></div><div class="sidebar"><p>آخر المقالات</p></div><div class="main-menu"><a href="/a">قائمة</a></div><div class="cookie-notice">نستخدم ملفات تعريف الارتباط</div></div>`); assert.ok(!/المقالات|قائمة|تعريف الارتباط/.test(side.text)); assert.ok(side.words > 150);
   assert.equal(read('<div id="app"></div><script>render()</script>').words, 0, 'a page that only JavaScript fills stays empty');
+});
+
+// The second reading of the same 144 pages, 25 Dec 2026: 21 ways in which the first repair was wrong or not finished. Every line here is one of them, written new.
+const D = (body) => new DOMParser().parseFromString(`<!doctype html><html lang="ar"><head><title>t</title></head><body>${body}</body></html>`, 'text/html'); const R = (body) => readPage(D(body), 'https://x.example/');
+const W = (n, w) => Array.from({ length: n }, (_, i) => w + 'abcdefg'[i % 7]).join(' '); const count = (r, w) => (r.text.match(new RegExp(w, 'g')) || []).length; const show = (r) => r.blocks.map((b) => `${b.type}${b.level || ''}:${b.text}`).join(' | ');
+
+test('page: the whole text of a page and nothing beside it', () => {
+  const faq = R(`<div><article><h1>Price</h1><p>${W(300, 'post')}</p></article><section><h2>FAQ</h2><h3>How much is it?</h3><p>${W(200, 'answer')}</p></section></div>`); assert.equal(count(faq, 'answer'), 200); assert.equal(count(faq, 'post'), 300); assert.equal(faq.questions.length, 1);
+  const two = R(`<div><h1>Services</h1><p>${W(30, 'intro')}</p><article><h2>A</h2><p>${W(110, 'first')}</p></article><article><h2>B</h2><p>${W(95, 'second')}</p></article></div>`); assert.deepEqual(['intro', 'first', 'second'].map((w) => count(two, w)), [30, 110, 95]);
+  const beside = R(`<div class="content"><h1>Clinic</h1><p>${W(150, 'content')}</p></div><aside><article><p>${W(100, 'aside')}</p></article></aside>`); assert.deepEqual([count(beside, 'content'), count(beside, 'aside')], [150, 0]);
+  const opening = R(`<div class="page"><div class="hero"><h1>Clinic</h1><p>${W(40, 'intro')} from 25 JOD</p></div><div class="body"><p>${W(200, 'body')}</p></div></div>`); assert.equal(count(opening, 'intro'), 40); assert.ok(opening.hasPrice);
+  assert.equal(R(`<div class="post hentry"><h3 class="post-title">كيف تختار مكيف</h3><div class="post-body"><p>${W(200, 'body')}</p></div></div>`).headings.length, 1);
+  assert.equal(count(R(`<header><nav><ul>${Array.from({ length: 200 }, (_, i) => `<li><a href="/${i}">menu entry number${i}</a></li>`).join(' ')}</ul></nav></header><form action="./"><h1>Clinic</h1><p>${W(300, 'text')}</p></form>`), 'text'), 300, 'a big menu outside the form around the page');
+  assert.match(show(R(`<main><h1>x</h1><p>${W(60, 'text')}</p><section><header><h2>اسعار الزراعة</h2><p>تبدأ من 300 دينار</p></header><p>يشمل السعر الفحص</p></section></main>`)), /h2:اسعار الزراعة \| p:تبدأ من 300 دينار \| p:يشمل السعر الفحص/);
+  assert.match(show(R(`<header><h1>عيادة<br>الابتسامة</h1><p>زراعة الاسنان من 300 دينار</p></header><main><h2>خدماتنا</h2><p>${W(20, 'text')}</p></main>`)), /^h1:عيادة الابتسامة \| p:زراعة/);
+  const next = R(`<div id="__next"><template id="B:0"></template></div><div hidden id="S:0"><main><h1>Clinic</h1><p>${W(300, 'text')}</p></main></div>`); assert.equal(count(next, 'text'), 300, 'a part that a small script moves into the page');
+  const long = R(`<div class="post-body">${Array.from({ length: 12 }, (_, i) => W(60, `part${i}x`)).join('<br><br>')}</div>`); assert.deepEqual([long.words, long.paragraphs], [720, 12]);
+  assert.equal(R(`<div>${W(900, 'oneblock')}</div>`).words, 900, 'nothing is cut off after 2,000 characters');
+  const t = performance.now(); const deep = R(`${'<div>'.repeat(300)}${`<p>${W(30, 'deep')}</p>`.repeat(3)}${'</div>'.repeat(300)}`); assert.ok(deep.words >= 30 && performance.now() - t < 1500);
+});
+
+test('page: a name of a class decides only together with what the part is', () => {
+  const main = (b) => R(`<main><h1>x</h1><p>${W(120, 'text')}</p>${b}</main>`); const around = (part) => R(`${part}<div class="wrap"><h1>Clinic</h1><p>${W(200, 'text')}</p></div>`);
+  const menu = main(Array.from({ length: 8 }, (_, i) => `<div class="menu-item"><img src="/${i}.jpg" alt="a"><h3>منسف ${i}</h3><p>لحم بلدي ولبن جميد</p><span>${i + 3} دينار</span></div>`).join('')); assert.deepEqual([menu.headings.length, menu.images, menu.hasPrice], [8, 8, true], 'the dishes of a restaurant');
+  for (const id of ['social-media-management', 'ads-on-google', 'navigation-and-structure']) assert.equal(main(`<h2 id="${id}">Heading</h2><p>x y</p>`).headings.length, 1, id);
+  assert.equal(count(main(`<div class="tab-content" id="nav-tabContent"><div class="tab-pane active" id="nav-home"><p>${W(70, 'tab')}</p></div></div>`), 'tab'), 70); assert.ok(main('<div class="card"><h3>تنظيف</h3><div class="card-footer">السعر 25 دينار</div></div>').hasPrice);
+  assert.equal(count(R(`<div class="content-area no-sidebar"><h1>x</h1><p>${W(100, 'text')}</p></div>`), 'text'), 100); assert.equal(main([1, 2, 3, 4].map((i) => `<div class="col"><div class="footer">${W(20, `row${i}x`)}</div></div>`).join('')).words, 201);
+  const links = Array.from({ length: 30 }, (_, i) => `<a href="/${i}">foreign entry ${i}</a>`).join(' '); const say = (n) => `<p>${W(n, 'foreign')}</p>`;
+  for (const part of [`<div class="main-menu-container">${links}</div>`, `<div class="footer">${say(130)}</div>`, `<div id="sidebar">${say(80)}</div>`, `<div class="gdpr gdpr-banner">${say(70)}</div>`, `<div id="onetrust-consent-sdk">${say(70)}</div>`, `<div class="cc-window cc-banner">${say(70)}</div>`]) { const r = around(part); assert.deepEqual([count(r, 'foreign'), count(r, 'text')], [0, 200], part.slice(0, 50)); }
+  const foot = R(`<div class="a"><h1>x</h1><p>${W(120, 'text')}</p><div class="b"><ul><li><a href="/p">Phone book</a></li><li><a href="/j">Jobs</a></li></ul><p>© 2026 Clinic. All rights reserved.</p></div><div class="c"><p>Developed by <a href="https://a.example/">Someone</a></p></div></div>`); assert.equal(foot.words, 121, show(foot));
+  assert.match(main('<p>Copyright registration in Jordan takes two weeks.</p><p>Developed by Allergan and used for thirty years, Botox is a brand name that people know well.</p>').text, /two weeks[\s\S]*thirty years/, 'a page may write about copyright');
+});
+
+test('page: what a visitor does not see is not read, what opens with a click is', () => {
+  const main = (b) => R(`<main><h1>x</h1><p>${W(120, 'text')}</p>${b}</main>`); const none = 'style="display:none"';
+  for (const b of ['<video><source src="a.mp4">Your browser does not support the video tag.</video>', '<title>a title in the page</title>', `<span class="updated" ${none}>2018-08-06T13:06:13+03:00</span>`]) assert.equal(main(b).words, 121, b);
+  assert.equal(count(main(`<div ${none}><p>${'نص عربي طويل عن علاج الاسنان في العيادة '.repeat(12)}</p></div>`), 'عربي'), 0, 'the copy of the page in the other language'); assert.equal(count(main(`<div class="answer" ${none}><p>${W(30, 'closed')}</p></div>`), 'closed'), 30, 'a closed answer stays');
+  assert.equal(count(main(`<div class="for-phones"><p>${W(20, 'same')}</p></div><div class="for-computers"><p>${W(20, 'same')}</p></div>`), 'same'), 20, 'the copy for phones counts once');
+  assert.match(show(main('<h3><button aria-expanded="false" aria-controls="a1">كم سعر الزراعة؟</button></h3><div id="a1" aria-hidden="true"><p>من 300 دينار</p></div>')), /h3:كم سعر الزراعة؟ \| p:من 300 دينار/); assert.match(show(main('<button class="accordion">كم السعر؟</button><div class="panel"><p>من 300 دينار</p></div>')), /p:كم السعر؟ \| p:من 300 دينار/);
+  for (const img of ['<img src="/a.jpg" alt="a">', '<img class="skip-lazy" src="/a.jpg" alt="a">', '<button><img src="/a.jpg" alt="a"></button>', '<a class="image-popup" href="/a.jpg"><img src="/a.jpg" alt="a"></a>']) assert.equal(main(img).images, 1, img);
+  const empty = ['', ' \n ', '<!-- nothing -->'].map((h) => readPage(new DOMParser().parseFromString(h, 'text/html'), 'https://x.example/').words); assert.deepEqual(empty, [0, 0, 0]);
+});
+
+test('page: words are neither torn apart nor joined', () => {
+  for (const [html, text] of [
+    ['<h2><span>Consulta</span><span>nt Dermatologist</span></h2>', 'Consultant Dermatologist'], ['<h2><span>الاستشار</span><span>ات الطبية</span></h2>', 'الاستشارات الطبية'], ['<p>info@smile<wbr>clinic.example</p>', 'info@smileclinic.example'], ['<p>العناية و<a href="/a">المتابعة</a></p>', 'العناية والمتابعة'], ['<p>our <a href="/a">implant</a>s</p>', 'our implants'],
+    ['<h2>Best dentist in Amman<span>How to choose</span></h2>', 'Best dentist in Amman How to choose'], ['<div><strong>قبل الجلسة</strong>يستهدف الليزر</div>', 'قبل الجلسة يستهدف الليزر'], ['<ul><li>التأمين الصحي<a href="/x">شركات التأمين</a></li></ul>', 'التأمين الصحي شركات التأمين'], ['<ul><li>صورة شخصية<b>5</b></li></ul>', 'صورة شخصية 5'], ['<p><b>Welcome!</b><span>أهلاً وسهلاً</span></p>', 'Welcome! أهلاً وسهلاً'], ['<p><b>العشاء خفيف</b>قد يفيد</p>', 'العشاء خفيف قد يفيد'],
+  ]) { const r = R(`<main><h1>x</h1><p>${W(100, 'text')}</p>${html}</main>`); assert.equal(r.blocks.at(-1).text, text, html); }
+});
+
+test('page: labels are no paragraphs, a quote is one quote, Arabic digits are numbers, a chat link is no source', () => {
+  const card = (i) => `<div class="card"><div>د. أحمد ${i}</div><div>طب أسنان</div><div>25 دينار</div><div><a href="/b${i}">احجز الآن</a></div></div>`; const p = R(`<main><h1>x</h1><p>${W(60, 'text')}</p>${Array.from({ length: 12 }, (_, i) => card(i)).join('')}</main>`); assert.equal(p.paragraphs, 1, 'twelve cards with four labels each'); assert.ok(p.firstParagraph.startsWith('text'));
+  const q = R(`<main><h1>x</h1><p>${W(60, 'text')}</p><blockquote class="wp-block-quote"><p>ننصح بفحص الأسنان كل ستة أشهر</p><cite>د. أحمد</cite></blockquote></main>`); assert.equal(q.quotes, 1); assert.equal(q.blocks.at(-1).text, 'ننصح بفحص الأسنان كل ستة أشهر د. أحمد');
+  for (const t of ['السعر 25 دينار', 'السعر ٢٥ دينار', 'السعر 25.00 د.ا', 'السعر 25\u200F دينار']) { const r = readDraft({ text: `# x\n\n${t}` }); assert.deepEqual([r.hasPrice, r.numbers], [true, 1], JSON.stringify(t)); } assert.ok(isQuestion('تكلفة الزراعة في عمان؟\u200F'));
+  assert.equal(readDraft({ text: '# x\n\nاحجز عبر [واتساب](https://wa.me/1) أو [فيسبوك](https://facebook.com/x) أو [الموقع](https://www.google.com/maps/place/x).' }).sources, 0); assert.equal(readDraft({ text: '# x\n\n![صورة](https://cdn.example/a.jpg) [المنظمة](https://www.who.example/x)' }).sources, 1);
+  assert.equal(R(`<main><h1>x</h1><p>${W(60, 'text')} <a href="https://cdn.x.example/a.pdf">ملفنا</a> <a href="https://b.example/a.jpg">صورة</a> <a href="https://c.example/"><img src="/i.png" alt=""></a> <a href="https://d.example/study">study</a></p></main>`).links.sources, 1);
+});
+
+test('page: a page that is imported keeps its pictures, links and tables', () => {
+  const doc = D(`<main><h1>اسعار</h1><p>${W(60, 'text')}</p><img src="/a.jpg" alt="فني [1]"><p>المرجع: <a href="https://www.who.example/x (1)">المنظمة</a> و<a href="https://moh.example/y">الوزارة</a>، <a href="/book">احجز</a></p><a href="https://card.example/z"><div><h3>بطاقة</h3></div></a><table><tr><th>الخدمة</th><th>السعر</th></tr><tr><td>تنظيف</td><td>15 دينار</td></tr></table></main>`); const p = readPage(doc, 'https://x.example/a/'); const t = pageToDraft(doc, 'https://x.example/a/'); const d = readDraft({ text: t, url: 'https://x.example/a/' });
+  assert.deepEqual([d.images, d.imagesWithAlt, d.tables, d.words, d.headings.length, d.links.external, d.links.internal, d.sources], [p.images, 1, p.tables, p.words, p.headings.length, p.links.external, p.links.internal, p.sources], t);
+  assert.match(t, /!\[فني \(1\)\]\(https:\/\/x\.example\/a\.jpg\)/); assert.match(t, /و\[الوزارة\]\(https:\/\/moh\.example\/y\)/); assert.match(t, /### \[بطاقة\]\(https:\/\/card\.example\/z\)/); assert.match(t, /\| الخدمة \| السعر \|\n\|---\|---\|\n\| تنظيف \| 15 دينار \|/);
 });
 
 test('terms: guidelines from competitors, keyword first, boilerplate and off-topic pages ignored', () => {

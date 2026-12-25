@@ -55,6 +55,8 @@ test('content: import a page as a draft, export HTML, save and reopen a project'
   const html = Content.draftToHtml({ title: 'T', description: 'D', text: '# عنوان\n\nفقرة [رابط](https://a.jo/x).\n\n- بند 1\n- بند 2\n\n> اقتباس' });
   assert.ok(html.includes('dir="rtl"') && html.includes('<h1>عنوان</h1>') && html.includes('<a href="https://a.jo/x">رابط</a>') && html.includes('<li>بند 2</li>') && html.includes('<blockquote>'));
   assert.ok(!Content.draftToHtml({ text: '<script>alert(1)</script>' }).includes('<script>alert'));
+  assert.match(Content.draftToHtml({ text: 'قبل\n\n| الخدمة | السعر |\n|---|---|\n| تنظيف | 15 دينار |\n\nبعد' }), /<p>قبل<\/p>\n<table>\n<tr><th>الخدمة<\/th><th>السعر<\/th><\/tr>\n<tr><td>تنظيف<\/td><td>15 دينار<\/td><\/tr>\n<\/table>\n<p>بعد<\/p>/);
+  for (const body of ['', '  ', '<!-- nothing -->', '<div id="app"></div><script>render()</script>']) await assert.rejects(Content.importUrl('https://x.example/', { fetch: async (u) => ({ ok: true, status: 200, url: u, headers: new Headers({ 'content-type': 'text/html' }), text: async () => (/robots/.test(u) ? '' : body) }) }), /the page has no text/, body);
   const saved = Content.saveProject(tmp, { ...project, draft });
   assert.ok(existsSync(saved.file));
   const list = Content.listProjects(tmp); assert.equal(list.length, 1); assert.equal(list[0].keyword, KW);

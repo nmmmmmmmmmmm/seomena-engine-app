@@ -6,7 +6,7 @@ import { mkdirSync, writeFileSync, readFileSync, readdirSync, existsSync, statSy
 import { join, basename } from 'node:path';
 import { parseRobots, rulesFor, robotsAllowed } from '../../engine/src/engine.js';
 import { bodyText, wholePage } from '../../engine/src/decode.js';
-import { readPage, readDraft, toDraftText, finishPage } from '../../engine/src/page.js';
+import { readPage, readDraft, pageToDraft, finishPage } from '../../engine/src/page.js';
 import { buildModel } from '../../engine/src/terms.js';
 import { scoreDraft, competitorScores } from '../../engine/src/score.js';
 import { templateQueries, fanoutCoverage } from '../../engine/src/fanout.js';
@@ -15,6 +15,7 @@ import { createLlm } from './strategy/llm.mjs';
 
 export const UA = 'Mozilla/5.0 (compatible; SEOMENAEngine/2.1; +https://seo-mena.com/)';
 const parse = (h) => new DOMParser().parseFromString(wholePage(h), 'text/html');
+const NO_TEXT = 'the page has no text: it is empty, or only JavaScript fills it';
 const abortError = () => { const e = new Error('Cancelled'); e.name = 'AbortError'; return e; };
 
 async function get(url, { fetch: f, signal, timeout = 20000 }) {
@@ -82,7 +83,7 @@ export async function buildGuidelines({ keyword, urls, extraQuestions = [], fetc
     try {
       const { url, html } = await fetchHtml(list[i], { fetch: f, signal, robotsCache });
       const P = readPage(parse(html), url);
-      out[i] = P.words >= 80 ? { ok: true, page: P } : { ok: false, url: list[i], reason: `only ${P.words} words of main content` };
+      out[i] = P.words >= 80 ? { ok: true, page: P } : { ok: false, url: list[i], reason: P.words ? `only ${P.words} words of main content` : NO_TEXT };
     } catch (e) { if (e.name === 'AbortError') throw e; out[i] = { ok: false, url: list[i], reason: e.message }; }
     done++; onProgress({ line: `Read ${done}/${list.length}: ${list[i]} ${out[i].ok ? `(${out[i].page.words} words)` : `— skipped: ${out[i].reason}`}`, pct: Math.round((done / list.length) * 90) });
   };
@@ -117,8 +118,8 @@ export function fanoutProject(project, draft, { location = '' } = {}) {
 /** Import a live page as an editable draft (markdown-lite). */
 export async function importUrl(url, { fetch: f = fetch, signal = null } = {}) {
   const { url: final, html } = await fetchHtml(url, { fetch: f, signal });
-  const P = readPage(parse(html), final);
-  return { title: P.title, description: P.description, url: final, text: toDraftText(P), words: P.words };
+  const doc = parse(html); const P = readPage(doc, final); if (!P.words) throw new Error(NO_TEXT);
+  return { title: P.title, description: P.description, url: final, text: pageToDraft(doc, final), words: P.words };
 }
 
 // ---- AI helpers (Anthropic key from Settings) ----
@@ -176,15 +177,20 @@ export function loadProject(reportsDir, id) {
 export function draftToHtml({ title = '', description = '', text = '' }) {
   const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const inline = (s) => esc(s).replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, '<img src="$2" alt="$1">').replace(/\[([^\]]+)\]\((https?:[^)\s]+|\/[^)\s]*)\)/g, '<a href="$2">$1</a>').replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
-  const html = []; let list = false; let para = [];
-  const flush = () => { if (para.length) { html.push(`<p>${inline(para.join(' '))}</p>`); para = []; } };
+  const html = []; let list = false; let para = []; let rows = [];
+  const table = () => { // the line |---|---| under the first row makes that row the head of the table
+    if (!rows.length) return; const line = (r) => /^\|[\s:|-]+\|$/.test(r); const head = rows.length > 1 && line(rows[1]);
+    html.push(`<table>\n${rows.filter((r) => !line(r)).map((r, i) => `<tr>${r.slice(1, -1).split('|').map((c) => { const t = head && i === 0 ? 'th' : 'td'; return `<${t}>${inline(c.trim())}</${t}>`; }).join('')}</tr>`).join('\n')}\n</table>`); rows = [];
+  };
+  const flush = () => { if (para.length) { html.push(`<p>${inline(para.join(' '))}</p>`); para = []; } table(); };
   for (const raw of String(text).split('\n')) {
     const line = raw.trim(); let m;
     if (!line) { flush(); if (list) { html.push('</ul>'); list = false; } continue; }
     if ((m = line.match(/^(#{1,6})\s+(.*)$/))) { flush(); if (list) { html.push('</ul>'); list = false; } html.push(`<h${m[1].length}>${inline(m[2])}</h${m[1].length}>`); continue; }
     if ((m = line.match(/^([-*+•]|\d+[.)])\s+(.*)$/))) { flush(); if (!list) { html.push('<ul>'); list = true; } html.push(`<li>${inline(m[2])}</li>`); continue; }
     if ((m = line.match(/^>\s?(.*)$/))) { flush(); html.push(`<blockquote>${inline(m[1])}</blockquote>`); continue; }
-    para.push(line);
+    if (/^\|.*\|$/.test(line)) { if (para.length) flush(); if (list) { html.push('</ul>'); list = false; } rows.push(line); continue; }
+    table(); para.push(line);
   }
   flush(); if (list) html.push('</ul>');
   const ar = langOf(text) === 'ar';
