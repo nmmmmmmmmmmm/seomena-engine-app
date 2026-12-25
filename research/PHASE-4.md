@@ -17,9 +17,9 @@ because this folder is public.
 | 7 | Content Score and the place on Google (rho, 1 = goes together, 0 = nothing) | -0.27 (-0.56 to 0.03), only 12 searches could be compared | -0.02 (-0.22 to 0.19), 27 searches | **no.** The score goes with nothing. It stays a list of what a page lacks |
 | 8 | The 16-point checklist and the place on Google | -0.27 (-0.50 to -0.04) | -0.17 (-0.33 to -0.01), 23 searches | **no.** It has not been part of the score since 0.7.0, and this is the reason to leave it out |
 | 9 | Weights of the Content Score | today's | today's. Looked for on 17 searches, to be judged on 10 others: nothing better was found | **no.** The old weights stay |
-| 10 | Audit score and the best place on Google | {A_OLD} | {A_NEW} | {A_BETTER} |
-| 11 | Google's map results for the main searches | "Google showed no map box", for every search: the answer of the search service holds none any more | The first three places, from the address that still sends them; an answer without places is "not measured" | {MAP} |
-| 12 | Speed | not measured | {SPEED} | {SPEED_BETTER} |
+| 10 | Audit score and the best place on Google | not measured | not measured yet: the audits of 34 more clinics were running when the laptop went offline (25 December, 17:50) | |
+| 11 | Google's map results for the main searches | "Google showed no map box", for every search: the answer of the search service holds none any more | The first three places, from the address that still sends them; an answer without places is "not measured" | yes |
+| 12 | Speed | not measured | not measured yet: the audits of 34 more clinics were running when the laptop went offline (25 December, 17:50) | |
 | 13 | On Windows: tests and installer | not run | engine, app, screens and collector pass; the installer builds and the built app passes the screen test | yes |
 | 14 | Real clicks (Search Console) | not measured | not measured: needs the sign-in | |
 | 15 | AI visibility, 10 questions, 7 times | not measured | not measured: paid ($2.66 to $9.29), not approved | |
@@ -62,11 +62,11 @@ What the app does with it: winnability counts the places that a small business c
 
 ## 4. How it was measured
 
-- **Clinics never seen:** {UNSEEN_HOW}
+- **Clinics never seen:** five clinics were drawn by lot and set aside before the first repair; nobody opened them until the engine was finished. They were recorded on 25 December and both engines read the same recording. One of them could not be read: a filter of the internet provider blocks it.
 - **False findings:** every statement of both engines was mixed and judged by checkers who did not know which engine spoke, on the live page and
   the saved code (the guide is the same as in Phase 2). Intervals are 95% (Wilson).
 - **Real problems:** one reviewer for each website wrote down up to 30 problems without any tool; another one compared both lists of findings,
   again without names.
-- **Google:** 45 of the 2,500 free searches{EXTRA}. Results saved as they came.
+- **Google:** 45 of the 2,500 free searches. Results saved as they came.
 - Not reachable from the laptop: Vezeeta and Tebcan refuse programs (HTTP 403), so 81 of the 329 places could not be compared by content; social
   networks are not opened at all; one of the five clinics set aside is blocked by a filter of the internet provider.
