@@ -1,6 +1,7 @@
 // How the engine reads real websites (December 2026): websites it cannot read, addresses with "?", pages that need JavaScript, canonical
 // tags, robots.txt, redirects written into the page, and the counts behind the findings. Every case was found on a real clinic website in
 // Amman or by the tester of the accuracy project. No network: the websites are made up.
+import { groupOf, createTurns } from '../src/turns.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { gzipSync } from 'node:zlib';
@@ -124,6 +125,25 @@ test('second addresses of a page do not count again in the other findings; words
   const plain = (t, w) => page({ title: t, body: text(70, w) }).replace(/<h1>.*?<\/h1>/, ''); const about = plain('من نحن', 'خبر'); const R = await auditOf({ '/': page({ body: '<a href="/about">1</a> <a href="/about.html">2</a>' }), '/about': about, '/about.html': about }); assert.equal(of(R, 'address_twice').count, 1); assert.equal(of(R, 'h1_missing').count, 1);
   const soon = notTheSite({ status: 200, isHtml: true, body: '<title>عيادة قريبة منك</title><h1>عيادة قريباً من الدوار السابع</h1><p>زراعة الأسنان</p>', finalUrl: O + '/' }); assert.equal(soon, null, '«قريباً من» is a place, not "coming soon"');
   const blog = async (a) => !of(await auditOf({ '/': page({ body: a }) }), 'no_blog'); assert.deepEqual([await blog('<a href="/x">مدونة العيادة</a>'), await blog('<a href="/x">اقرأ مقالاتنا</a>'), await blog('<a href="/x">Our blog</a>'), await blog('<a href="/x">احجز موعدك</a>')], [true, true, true, false]);
+});
+
+// 25 Dec 2026: 17 of 28 clinic websites in Amman have more pages than one check reads. Read in the order of the sitemap, the check saw next to nothing of the second
+// language on six of them, and on one 28 articles but none of the empty service pages.
+test('more pages than one check reads: the languages and the kinds of pages take turns, main pages first', async () => {
+  const at = (u, file) => groupOf(`https://x.example${u}`, file); const key = (u, file) => at(u, file).key;
+  assert.deepEqual([key('/about/'), key('/ar/'), key('/ar/خدماتنا/'), key('/en/services/implants'), key('/ar-jo/services/implants/')], ['-|pages', 'ar|pages', 'ar|pages', 'en|folder services', 'ar|folder services']);
+  assert.deepEqual([key('/blog/a/'), key('/blog/'), key('/ar/المدونة/x/'), key('/2026/05/a/'), key('/category/news/'), key('/blog/page/2/'), key('/page/about/')], ['-|series blog', '-|pages', 'ar|series المدونة', '-|series 2026', '-|lists', '-|lists', '-|folder page']);
+  assert.deepEqual([key('/any-title/', 'https://x.example/post-sitemap.xml'), key('/any-title/', 'https://x.example/page-sitemap.xml'), key('/any-title/', 'https://x.example/product_cat-sitemap.xml'), key('/any-title/', 'https://x.example/postal-sitemap.xml')], ['-|series articles', '-|pages', '-|lists', '-|pages'], 'WordPress keeps articles at the first level and names them in a file of their own');
+  assert.ok(at('/about/').weight > at('/services/x/').weight && at('/services/x/').weight > at('/blog/x/').weight && at('/blog/x/').weight > at('/tag/x/').weight); assert.equal(at('/ru/about/').weight, at('/ar/about/').weight / 2); assert.equal(key('not an address'), '-|pages');
+  const T = createTurns(); const add = (n, f, first) => { for (let i = 1; i <= n; i++) T.add(`https://x.example${f(i)}`, first); }; add(60, (i) => `/post/article-${i}/`); add(20, (i) => `/page-${i}/`); add(20, (i) => `/ar/page-${i}/`); add(1, () => '/contact/', true); assert.equal(T.size, 101);
+  const got = Array.from({ length: 29 }, () => T.next().slice('https://x.example'.length)); assert.equal(got[0], '/contact/'); const n = (re) => got.filter((x) => re.test(x)).length; assert.deepEqual([n(/^\/page-/), n(/^\/ar\//), n(/^\/post\//)], [12, 12, 4]); assert.ok(got.indexOf('/page-1/') < got.indexOf('/page-2/'), 'within a group the order stays'); assert.equal(T.size, 72); while (T.size) T.next(); assert.equal(T.next(), null);
+  const old = createTurns({ turns: false }); for (const u of ['/a/', '/ar/b/', '/tag/c/']) old.add(`https://x.example${u}`); assert.equal(old.next(), 'https://x.example/a/'); assert.equal(old.next(), 'https://x.example/ar/b/', 'an old recording is played in the order it was made in');
+  const text = `<p>${words(120)}</p>`; const routes = Object.fromEntries([['/', page({ body: `${text}<a href="/one/">واحد</a><a href="/contact/">اتصل بنا</a>` })], ['/one/', page({ title: 'واحد', body: `${text}<a href="/two/">اثنان</a>` })], ['/two/', page({ title: 'اثنان', body: `${text}<a href="/post/a1/">مقال</a>` })], ['/contact/', page({ title: 'اتصل بنا', body: `${text}<a href="tel:+96265000000">اتصل</a>` })],
+    ...Array.from({ length: 30 }, (_, i) => [`/post/a${i}/`, page({ title: `مقال ${i}`, body: text })]), ...Array.from({ length: 10 }, (_, i) => [`/en/p${i}/`, page({ lang: 'en', title: `Page ${i}`, body: `<p>${'treatment of the knee in our clinic '.repeat(20)}</p>` })])]);
+  routes['/sitemap.xml'] = { h: `<urlset>${[...Object.keys(routes)].sort((a, b) => /post/.test(b) - /post/.test(a)).map((u) => `<url><loc>${O}${u}</loc></url>`).join('')}</urlset>`, status: 200, headers: { 'content-type': 'application/xml' } };
+  const R = await auditOf(routes, { maxPages: 16 }); const read = R.pages.map((p) => p.url.slice(O.length)); assert.equal(read[0], '/'); assert.ok(read.includes('/contact/') && read.includes('/two/')); assert.ok(read.filter((u) => /^\/en\//.test(u)).length >= 5 && read.filter((u) => /^\/post\//.test(u)).length <= 6, read.join(' ')); assert.equal(R.crawl.complete, false); assert.equal(R.crawl.turns, true);
+  assert.deepEqual(['/', '/one/', '/two/'].map((u) => R.pages.find((p) => p.url === O + u).depth), [0, 1, 2], 'clicks from the home page, whatever was read first'); assert.equal(R.pages.find((p) => /\/en\/p/.test(p.url)).depth, null, 'only in the sitemap');
+  const chain = Object.fromEntries(['/', '/n1/', '/n2/', '/n3/', '/n4/', '/n5/'].map((u, i, all) => [u, page({ title: `صفحة ${i}`, body: `${text}${all[i + 1] ? `<a href="${all[i + 1]}">التالي</a>` : ''}` })])); assert.equal(of(await auditOf(chain), 'deep_pages').count, 2); assert.equal(of(await auditOf(chain, { maxPages: 8 }), 'deep_pages'), undefined, 'a shorter way may lead over a page we did not read');
 });
 
 test('the contact page is read first, and without it nothing is called missing', async () => {

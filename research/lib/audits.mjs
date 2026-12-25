@@ -169,5 +169,6 @@ export function withoutTwins(sites, leads = new Map(), taken = []) {
 /** What replay.mjs needs to play a saved audit again. all = also the PageSpeed replies the engine did not ask for itself. */
 export function recordingOf(store, file, row, { all = false } = {}) {
   const psi = store.has(file('pagespeed.json.gz')) ? store.readGz(file('pagespeed.json.gz')) : [];
-  return { url: new URL('/', row.origin).href, records: store.readJsonl(file('answers.jsonl.gz')), psi: all ? psi : psi.slice(0, /^not measured/.test(row.speed) ? 0 : 1) };
+  const turns = store.has(file('result.json.gz')) && !!(store.readGz(file('result.json.gz')).crawl || {}).turns; // which pages it holds depends on the order of the engine that made it
+  return { url: new URL('/', row.origin).href, turns, records: store.readJsonl(file('answers.jsonl.gz')), psi: all ? psi : psi.slice(0, /^not measured/.test(row.speed) ? 0 : 1) };
 }

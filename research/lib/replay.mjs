@@ -44,13 +44,16 @@ export function createReplay(records, { psi = [] } = {}) {
   return { fetch: replayFetch, now: () => clock, missing };
 }
 
-/** Audit a recorded website with the engine as it is now, one website after another. missing = addresses this engine asked for that the recording does not have. */
-export async function replayAudit({ url, records, psi = [], maxPages = 40, run = runAudit }) {
+/**
+ * Audit a recorded website with the engine as it is now, one website after another. missing = addresses this engine asked for that the recording does not have.
+ * turns: was the recording made by an engine that lets the groups of pages take turns (engine/src/turns.js)? An older one holds the pages of the old order.
+ */
+export async function replayAudit({ url, records, psi = [], maxPages = 40, turns = false, run = runAudit }) {
   const R = createReplay(records, { psi }); const real = { fetch: globalThis.fetch, perf: globalThis.performance, now: Date.now };
   const then = Date.parse((records[0] || {}).at) || Date.now(); Date.now = () => then + R.now(); // so the age of a page is its age on the day of the recording
   globalThis.fetch = R.fetch; Object.defineProperty(globalThis, 'performance', { configurable: true, writable: true, value: { now: R.now } });
   try {
-    const result = await run({ url, maxPages, concurrency: 1, delay: 0, psi: psi.length > 0, psiKey: psi.length ? 'replay' : '' }, { runtime: 'node', parse: (h) => new DOMParser().parseFromString(h, 'text/html'), headers: { 'user-agent': UA } });
+    const result = await run({ url, maxPages, turns, concurrency: 1, delay: 0, psi: psi.length > 0, psiKey: psi.length ? 'replay' : '' }, { runtime: 'node', parse: (h) => new DOMParser().parseFromString(h, 'text/html'), headers: { 'user-agent': UA } });
     result.startedAt = new Date(then).toISOString(); // a report made from a recording carries the day the website was read
     return { result, missing: R.missing };
   } finally { globalThis.fetch = real.fetch; Date.now = real.now; Object.defineProperty(globalThis, 'performance', { configurable: true, writable: true, value: real.perf }); }

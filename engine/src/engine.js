@@ -6,6 +6,7 @@ import { bodyText, wholePage } from './decode.js';
 import { phoneOf, phonesInText } from './phone.js';
 import { cityOf, citiesIn, saysWhere, namesJordan, kmBetween, markupPoints, mapsOn, pointIsOff, oddPoint, counterFigures, isFileName, templateHole } from './facts.js';
 import { finalize } from './scoring.js';
+import { createTurns } from './turns.js';
 export { finalize, SEV_POINTS, SCORING, comparable, overallOf } from './scoring.js';
 export const VERSION = '2.2.0';
 
@@ -203,7 +204,7 @@ export function robotsAllowed(rules, path) {
 
 // ---------- sitemaps ----------
 async function readSitemaps(cands, guessed, env, cap = 3000) {
-  const urls = new Set(); const files = []; const queue = [...cands]; let tries = 0; let hreflang = false; const gone = []; const arabic = new Set();
+  const urls = new Set(); const from = new Map(); const files = []; const queue = [...cands]; let tries = 0; let hreflang = false; const gone = []; const arabic = new Set();
   while (queue.length && tries < 14) {
     const u = queue.shift(); tries++;
     const r = await fetchPage(u, env, { file: true });
@@ -211,11 +212,11 @@ async function readSitemaps(cands, guessed, env, cap = 3000) {
     files.push(u); if (/hreflang\s*=/i.test(r.body)) { hreflang = true; for (const m of r.body.matchAll(/<xhtml:link\b[^>]*>/gi)) { const to = /hreflang\s*=\s*["']ar\b/i.test(m[0]) && (/href\s*=\s*["']([^"']+)/i.exec(m[0].replace(/hreflang/gi, '')) || [])[1]; if (to && arabic.size < 50) arabic.add(to.replace(/&amp;/g, '&')); } }
     const locs = [...r.body.matchAll(/<loc>\s*(?:<!\[CDATA\[)?\s*([^<\]\s]+)\s*(?:\]\]>)?\s*<\/loc>/gi)].map((m) => m[1].replace(/&amp;/g, '&'));
     if (/<sitemapindex[\s>]/i.test(r.body)) locs.slice(0, 12).forEach((l) => queue.push(l));
-    else for (const l of locs) if (urls.size < cap) urls.add(l);
+    else for (const l of locs) if (urls.size < cap) { urls.add(l); if (!from.has(l)) from.set(l, u); }
     if (guessed && files.length === 1 && !/<sitemapindex[\s>]/i.test(r.body)) break; // first guessed sitemap is enough
     if (guessed && /<sitemapindex[\s>]/i.test(r.body)) { guessed = false; queue.splice(0, queue.length, ...locs.slice(0, 12)); }
   }
-  return { found: files.length > 0, files, urls: [...urls], hreflang, gone, arabic: [...arabic] };
+  return { found: files.length > 0, files, urls: [...urls], from, hreflang, gone, arabic: [...arabic] };
 }
 
 // ---------- structured data ----------
@@ -563,16 +564,16 @@ export async function runAudit(opts, env) {
     if (robotsAllowed(crawlRules, x.pathname + x.search)) return true;
     if (robotsAllowed(googleRules, x.pathname + x.search)) closedToUs.add(x.toString()); return false;
   };
-  const pages = []; const seen = new Set([keyOf(finalStart)]); const queue = [finalStart]; const depth = new Map([[finalStart, 0]]);
+  const pages = []; const seen = new Set([keyOf(finalStart)]); const inFile = new Map(); for (const [s, file] of sm.from) { try { inFile.set(keyOf(toSite(s)), file); } catch (e) { /* no address */ } } const waiting = createTurns({ fileOf: (u) => inFile.get(keyOf(u)) || '', turns: o.turns !== false });
   let sitemapAdded = false; let skipped = 0; const finals = new Set();
-  while (queue.length && pages.length < o.maxPages) {
-    const batch = queue.splice(0, Math.min(o.concurrency, o.maxPages - pages.length));
+  while ((!pages.length || waiting.size) && pages.length < o.maxPages) {
+    const batch = []; if (!pages.length) batch.push(finalStart); else while (waiting.size && batch.length < Math.min(o.concurrency, o.maxPages - pages.length)) batch.push(waiting.next());
     log('Crawling ' + (pages.length + 1) + '–' + (pages.length + batch.length) + ' of up to ' + o.maxPages);
     const fetched = await Promise.all(batch.map(async (url) => [url, url === finalStart ? home : await getPage(url)]));
     const results = [];
     stop();
     for (const [url, r] of fetched) {
-      const pg = { url, depth: depth.has(url) ? depth.get(url) : null, final: r.finalUrl, status: r.status, ms: r.ms, bytes: r.bytes || 0, redirected: url === finalStart ? false : r.redirected || r.finalUrl !== url, isHtml: r.isHtml };
+      const pg = { url, depth: null, final: r.finalUrl, status: r.status, ms: r.ms, bytes: r.bytes || 0, redirected: url === finalStart ? false : r.redirected || r.finalUrl !== url, isHtml: r.isHtml };
       if (r.error) pg.error = r.error;
       if (!sameSite(new URL(r.finalUrl).host, site.host)) pg.offsite = true;
       const fk = keyOf(r.finalUrl);
@@ -591,15 +592,19 @@ export async function runAudit(opts, env) {
         if (seen.has(k)) continue;
         seen.add(k);
         // The contact page is read right after the home page: phone, WhatsApp and map often stand only there.
-        if (okToCrawl(t, false)) { if (CONTACT_PATH.test(safeDecode(new URL(t).pathname))) queue.unshift(t); else queue.push(t); if (pg.depth != null) depth.set(t, pg.depth + 1); } else if (!SKIP_EXT.test(new URL(t).pathname)) skipped++;
+        if (okToCrawl(t, false)) waiting.add(t, CONTACT_PATH.test(safeDecode(new URL(t).pathname))); else if (!SKIP_EXT.test(new URL(t).pathname)) skipped++;
       }
     }
     if (!sitemapAdded) {
       sitemapAdded = true;
-      for (const s of sm.urls) { const t = toSite(s); const k = keyOf(t); if (!seen.has(k) && okToCrawl(t, true)) { seen.add(k); queue.push(t); } }
+      for (const s of sm.urls) { const t = toSite(s); const k = keyOf(t); if (!seen.has(k) && okToCrawl(t, true)) { seen.add(k); waiting.add(t); } }
     }
     if (o.delay) await sleep(o.delay);
   }
+  // How many clicks a page is away from the home page: the shortest way over the links we read, whatever the order of reading was.
+  const clicks = new Map([[keyOf(finalStart), 0]]); const read = new Map(pages.map((pg) => [keyOf(pg.url), pg]));
+  for (let layer = pages.slice(0, 1); layer.length;) { const next = []; for (const pg of layer) for (const l of pg._internal || []) { const k = keyOf(toSite(l)); if (clicks.has(k)) continue; clicks.set(k, clicks.get(keyOf(pg.url)) + 1); if (read.has(k)) next.push(read.get(k)); } layer = next; }
+  for (const pg of pages) pg.depth = clicks.get(keyOf(pg.url)) ?? null;
 
   // link check: internal links we did not crawl
   log('Checking internal links');
@@ -663,7 +668,7 @@ export async function runAudit(opts, env) {
   const R = {
     engine: 'SEO MENA Engine', version: VERSION, runtime: env.runtime, startedAt: started.toISOString(), durationSec: Math.round((Date.now() - started.getTime()) / 1000),
     site, robots, sitemap: { found: sm.found, files: sm.files, urls: new Set(sm.urls.map((u) => { try { return keyOf(toSite(u)); } catch (e) { return u; } })).size, hreflang: sm.hreflang, away: awayMap }, soft404, llms: llms.status === 200 && !llms.isHtml,
-    hostChecks, crawl: { maxPages: o.maxPages, fetched: pages.length, skipped, complete: queue.length === 0, closedToUs: closedToUs.size }, closedToUs: [...closedToUs].slice(0, 50), linkCheck: { checked: checked.length, broken, redirectLinks: viaRedirect.size, redirects: [...viaRedirect].slice(0, 5), all: targets.length < o.linkCheck }, files: { checked: fileList.length, gone: goneFiles }, arabicUnread, psi,
+    hostChecks, crawl: { maxPages: o.maxPages, fetched: pages.length, skipped, complete: !waiting.size, turns: o.turns !== false, closedToUs: closedToUs.size }, closedToUs: [...closedToUs].slice(0, 50), linkCheck: { checked: checked.length, broken, redirectLinks: viaRedirect.size, redirects: [...viaRedirect].slice(0, 5), all: targets.length < o.linkCheck }, files: { checked: fileList.length, gone: goneFiles }, arabicUnread, psi,
   };
   // pages in the sitemap that no crawled page links to (only reliable when the whole site was crawled)
   const linked = new Set(pages.flatMap((pg) => (pg._internal || []).map((l) => keyOf(toSite(l)))));
@@ -671,7 +676,7 @@ export async function runAudit(opts, env) {
   const menuSeen = pages.length > 0 && (pages[0].intLinks || 0) >= 3;
   // /about, /about/, /about.html and /about/index.html are one page: it is linked when one of its addresses is. A page that does not open is reported as an error.
   const linkedStems = new Set([...linked].map(stemOf)); const opened = new Set(pages.filter((pg) => pg.isHtml && pg.status >= 200 && pg.status < 400).flatMap((pg) => [keyOf(pg.url), keyOf(pg.final || pg.url)])); const otherName = new Map(pages.map((pg) => [keyOf(pg.url), pg.canonical ? stemOf(keyOf(pg.canonical)) : null])); const leadsTo = new Map(pages.map((pg) => [keyOf(pg.url), stemOf(keyOf(pg.final || pg.url))]));
-  R.orphans = queue.length === 0 && menuSeen ? sm.urls.map(toSite).filter((u) => { const k = keyOf(u); return sameSite(new URL(u).host, site.host) && k !== keyOf(finalStart) && opened.has(k) && !linkedStems.has(stemOf(k)) && !linkedStems.has(leadsTo.get(k)) && leadsTo.get(k) !== stemOf(keyOf(finalStart)) && !(otherName.get(k) && linkedStems.has(otherName.get(k))); }) : [];
+  R.orphans = !waiting.size && menuSeen ? sm.urls.map(toSite).filter((u) => { const k = keyOf(u); return sameSite(new URL(u).host, site.host) && k !== keyOf(finalStart) && opened.has(k) && !linkedStems.has(stemOf(k)) && !linkedStems.has(leadsTo.get(k)) && leadsTo.get(k) !== stemOf(keyOf(finalStart)) && !(otherName.get(k) && linkedStems.has(otherName.get(k))); }) : [];
   // A blog overview that links to nothing but the menu fills its list with JavaScript: whether it links to a page with text of its own cannot be seen from here.
   const onHome = new Set([finalStart, ...((pages[0] || {})._internal || [])].map((l) => stemOf(keyOf(toSite(l))))); const byKey = new Map(pages.map((pg) => [keyOf(pg.url), pg]));
   if (R.orphans.length && pages.some((pg) => LIST_PAGE.test(safeDecode(pg.url) + ' ' + (pg.title || '')) && (pg._internal || []).every((l) => { const k = stemOf(keyOf(toSite(l))); return onHome.has(k) || k === stemOf(keyOf(pg.url)); }))) R.orphans = R.orphans.filter((u) => { const pg = byKey.get(keyOf(u)) || {}; return (pg.words || 0) < 120 && !(pg.schema || []).some((t) => ARTICLE_TYPES.includes(t)); });
@@ -1021,7 +1026,7 @@ function analyze(R, rawPages) {
   if (deaf.length >= 2 || (deaf.length && pages.length < 4)) { add('no_hreflang', deaf.map((p) => p.url), {}, undefined, 'wrong'); }
   else if (!R.sitemap.hreflang && inArabic.some((p) => { const o = partner(p); return o && !tagged(p) && !tagged(o); })) add('no_hreflang');
   if (!issues.some((i) => i.id === 'host_duplicate' || i.id === 'redirect_links')) add('host_mixed_links', pick((p) => p.hostMix > 0)); // the same cause is told once
-  add('deep_pages', pick((p) => p.depth != null && p.depth > 3));
+  if (R.crawl.complete) add('deep_pages', pick((p) => p.depth != null && p.depth > 3)); // with pages left unread there may be a shorter way over one of them
   if (R.orphans) R.orphans = R.orphans.filter((u) => !strange.has(keyOf(u))); if (R.orphans && R.orphans.length) addCount('orphan_pages', R.orphans.length, { x: R.orphans.length }, R.orphans, R.orphans.length < 3 ? 'low' : undefined);
   if (R.blockedResources && R.blockedResources.length) addCount('resources_blocked', R.blockedCount || R.blockedResources.length, { x: R.blockedCount || R.blockedResources.length }, R.blockedResources.map((r) => R.site.origin + r));
   // on-page
