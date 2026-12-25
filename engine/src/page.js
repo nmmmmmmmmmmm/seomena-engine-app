@@ -3,50 +3,81 @@
 // (Node) or a browser DOM, and on the editor's "markdown-lite" text. Does not change the input document.
 import { norm, wordCount, sentences, tokenize } from './text.js';
 
-export const PAGE_VERSION = '1.0';
+export const PAGE_VERSION = '1.1';
 
-const DROP = 'script,style,noscript,template,svg,iframe,canvas,form,button,select,input,textarea,dialog,[hidden],[aria-hidden="true"]';
+const DROP = 'script,style,noscript,template,svg,iframe,canvas,select,input,textarea,dialog,[aria-hidden="true"]';
 const CHROME = 'header,nav,footer,aside,[role="navigation"],[role="banner"],[role="contentinfo"],[role="complementary"],[role="search"]';
-// Boilerplate by class/id. Kept narrow: "entry-header" or "post-header" hold the title, so header words alone do not drop a block.
-const JUNK = /(^|[\s_-])(nav|navbar|menu|footer|sidebar|widget|cookie|consent|breadcrumbs?|share|sharing|social|related|newsletter|subscribe|popup|modal|banner|advert|ads?|comments?|pagination|pager|skip|toolbar|search-form)([\s_-]|$)/i;
+// Boilerplate by class or id, one name at a time: the name starts or ends with one of these words. A word in the middle says nothing
+// ("elementor-widget-text-editor" holds the text of the page), "widget" alone is any box of a page builder, and "entry-header" or
+// "hero-banner" hold the title.
+const JUNK_WORD = 'nav|navbar|navigation|menu|footer|sidebar|cookies?|consent|breadcrumbs?|newsletter|popup|modal|pagination|pager|toolbar';
+const JUNK_START = new RegExp(`^(?:${JUNK_WORD}|widget-area|widget_(?:recent|categor|archive|meta|search|tag|calendar|nav|rss|pages)[a-z]*|share|sharing|social|related|subscribe|advert|ads?|comments?|skip|search-form)(?:[-_]|$)`, 'i');
+const JUNK_END = new RegExp(`[-_](?:${JUNK_WORD}|comments|advert|ads)$`, 'i');
+const isJunk = (el) => `${el.getAttribute('class') || ''} ${el.getAttribute('id') || ''}`.split(/\s+/).some((n) => JUNK_START.test(n) || JUNK_END.test(n));
 const txt = (el) => (el && el.textContent ? el.textContent.replace(/\s+/g, ' ').trim() : '');
 const BLOCKS = 'h1,h2,h3,h4,h5,h6,p,li,blockquote,td,th,dt,dd,figcaption,summary,pre';
+const BLOCK = new Set(BLOCKS.split(',')); const HOLDS = `${BLOCKS},div,section,article,main,ul,ol,dl,table,form,fieldset,details,figure,center`;
+const INLINE = new Set('a,span,b,strong,i,em,u,s,small,big,sup,sub,font,label,time,mark,abbr,cite,q,code,bdi,bdo,data,ins,del,button'.split(','));
 
 function cleanClone(doc) {
   const body = doc.body || doc.documentElement;
   const root = body.cloneNode(true);
   for (const e of [...root.querySelectorAll(DROP)]) e.remove();
+  // Closed parts that a button opens (questions and answers, tabs) belong to the page; what nothing opens does not.
+  const opened = new Set([...root.querySelectorAll('[aria-controls]')].flatMap((e) => (e.getAttribute('aria-controls') || '').split(/\s+/)));
+  for (const e of [...root.querySelectorAll('[hidden]')]) if (!opened.has(e.getAttribute('id') || '-')) e.remove();
+  for (const e of [...root.querySelectorAll('button')]) if (!e.hasAttribute('aria-controls') && !e.hasAttribute('aria-expanded') && !e.closest('h1,h2,h3,h4,h5,h6')) e.remove();
+  // Some systems (ASP.NET) put the whole page into one form. Only a form that is a part of the page goes.
+  const all = wordCount(txt(root)); for (const e of [...root.querySelectorAll('form')]) if (e.parentNode && wordCount(txt(e)) < 0.4 * all) e.remove();
   return root;
 }
-function textLen(el, sel) { let n = 0; for (const e of el.querySelectorAll(sel)) n += txt(e).length; return n; }
-
-/** Choose the main content element: <main>/<article>/[role=main] when it holds most of the text, else the block with the densest paragraph text. */
-export function mainContent(doc) {
-  const root = cleanClone(doc);
-  const total = Math.max(1, textLen(root, 'p,li'));
-  for (const sel of ['main', '[role="main"]', 'article']) {
-    const c = [...root.querySelectorAll(sel)].sort((a, b) => textLen(b, 'p,li') - textLen(a, 'p,li'))[0];
-    if (c && textLen(c, 'p,li') >= 0.45 * total && wordCount(txt(c)) >= 80) { stripChrome(c); return c; }
-  }
-  let best = null; let bestScore = 0;
-  for (const el of root.querySelectorAll('div,section,article,main,td')) {
-    const id = `${el.getAttribute('class') || ''} ${el.getAttribute('id') || ''}`;
-    if (JUNK.test(id)) continue;
-    const pText = textLen(el, 'p'); const liText = textLen(el, 'li'); const aText = textLen(el, 'a');
-    const score = pText + 0.5 * liText - 0.8 * aText;
-    // Prefer the smallest element that still holds most of the content: a parent only wins with clearly more text.
-    if (score > bestScore * 1.15) { best = el; bestScore = score; }
-  }
-  const c = best && bestScore > 200 ? best : root;
-  stripChrome(c);
+function stripChrome(c, keepTitle = false) {
+  for (const e of [...c.querySelectorAll(CHROME)]) if (!(keepTitle && e.tagName.toLowerCase() === 'header' && e.querySelector('h1'))) e.remove();
+  for (const e of [...c.querySelectorAll('[class],[id]')]) if (e.parentNode && isJunk(e) && wordCount(txt(e)) < 120) e.remove();
   return c;
 }
-function stripChrome(c) {
-  for (const e of [...c.querySelectorAll(CHROME)]) e.remove();
-  for (const e of [...c.querySelectorAll('[class],[id]')]) {
-    const id = `${e.getAttribute('class') || ''} ${e.getAttribute('id') || ''}`;
-    if (JUNK.test(id) && wordCount(txt(e)) < 120) e.remove();
+
+/** The main content: <main>, [role=main] or <article> when it holds much of the text, else the smallest element that holds nearly all of it. */
+export function mainContent(doc) {
+  const root = cleanClone(doc); const own = [];
+  for (const sel of ['main', '[role="main"]', 'article']) {
+    const c = [...root.querySelectorAll(sel)].map((e) => stripChrome(e, true)).sort((a, b) => wordCount(txt(b)) - wordCount(txt(a)))[0]; if (c) own.push(c);
   }
+  // The header of the page goes, that of an article (title, author, date) stays.
+  for (const e of [...root.querySelectorAll(CHROME)]) if (!own.some((c) => c !== e && c.contains(e))) e.remove();
+  stripChrome(root, own.length > 0); const total = wordCount(txt(root));
+  for (const c of own) { const n = wordCount(txt(c)); if (n >= 80 && n >= 0.45 * total) return c; }
+  let best = root; for (;;) { const next = [...best.children].find((e) => !BLOCK.has(e.tagName.toLowerCase()) && wordCount(txt(e)) >= 0.8 * total); if (!next || !total) return best; best = next; }
+}
+
+/** The words of an element. Two labels side by side in the code ("<span>Laser</span><span>Botox</span>") are two words, single letters are not. */
+const apart = (a, b) => !/\s$/.test(a) && !/^\s/.test(b) && b.trim().length >= 3 && (a.trim().length >= 3 || (/[\d+%★]$/.test(a) && /^\p{L}/u.test(b)));
+function said(node) {
+  let out = ''; let before = null; // the element right before this one, with nothing in between
+  for (const n of node.childNodes) {
+    if (n.nodeType === 3) { out += n.data; if (n.data) before = null; continue; } if (n.nodeType !== 1) continue; const tag = n.tagName.toLowerCase();
+    if (tag === 'br') { out += ' '; before = null; continue; } const t = said(n);
+    if (!INLINE.has(tag) || (before != null && apart(before, t))) out += ' '; out += t; before = INLINE.has(tag) ? t : ' ';
+  }
+  return out;
+}
+/** Headings, paragraphs, list items ... in their order. Text that stands in a plain div or span is a paragraph too: page builders write most of a page that way. */
+function blocksOf(main) {
+  const out = []; let run = ''; let before = null;
+  const push = (type, text, level = 0) => { const t = text.replace(/\s+/g, ' ').trim(); if (t) out.push({ type, level, text: t.slice(0, 2000) }); };
+  const flush = (type) => { if (/[\p{L}\p{N}]/u.test(run)) push(type, run); run = ''; before = null; };
+  const walk = (node, type) => {
+    for (const n of [...node.childNodes]) {
+      if (n.nodeType === 3) { run += n.data; if (n.data) before = null; continue; } if (n.nodeType !== 1) continue; const tag = n.tagName.toLowerCase();
+      if (tag === 'br') { run += ' '; before = null; continue; }
+      if (INLINE.has(tag) && !n.querySelector(HOLDS)) { const t = said(n); if (tag === 'a' || tag === 'button' || (before != null && apart(before, t))) run += ' '; run += t; before = t; continue; }
+      flush(type);
+      if (!BLOCK.has(tag)) { walk(n, type); flush(type); continue; }
+      const kind = /^h[1-6]$/.test(tag) ? 'h' : tag === 'li' || tag === 'dd' ? 'li' : tag === 'td' || tag === 'th' ? 'td' : tag === 'blockquote' ? 'quote' : 'p';
+      if (kind !== 'h' && tag !== 'p' && n.querySelector(HOLDS)) { walk(n, kind); flush(kind); } else push(kind, said(n), kind === 'h' ? Number(tag[1]) : 0);
+    }
+  };
+  walk(main, 'p'); flush('p'); return out;
 }
 
 function schemaTypes(doc) {
@@ -75,15 +106,7 @@ const DATE_TXT = /(updated|last updated|published|آخر تحديث|تاريخ �
 export function readPage(doc, url = '') {
   let origin = ''; try { origin = new URL(url).origin; } catch { /* no URL: links count as external */ }
   const main = mainContent(doc);
-  const blocks = [];
-  for (const e of main.querySelectorAll(BLOCKS)) {
-    const tag = e.tagName.toLowerCase();
-    // Skip a p/li that only wraps another block we also read (nested lists, p inside li).
-    if ((tag === 'li' || tag === 'td' || tag === 'dd') && e.querySelector('p,li,ul,ol,table')) continue;
-    const t = txt(e); if (!t) continue;
-    const type = /^h[1-6]$/.test(tag) ? 'h' : tag === 'li' || tag === 'dd' ? 'li' : tag === 'td' || tag === 'th' ? 'td' : tag === 'blockquote' ? 'quote' : 'p';
-    blocks.push({ type, level: type === 'h' ? Number(tag[1]) : 0, text: t.slice(0, 2000) });
-  }
+  const blocks = blocksOf(main);
   const pageH1 = txt(doc.querySelector('h1'));
   if (pageH1 && !blocks.some((b) => b.type === 'h' && b.level === 1)) blocks.unshift({ type: 'h', level: 1, text: pageH1 });
   const imgs = [...main.querySelectorAll('img')];

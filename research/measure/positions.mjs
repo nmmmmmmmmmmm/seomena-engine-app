@@ -4,13 +4,14 @@
 // rho > 0 means: a higher score stands higher on Google. It says nothing about cause, and it is no promise of a ranking.
 import { DOMParser } from 'linkedom';
 import { readPage } from '../../engine/src/page.js';
+import { wholePage } from '../../engine/src/decode.js';
 import { buildModel } from '../../engine/src/terms.js';
 import { competitorScores } from '../../engine/src/score.js';
 import { SeoGeo } from '../../engine/src/geo.js';
 import { topOf } from '../lib/serps.mjs';
 import { mean, spearman, bootstrap } from '../lib/stats.mjs';
 
-const parse = (h) => new DOMParser().parseFromString(h, 'text/html');
+const parse = (h) => new DOMParser().parseFromString(wholePage(h), 'text/html'); // as the app reads a page
 const MIN_WORDS = 80; // the content editor leaves shorter pages out
 export const SCORES = ['content', 'seo', 'ai', 'geo16', 'words'];
 

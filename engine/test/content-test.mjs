@@ -48,6 +48,22 @@ test('page: main content without menus and footers, facts, price, date; draft fo
   assert.equal(back.headings.length, p.headings.length); assert.equal(back.h1, p.h1);
 });
 
+// Found on 25 Dec 2026 on 144 pages from Google's first results for clinics in Amman: 33 of them have 150 words or more and lost nearly all of them.
+test('page: the ways real websites are built keep their text (page builders, one form around the page, plain divs, closed answers)', () => {
+  const read = (body) => readPage(new DOMParser().parseFromString(`<!doctype html><html lang="ar"><head><title>t</title></head><body>${body}</body></html>`, 'text/html'), 'https://x.example/'); const long = (n, w = 'علاج الاسنان في العيادة بدون الم') => Array(n).fill(w).join('، ');
+  const menu = '<header><nav><ul><li>الرئيسية</li><li>اتصل بنا</li></ul></nav></header>'; const foot = '<footer>جميع الحقوق محفوظة</footer>';
+  const widget = (t) => `<div class="elementor-element elementor-widget elementor-widget-text-editor"><div class="elementor-widget-container"><p>${t}</p></div></div>`;
+  const elementor = read(`${menu}<main class="site-main">${[1, 2, 3, 4].map((i) => widget(`القسم ${i}: ${long(5)}`)).join('')}</main>${foot}`); assert.ok(elementor.words > 120, `page builder ${elementor.words}`); assert.ok(!/الرئيسية|محفوظة/.test(elementor.text));
+  const box = read(`${menu}<div class="content">${[1, 2, 3].map((i) => `<div class="widget gsc-heading"><h2>قسم ${i}</h2><ul><li>${long(6)}</li></ul></div>`).join('')}</div>${foot}`); assert.ok(box.words > 100, `boxes named widget ${box.words}`);
+  const form = read(`<form id="aspnetForm" action="./"><input type="hidden" value="1">${menu}<div><h1>عن العيادة</h1><p>${long(30)}</p><form><label>الاسم</label><input></form><button>ارسل</button></div>${foot}</form>`); assert.ok(form.words > 150, `one form around the page ${form.words}`);
+  const small = read(`<div><p>${long(30)}</p></div><form><p>املأ النموذج وسنتصل بك</p><select><option>اختر</option></select></form>`); assert.ok(!/النموذج|اختر/.test(small.text), 'a form that is a part of the page is dropped');
+  const divs = read(`${menu}<div class="wrap"><div class="card"><div>د. ${long(12)}</div><span>25 دينار</span></div><div class="card"><div>د. ${long(12)}</div></div></div>${foot}`); assert.ok(divs.words > 100, `plain divs ${divs.words}`); assert.ok(divs.hasPrice); assert.equal(divs.blocks[0].type, 'p');
+  const labels = read(`<div><p>${long(20)}</p><div><span>ليزر</span><span>بوتوكس</span><span>فيلر</span></div><h2><span>W</span><span>e</span>lcome</h2><div><span>12</span><span>سنة خبرة</span></div></div>`); assert.match(labels.text, /ليزر بوتوكس فيلر/); assert.match(labels.text, /Welcome/); assert.match(labels.text, /12 سنة خبرة/);
+  const faq = read(`<main><p>${long(20)}</p><h3><button aria-expanded="false" aria-controls="a1">كم سعر الزراعة؟</button></h3><div id="a1" hidden><p>من 300 دينار</p></div><div hidden><p>نص لا يفتحه شيء</p></div></main>`); assert.ok(faq.questions.includes('كم سعر الزراعة؟')); assert.match(faq.text, /300 دينار/); assert.ok(!/لا يفتحه/.test(faq.text));
+  const side = read(`<div id="wrap"><div class="post"><h1>x</h1><p>${long(40)}</p></div><div class="sidebar"><p>آخر المقالات</p></div><div class="main-menu"><a href="/a">قائمة</a></div><div class="cookie-notice">نستخدم ملفات تعريف الارتباط</div></div>`); assert.ok(!/المقالات|قائمة|تعريف الارتباط/.test(side.text)); assert.ok(side.words > 150);
+  assert.equal(read('<div id="app"></div><script>render()</script>').words, 0, 'a page that only JavaScript fills stays empty');
+});
+
 test('terms: guidelines from competitors, keyword first, boilerplate and off-topic pages ignored', () => {
   const m = buildModel({ keyword: KW, pages: [...comps, off], extraQuestions: ['كم سعر صيانة المكيف', 'صيانة مكيفات خلدا'] });
   assert.equal(m.pages, 6);
