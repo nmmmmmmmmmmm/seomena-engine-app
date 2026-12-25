@@ -9,7 +9,7 @@
 //    points of the speed findings. When speed was not measured it is left out, and comparable() decides which scores may be compared.
 //  · A critical finding (no HTTPS, Google shut out, a hacked page) holds the overall score at 40 or less. A high finding about the website itself, on a
 //    quarter of the pages or more (no title, not made for phones, another page named as the original), holds it at 74 or less: such a website is no B.
-//    Low findings together take at most 15 points: ten cosmetic notes are not worse than one serious problem.
+//    The same two limits hold for the part the finding belongs to. Low findings together take at most 15 points: ten cosmetic notes are not worse than one serious problem.
 //  · Points and grades are set by hand. The score counts problems on the website; it does not predict a place on Google.
 /** The rule set that made a score. It changes whenever rules or points change: scores of two rule sets are not compared. */
 export const SCORING = '2.2.0';
@@ -35,7 +35,7 @@ const capOf = (issues) => (issues.some((i) => i.sev === 'critical') ? CRITICAL_C
 /** Scores, order, grade and the first five repairs from R.issues and R.psi. */
 export function finalize(R) {
   const ps = R.psi; const scores = {}; const points = {}; const small = {}; const timed = !!ps && !ps.error && ps.performance != null; const sum = (list) => Math.round(list.reduce((t, i) => t + penalty(i), 0) * 10) / 10;
-  for (const c of PARTS) { const list = R.issues.filter((i) => i.cat === c); points[c] = sum(list); small[c] = sum(list.filter((i) => i.sev === 'low')); scores[c] = Math.max(0, Math.round(100 - points[c])); }
+  for (const c of PARTS) { const list = R.issues.filter((i) => i.cat === c); points[c] = sum(list); small[c] = sum(list.filter((i) => i.sev === 'low')); scores[c] = Math.min(Math.max(0, Math.round(100 - points[c])), capOf(list)); } // a part with a serious problem does not look good either
   scores.speed = timed ? ps.performance : null; if (!timed) points.speed = null; for (const c of UNSCORED) scores[c] = null;
   // Without a content page there is nothing to say about content for AI answers. The GEO-16 average is shown beside the score, not in it.
   if (!(R.geo && R.geo.pages) && !R.issues.some((i) => i.cat === 'geo')) scores.geo = null;

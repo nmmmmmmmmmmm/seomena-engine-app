@@ -123,13 +123,13 @@ test('scores: an audit of 10 pages and one of 40 are not in one line, unless bot
 });
 test('scores: finalize names the rule set, and a part without a weight has no score', () => {
   const R = finalize({ issues: [{ id: 'x', cat: 'tech', sev: 'high', scope: 'site', share: 1, count: 1, effort: 1 }], psi: { performance: 40 }, geo: { avg: 0.9 } });
-  assert.equal(R.scoring, SCORING); assert.equal(R.scores.tech, 82); assert.equal(R.scores.speed, 40); assert.equal(R.scores.content, null); assert.deepEqual([R.points.tech, R.points.speed, R.scores.overall, R.cap, R.grade], [18, 0, 74, 74, 'C']);
+  assert.equal(R.scoring, SCORING); assert.equal(R.scores.tech, 74, 'a part with a serious problem has the same limit as the whole'); assert.equal(R.scores.speed, 40); assert.equal(R.scores.content, null); assert.deepEqual([R.points.tech, R.points.speed, R.scores.overall, R.cap, R.grade], [18, 0, 74, 74, 'C']);
 });
 test('scores: every finding takes its points from the whole, and an unread website has no score', () => {
   const issue = (cat, sev, share = 1, scope = 'page') => ({ id: cat + sev, cat, sev, scope, share, count: 1, effort: 1 }); const run = (issues, more = {}) => finalize({ issues, psi: null, geo: { pages: 1 }, ...more });
   assert.equal(run([]).scores.overall, 100); assert.equal(run([issue('geo', 'high')]).scores.overall, 74, 'a serious problem on every page'); assert.equal(run([issue('geo', 'high', 0.01)]).scores.overall, 94, 'on one page of a hundred');
   assert.equal(run([issue('tech', 'low', 1, 'site'), issue('onpage', 'low', 1, 'site'), issue('ai', 'info', 1, 'site')]).scores.overall, 92); assert.equal(run(Array.from({ length: 9 }, () => issue('tech', 'high'))).scores.overall, 0);
-  const dark = run([issue('tech', 'high')], { coverage: { known: false } }); assert.deepEqual([dark.scores.overall, dark.grade, dark.scores.onpage, dark.scores.tech], [null, null, null, 82]); assert.deepEqual([90, 75, 60, 40, 39, null].map(gradeOf), ['A', 'B', 'C', 'D', 'F', null]);
+  const dark = run([issue('tech', 'high')], { coverage: { known: false } }); assert.deepEqual([dark.scores.overall, dark.grade, dark.scores.onpage, dark.scores.tech], [null, null, null, 74]); assert.deepEqual([90, 75, 60, 40, 39, null].map(gradeOf), ['A', 'B', 'C', 'D', 'F', null]);
 });
 test('scores: a critical finding is not hidden behind the parts that are fine', () => {
   const issue = (sev) => ({ id: 'x', cat: 'tech', sev, scope: 'site', share: 1, count: 1, effort: 1 }); const run = (sev) => finalize({ issues: [issue(sev)], psi: { performance: 90 }, geo: { pages: 1 } });

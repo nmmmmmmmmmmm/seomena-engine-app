@@ -38,7 +38,7 @@ export function renderReport(R, opts = {}) {
   };
   const CAT = { tech: ['تقني', 'Technical'], onpage: ['عناصر الصفحة', 'On-page'], content: ['المحتوى', 'Content'], local: ['بيانات النشاط في الموقع', 'Business details on the site'], ai: ['جاهزية الذكاء الاصطناعي', 'AI readiness'], geo: ['وضوح المحتوى ومصداقيته', 'Clear and honest content'], speed: ['السرعة', 'Speed'] };
   const SEV = { critical: ['حرج', 'Critical'], high: ['عالٍ', 'High'], medium: ['متوسط', 'Medium'], low: ['منخفض', 'Low'], info: ['معلومة', 'Info'] };
-  const color = (v) => (v == null ? 'var(--muted)' : v >= 70 ? 'var(--good)' : v >= 50 ? 'var(--warn)' : 'var(--bad)');
+  const color = (v) => (v == null ? 'var(--muted)' : v >= 75 ? 'var(--good)' : v >= 50 ? 'var(--warn)' : 'var(--bad)'); // green from a B on, as the grades (scoring.js)
   const verdict = (v) => (v >= 90 ? ['مشاكل قليلة في الصفحات التي فحصناها', 'Few problems on the pages we checked'] : v >= 75 ? ['جيد — مع تحسينات واضحة', 'Good — with clear improvements'] : v >= 60 ? ['متوسط — فرص كبيرة للتحسين', 'Average — big room to grow'] : v >= 40 ? ['ضعيف — يحتاج عملاً قريباً', 'Weak — needs work soon'] : ['ضعيف جداً — يحتاج عملاً عاجلاً', 'Poor — needs urgent work']);
   const path = (u) => { try { const x = new URL(u); let p = x.pathname + x.search; try { p = decodeURIComponent(p); } catch (e) {} return p || '/'; } catch (e) { return u; } };
   const fmtDate = (d) => { try { return new Date(d).toISOString().slice(0, 10); } catch (e) { return ''; } };
@@ -174,7 +174,7 @@ footer{margin-top:22px;font-size:12px;color:var(--muted);text-align:center}
 <div class="page">
 <div class="top"><div class="brand">${esc(brand.nameAr)} · ${esc(brand.name)} <small>— ${mini ? T('mini') : T('report')}</small></div><div class="toggle"><label for="lang-ar">العربية</label><label for="lang-en">English</label></div></div>
 <header class="hero">
-  <div class="ring" style="--v:${v};--c:${v >= 70 ? '#5fd39b' : v >= 50 ? '#f3c35b' : '#ff8a70'}"><div><b>${none ? '—' : v}</b><small dir="ltr">/ 100</small></div></div>
+  <div class="ring" style="--v:${v};--c:${v >= 75 ? '#5fd39b' : v >= 50 ? '#f3c35b' : '#ff8a70'}"><div><b>${none ? '—' : v}</b><small dir="ltr">/ 100</small></div></div>
   <div><h1>${T('overall')}</h1><div class="site" dir="ltr">${esc(readableAddress(R.site.final))}</div>
   <div class="verdict">${none ? '' : `<span class="grade">${esc(R.grade || '')}</span>`}${L(...vd)}</div>
   <p class="scope">${T('scope')}${sc.speed == null && !none ? ` ${T('partial')}` : ''}</p><div class="meta"><span class="nw">${T('pages')}: <b>${R.crawl ? R.crawl.fetched : 0}</b></span> · <span class="nw">${T('sitemap')}: <b>${R.sitemap ? R.sitemap.urls : 0}</b></span> · <span class="nw">${T('date')}: <bdi dir="ltr">${fmtDate(R.startedAt)}</bdi></span></div></div>
