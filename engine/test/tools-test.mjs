@@ -17,7 +17,7 @@ const server = http.createServer((req, res) => {
   res.writeHead(200, { 'content-type': 'text/html', vary: 'User-Agent' });
   res.end(`<html lang="${/^en/.test(lang) ? 'en' : 'ar'}"><head><title>${bot ? 'Prerendered for bots' : 'Home'}</title>${head('ar')}<meta name="viewport" content="width=device-width"><script src="/js/app.js"></script></head><body><h1>Home</h1><p>${words(mobile ? 60 : 200)}</p></body></html>`);
 });
-await new Promise((ok) => server.listen(PORT, ok));
+await new Promise((ok) => server.listen(PORT, 'localhost', ok));
 let fail = 0; const ok = (c, m) => { if (!c) { fail++; console.log('FAIL', m); } };
 
 const r1 = await T.robotsTest(O + '/js/app.js', { ua: 'googlebot' }); ok(!r1.allowed && r1.rule === 'Disallow: /js/', 'robots rule');

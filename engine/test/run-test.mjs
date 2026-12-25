@@ -32,7 +32,7 @@ const server = http.createServer((req, res) => {
   if (!r) { res.writeHead(404, { 'content-type': 'text/html' }); return res.end('<h1>404</h1>'); }
   res.writeHead(200, { 'content-type': r[0] + '; charset=utf-8' }); res.end(req.method === 'HEAD' ? undefined : r[1]);
 });
-await new Promise((ok) => server.listen(PORT, ok));
+await new Promise((ok) => server.listen(PORT, 'localhost', ok));
 const env = { runtime: 'node', parse: (h) => new DOMParser().parseFromString(h, 'text/html'), log: () => {} };
 const R = await runAudit({ url: O + '/', maxPages: 20, psi: false, delay: 0 }, env);
 server.close();

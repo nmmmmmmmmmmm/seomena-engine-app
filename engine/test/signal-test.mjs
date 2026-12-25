@@ -10,7 +10,7 @@ const server = http.createServer((req, res) => {
   if (req.url === '/robots.txt' || req.url.startsWith('/sitemap')) { res.writeHead(404); return res.end(); }
   setTimeout(() => { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end(`<!doctype html><html lang="en"><head><title>Page ${req.url}</title></head><body><h1>Test</h1>${links}</body></html>`); }, 60);
 });
-await new Promise((ok) => server.listen(PORT, ok));
+await new Promise((ok) => server.listen(PORT, 'localhost', ok));
 const env = { runtime: 'node', parse: (h) => new DOMParser().parseFromString(h, 'text/html'), log: () => {} };
 let fail = 0;
 const ctrl = new AbortController();
