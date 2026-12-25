@@ -12,7 +12,7 @@
 //    Low findings together take at most 15 points: ten cosmetic notes are not worse than one serious problem. The three limits hold for the overall score and for each part.
 //  · Points and grades are set by hand. The score counts problems on the website; it does not predict a place on Google.
 /** The rule set that made a score. It changes whenever rules or points change: scores of two rule sets are not compared. */
-export const SCORING = '2.2.0';
+export const SCORING = '2.2.1';
 export const SEV_POINTS = { critical: 35, high: 18, medium: 9, low: 4, info: 0 };
 export const PARTS = ['tech', 'onpage', 'content', 'local', 'ai', 'geo', 'speed'];
 const UNSCORED = ['content']; const ON_PAGES = ['onpage', 'local', 'ai', 'geo'];

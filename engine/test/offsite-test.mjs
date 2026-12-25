@@ -89,6 +89,9 @@ test('the map results: found by any of its names, competitors only where it is a
   const out = pack([{ q: 'a', names: ['Yasmin Dental Clinic', 'Nour Center'] }, { q: 'b', names: ['Nour Center', 'عيادة الأسنان'] }, { q: 'c', names: [] }]);
   assert.equal(out.state, 'fix'); assert.match(out.en, /1 of 2 main searches/); assert.match(out.fixEn, /Nour Center, عيادة الأسنان/); assert.ok(!out.fixEn.includes('Yasmin'));
   assert.equal(pack([{ q: 'c', names: [] }]).state, 'unknown', 'an answer without places says nothing about Google');
+  assert.match(out.en, /1 of 2 main searches; 1 search brought no places/); assert.match(out.ar, /في 1 من 2 من عمليات البحث الرئيسية؛ عمليات بحث لم تصلنا أماكنها: 1/);
+  const nameless = (rows) => run({ pack: { date: DAY, rows } }, { names: [] }).get('map_box'); assert.equal(nameless([{ q: 'a', names: [] }, { q: 'b', names: [] }]).state, 'unknown', 'also when no business name is known');
+  const one = nameless([{ q: 'a', names: ['Nour Center'] }, { q: 'b', names: [] }, { q: 'c', names: [] }]); assert.equal(one.state, 'info'); assert.match(one.en, /^Searches with places on Google’s map: 1\. No business name was given to look for; 2 searches brought no places$/); assert.match(one.ar, /^عمليات البحث التي ظهرت فيها أماكن على خريطة جوجل: 1، /);
 });
 
 test('directories: a page that shows other details is something to look at, not a mistake', () => {

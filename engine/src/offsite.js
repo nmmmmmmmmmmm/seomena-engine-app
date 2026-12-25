@@ -140,12 +140,13 @@ export function checkOffsite(data = {}, { host = '', phones = [], names = [] } =
   // ---- Google's map results for the main searches: the first three places. No places in the answer means that nothing was read, not that Google shows none.
   const pack = data.pack && Array.isArray(data.pack.rows) && data.pack.rows.length ? data.pack : null; const shown = pack ? pack.rows.filter((r) => (r.names || []).length) : [];
   const map = (state, text, o = {}) => put('map_box', 'map', state, text, { date: pack && pack.date, by: 'google', source: LOCAL, ...o });
+  const none = pack ? pack.rows.length - shown.length : 0; const rest = none ? [`; ${none === 1 ? '1 search' : `${none} searches`} brought no places`, `؛ عمليات بحث لم تصلنا أماكنها: ${none}`] : ['', ''];
   if (!pack) map('unknown', ['Place in Google’s map results', 'الظهور في نتائج خرائط جوجل']);
-  else if (!names.length && !P.name) map('info', [`Google showed places on its map for ${shown.length} of ${pack.rows.length} searches; no business name was given to look for`, `عرض جوجل أماكن على الخريطة في ${shown.length} من ${pack.rows.length} عمليات بحث، ولم يُحدَّد اسم المنشأة للبحث عنه`]);
   else if (!shown.length) map('unknown', ['Place in Google’s map results: the answer held no places', 'الظهور في نتائج خرائط جوجل: لم تصلنا أي أماكن']);
+  else if (!names.length && !P.name) map('info', [`Searches with places on Google’s map: ${shown.length}. No business name was given to look for${rest[0]}`, `عمليات البحث التي ظهرت فيها أماكن على خريطة جوجل: ${shown.length}، ولم يُحدَّد اسم المنشأة للبحث عنه${rest[1]}`]);
   else {
     const all = [...names, P.name].filter(Boolean); const has = (r) => r.names.some((n) => all.some((x) => sameName(n, x))); const out = shown.filter((r) => !has(r)); const others = [...new Set(out.flatMap((r) => r.names))].slice(0, 4);
-    map(out.length ? 'fix' : 'ok', [`Among the first three places on Google’s map for ${shown.length - out.length} of ${shown.length} main searches`, `ضمن أول ثلاثة أماكن على خريطة جوجل في ${shown.length - out.length} من ${shown.length} من عمليات البحث الرئيسية`], out.length ? { weight: 3, fix: [`Shown there: ${both(others).en}. Where the searcher stands changes this list.`, `يظهر هناك: ${both(others).ar}. تتغير هذه القائمة حسب مكان الباحث.`] } : {});
+    map(out.length ? 'fix' : 'ok', [`Among the first three places on Google’s map for ${shown.length - out.length} of ${shown.length} main searches${rest[0]}`, `ضمن أول ثلاثة أماكن على خريطة جوجل في ${shown.length - out.length} من ${shown.length} من عمليات البحث الرئيسية${rest[1]}`], out.length ? { weight: 3, fix: [`Shown there: ${both(others).en}. Where the searcher stands changes this list.`, `يظهر هناك: ${both(others).ar}. تتغير هذه القائمة حسب مكان الباحث.`] } : {});
   }
 
   // ---- Directories and other profiles

@@ -71,7 +71,7 @@ of no use without the app's key file, which is not copied. Delete `%LOCALAPPDATA
 | Command | What it measures |
 | --- | --- |
 | `node research/measure.mjs scores` | today's scores against the real places on Google, keyword verdicts against who really ranks |
-| `node research/measure.mjs weights` | looks for better weights of the Content Score on 28 searches and judges them on the 12 set aside. New weights are taken only if they win there |
+| `node research/measure.mjs weights` | looks for better weights of the Content Score on 28 searches and judges them on the 12 set aside. New weights are taken only if they are better there beyond chance (the 95% interval of the difference lies above 0) |
 | `node research/measure.mjs draw`, then `false-alarms` | draws 150 findings to check by hand, counts the verdicts |
 | `node research/blind.mjs mix`, then `merge` | mixes the samples of two engines into task files that do not say which engine a finding is from, and puts the verdicts back |
 | `node research/measure.mjs replay`, then `compare` | plays the saved websites to the engine as it is now, and shows both engines side by side |
