@@ -4,6 +4,7 @@
 import { SeoGeo } from './geo.js';
 import { bodyText, wholePage } from './decode.js';
 import { phoneOf, phonesInText } from './phone.js';
+import { citiesIn, cityOf, saysWhere, markupPoints, mapPins, pointIsOff, counterFigures, isFileName, templateHole } from './facts.js';
 import { finalize } from './scoring.js';
 export { finalize, SEV_POINTS, SCORING, comparable, overallOf } from './scoring.js';
 export const VERSION = '2.2.0';
@@ -205,7 +206,7 @@ async function readSitemaps(cands, guessed, env, cap = 3000) {
 function mended(txt) { try { return JSON.parse(txt.replace(/\/\*[\s\S]*?\*\//g, '').replace(/[\u0000-\u001f]+/g, ' ').replace(/,(\s*[}\]])/g, '$1').replace(/;\s*$/, '')); } catch (e) { return null; } }
 const OTHERS = /^(author|reviewer|alumniOf|memberOf|affiliation|recognizedBy|sponsor|funder|sourceOrganization|citation)$/; // an organisation named there is not the business of the website
 function schemaFrom(doc) {
-  const foreign = new Set(); const micro = new Set(); const types = new Set(); const objs = []; const errors = []; const top = new Set(); const slips = [];
+  let hole = ''; const foreign = new Set(); const micro = new Set(); const types = new Set(); const objs = []; const errors = []; const top = new Set(); const slips = [];
   // main: the block speaks about this page or website itself, not about something it mentions ("about", "review", "citation").
   const walk = (n, d = 0, main = true, list = objs) => {
     if (!n || typeof n !== 'object' || d > 7) return;
@@ -217,13 +218,13 @@ function schemaFrom(doc) {
   for (const s of Array.from(doc.querySelectorAll('script'))) {
     if (!(s.getAttribute('type') || '').toLowerCase().includes('ld+json')) continue;
     const txt = (s.textContent || '').trim().replace(/^<!\[CDATA\[/, '').replace(/\]\]>$/, '');
-    if (!txt) continue;
+    if (!txt) continue; hole = hole || templateHole(txt);
     try { walk(JSON.parse(txt)); } catch (e) { errors.push(String(e.message).slice(0, 80)); walk(mended(txt), 0, false, slips); }
   }
   for (const el of Array.from(doc.querySelectorAll('[itemtype]'))) {
     for (const x of (el.getAttribute('itemtype') || '').split(/\s+/)) { const m = x.match(/schema\.org\/([A-Za-z]+)/); if (m) { types.add(m[1]); if (!OTHERS.test(attr(el, 'itemprop'))) micro.add(m[1]); } }
   }
-  return { types: [...types], objs, errors, top, slips, foreign, micro: [...micro] };
+  return { types: [...types], objs, errors, top, slips, foreign, micro: [...micro], hole };
 }
 const typesOf = (o) => (Array.isArray(o['@type']) ? o['@type'] : [o['@type']]).map((x) => String(x).split(/[/:]/).pop());
 
@@ -263,7 +264,7 @@ function extractPage(doc, pageUrl, res, site) {
   // Every robots tag counts, the strictest rule wins, and "none" means noindex, nofollow (Google, robots meta tag page, 24 Mar 2026).
   p.noindex = [...metas('robots', 'googlebot').flatMap((c) => c.toLowerCase().split(/[\s,]+/)), ...headerRules(res.xrobots)].some((r) => r === 'noindex' || r === 'none');
   const vp = metas('viewport').join(','); p.viewport = /(^|[,;\s])(width|initial-scale)\s*=/i.test(vp); p.fixedWidth = +(/(?:^|[,;\s])width\s*=\s*(\d+)/i.exec(vp) || [])[1] > 500;
-  p.og = !!(metaContent(doc, 'og:title', 'property') || metaContent(doc, 'og:image', 'property'));
+  p.ogPic = !!metaContent(doc, 'og:image', 'property'); p.og = p.ogPic || !!metaContent(doc, 'og:title', 'property');
   const links = Array.from(doc.querySelectorAll('link'));
   const canon = links.find((l) => relHas(l, 'canonical'));
   const inHeader = /<([^>]+)>\s*;[^,]*rel\s*=\s*"?canonical/i.exec(res.link || '');
@@ -274,10 +275,12 @@ function extractPage(doc, pageUrl, res, site) {
   p._share = metas('twitter:image').concat(metaContent(doc, 'og:image', 'property') || []).filter(Boolean).map((x) => cleanUrl(x, base)).filter(Boolean);
   const headText = (h) => textOf(h) || Array.from(h.querySelectorAll('img[alt]')).map((i) => attr(i, 'alt').trim()).join(' ').trim(); // a logo with alt text is a heading with text
   const h1 = Array.from(doc.querySelectorAll('h1')).map(headText).filter(Boolean);
-  p.h1 = h1.slice(0, 2).map((t) => t.slice(0, 120)); p.h1n = h1.length;
+  p.h1 = h1.slice(0, 2).map((t) => t.slice(0, 120)); p.h1n = h1.length; p._h1 = h1;
   const subs = Array.from(doc.querySelectorAll('h2,h3')).map(textOf).filter(Boolean);
   p.h2n = doc.querySelectorAll('h2').length; p.subHeads = subs.length; p.qHeads = subs.filter(isQuestion).length;
   const sc = schemaFrom(doc);
+  p._points = markupPoints(sc.objs, doc); p._pins = mapPins(doc); p.figures = counterFigures(doc).slice(0, 8);
+  p._share.push(...sc.objs.flatMap((o) => [o.image, o.logo, o.contentUrl, o.thumbnailUrl]).flat().map((x) => (x && typeof x === 'object' ? x.url || x.contentUrl : x)).filter((x) => typeof x === 'string').map((x) => cleanUrl(x, base)).filter(Boolean)); // pictures the markup names
   p.schema = sc.types; p.schemaErr = sc.errors.length; p._objs = sc.objs; p._top = sc.top; p._slips = sc.slips; p._foreign = sc.foreign; p._micro = sc.micro;
   // Questions are also written in accordions: buttons, tabs and toggles of page builders.
   const asked = Array.from(doc.querySelectorAll('h4,h5,h6,summary,dt,button,strong,b,[role=button],[role=tab],[class*=accordion],[class*=toggle-title],[class*=tab-title],[class*=question]')).map(textOf).filter((x) => x.length > 8 && x.length < 160 && isQuestion(x));
@@ -287,6 +290,7 @@ function extractPage(doc, pageUrl, res, site) {
   const imgs = Array.from(doc.querySelectorAll('img')).filter((i) => !(i.closest && i.closest('noscript')));
   p.imgs = imgs.length; const fileOf = (i) => cleanUrl(attr(i, 'data-src') || attr(i, 'data-lazy-src') || attr(i, 'src') || '', base) || attr(i, 'src').slice(0, 200); p._imgs = imgs.map(fileOf);
   const mute = imgs.filter(needsAlt); p.noAlt = mute.length; p._noAlt = mute.map(fileOf); // a logo on every page is one image
+  p._fileAlt = imgs.filter((i) => isFileName(attr(i, 'alt'))).map(fileOf);
   // Nothing jumps when the style of the image keeps its place: laid over a frame ("fill" in Next.js) or measured in CSS.
   const keepsPlace = (i) => { const st = attr(i, 'style'); return /position\s*:\s*(?:absolute|fixed)|aspect-ratio\s*:/i.test(st) || (/(?<![-\w])width\s*:\s*\d/i.test(st) && /(?<![-\w])height\s*:\s*\d/i.test(st)); };
   p.noDims = imgs.filter((i) => !(i.getAttribute('width') && i.getAttribute('height')) && !keepsPlace(i)).length;
@@ -346,7 +350,8 @@ function extractPage(doc, pageUrl, res, site) {
   // phone numbers a visitor can read or tap, and those of the business markup. Numbers inside scripts are no phone numbers.
   for (const el of Array.from(doc.querySelectorAll('script,style,template,noscript'))) el.remove();
   const shown = textOf(doc.body || html); for (const n of phonesInText(shown)) phones.add(n);
-  const quoted = Array.from(doc.querySelectorAll('code,pre,textarea,input,option')).map(textOf).filter(Boolean); const left = LEFTOVER.map((re) => (re.exec(p.title + ' \n ' + (p.desc || '') + ' \n ' + shown) || [])[0]).find((x) => x && !quoted.some((q) => q.includes(x))); if (left) p.leftover = left.slice(0, 60);
+  const quoted = Array.from(doc.querySelectorAll('code,pre,textarea,input,option')).map(textOf).filter(Boolean); const left = LEFTOVER.map((re) => (re.exec(p.title + ' \n ' + (p.desc || '') + ' \n ' + shown) || [])[0]).find((x) => x && !quoted.some((q) => q.includes(x))); if (left) p.leftover = left.slice(0, 60); else if (sc.hole) p.leftover = sc.hole.slice(0, 60);
+  p._cities = citiesIn(shown); p._arabicCode = ((res.body || '').match(/[\u0620-\u064A]/g) || []).length;
   // A star rating the code gives the business itself: Google shows no stars for it, and code must describe what visitors can see.
   const rated = sc.objs.find((o) => o.aggregateRating && typeof o.aggregateRating === 'object' && typesOf(o).some((t) => isLocalType(t) || ORG_TYPES.has(t)) && !(sc.foreign && sc.foreign.has(o))); if (rated) { const r = rated.aggregateRating; const v = String(r.ratingValue ?? '').trim(); if (v) { p.selfRating = v + (r.reviewCount || r.ratingCount ? ` / ${r.reviewCount || r.ratingCount}` : ''); p.ratingSeen = shown.includes(v) || shown.includes(v.replace(/\.0$/, '')); } }
   for (const o of sc.objs) if (o.telephone) { const n = phoneOf(o.telephone); if (n) phones.add(n); }
@@ -736,6 +741,9 @@ export const RULES = {
   title_missing: ['onpage', 'high', 'page', 1, 'Pages without a title', 'صفحات بدون عنوان (title)', 'Write a short, clear title that belongs to this page only and names the service and the city.', 'اكتب عنواناً قصيراً وواضحاً يخص هذه الصفحة وحدها ويذكر الخدمة والمدينة.'],
   title_duplicate: ['onpage', 'medium', 'page', 1, 'Duplicate titles across pages', 'عناوين مكررة بين الصفحات', 'Give every page its own title, in the language of the page.', 'اجعل لكل صفحة عنواناً خاصاً بها وبلغة الصفحة نفسها.'],
   title_length: ['onpage', 'info', 'page', 1, 'Titles that are very short or very long', 'عناوين قصيرة جداً أو طويلة جداً', 'Google sets no length; it cuts a long title by the width of the screen. Put the important words first.', 'لا تحدد جوجل طولاً للعنوان، بل تقصّ العنوان الطويل حسب عرض الشاشة. ضع الكلمات المهمة أولاً.'],
+  title_language: ['onpage', 'low', 'page', 1, 'Arabic pages with an English title ({x})', 'صفحات عربية بعنوان إنجليزي ({x})', 'Write the title in the language of the page. When the two do not match, Google may put another text above the result.', 'اكتب العنوان بلغة الصفحة نفسها. إذا اختلفا فقد تضع جوجل نصاً آخر فوق النتيجة.'],
+  home_no_city: ['onpage', 'low', 'site', 1, 'The title and the main heading of the home page do not name your city ({x})', 'عنوان الصفحة الرئيسية والعنوان الكبير فيها لا يذكران مدينتك ({y})', 'Write what you offer and where into the title: the service, {x}, and the name of the business. Google names the place as a useful part of a title.', 'اكتب في العنوان ما تقدمه وأين: الخدمة ثم {y} ثم اسم النشاط. تذكر جوجل المكان كجزء مفيد من العنوان.'],
+  copied_pages: ['onpage', 'medium', 'page', 2, 'Pages with the same text under different titles ({x})', 'صفحات بالنص نفسه تحت عناوين مختلفة ({x})', 'Readers do not find what the title promises, and Google usually shows only one of several equal pages. Write a text for each title, or remove the copies.', 'لا يجد القارئ ما يعده به العنوان، وتعرض جوجل عادةً صفحة واحدة فقط من صفحات متطابقة. اكتب نصاً لكل عنوان، أو احذف النسخ.'],
   desc_missing: ['onpage', 'low', 'page', 1, 'Pages without a meta description', 'صفحات بدون وصف (meta description)', 'Write one or two sentences that say what the page offers. Start with the home page and the services. It does not change the ranking; Google shows it when it fits the search better than the page text.', 'اكتب جملة أو جملتين توضحان ما تقدمه الصفحة، وابدأ بالرئيسية وصفحات الخدمات. لا يغيّر الوصف الترتيب، وتعرضه جوجل عندما يناسب البحث أكثر من نص الصفحة.'],
   desc_duplicate: ['onpage', 'low', 'page', 1, 'Duplicate meta descriptions', 'أوصاف (meta description) مكررة', 'Write a different description for each page.', 'اكتب وصفاً مختلفاً لكل صفحة.'],
   desc_length: ['onpage', 'info', 'page', 1, 'Meta descriptions that are very short or very long', 'أوصاف قصيرة جداً أو طويلة جداً', 'Google sets no length; it cuts the text by the width of the screen. Put the important words first.', 'لا تحدد جوجل طولاً للوصف، بل تقصّه حسب عرض الشاشة. ضع الكلمات المهمة أولاً.'],
@@ -747,7 +755,7 @@ export const RULES = {
   og_missing: ['onpage', 'info', 'page', 1, 'No share-preview tags (og:title / og:image)', 'لا توجد وسوم معاينة المشاركة (og:title / og:image)', 'Add Open Graph tags so WhatsApp and Facebook show a proper preview. They do not affect the search results.', 'أضف وسوم Open Graph لتظهر معاينة جيدة عند المشاركة في واتساب وفيسبوك. لا تؤثر على نتائج البحث.'],
   // content: shown, not scored. No source ties these to ranking; Google rules out a minimum length and a number of pages.
   thin_content: ['content', 'info', 'page', 3, 'Short pages (under 300 words)', 'صفحات قصيرة (أقل من 300 كلمة)', "Not a problem by itself: Google sets no minimum length. Check that the page answers what customers ask: who it's for, steps, prices, common questions.", 'ليست مشكلة بحد ذاتها: لا تحدد جوجل حداً أدنى للكلمات. تأكد أن الصفحة تجيب عما يسأله العملاء: لمن الخدمة، الخطوات، الأسعار، والأسئلة الشائعة.'],
-  few_pages: ['content', 'info', 'site', 3, 'Small site: {x} pages that Google can show', 'موقع صغير: عدد الصفحات التي يمكن لجوجل عرضها {x}', 'More pages alone do not raise a site. Local search experts rate a page of its own for each service as the most useful step: check that every main service has one.', 'كثرة الصفحات وحدها لا ترفع الموقع. لكن خبراء البحث المحلي يعتبرون وجود صفحة خاصة لكل خدمة الخطوة الأكثر فائدة: تأكد أن لكل خدمة رئيسية صفحة.'],
+  few_pages: ['content', 'info', 'site', 3, 'Small site: {x} pages in one language that Google can show', 'موقع صغير: عدد الصفحات بلغة واحدة التي يمكن لجوجل عرضها {x}', 'More pages alone do not raise a site. Local search experts rate a page of its own for each service as the most useful step: check that every main service has one.', 'كثرة الصفحات وحدها لا ترفع الموقع. لكن خبراء البحث المحلي يعتبرون وجود صفحة خاصة لكل خدمة الخطوة الأكثر فائدة: تأكد أن لكل خدمة رئيسية صفحة.'],
   no_blog: ['content', 'info', 'site', 3, 'No articles section (optional)', 'لا يوجد قسم مقالات (اختياري)', 'Optional. Write an article only when it answers a question your customers really ask.', 'اختياري. اكتب مقالاً فقط عندما يجيب عن سؤال يسأله عملاؤك فعلاً.'],
   // business details on the site. They describe the business to machines; Google's local ranking looks at the Google profile, distance and prominence.
   no_entity_schema: ['local', 'low', 'site', 1, 'No business schema (LocalBusiness / Organization)', 'لا يوجد ترميز Schema للنشاط التجاري', 'Add LocalBusiness schema (the closest type, e.g. MedicalClinic) with name, address, phone and hours. It makes the details readable for machines; Google says it does not raise the ranking.', 'أضف ترميز LocalBusiness (بالنوع الأدق مثل MedicalClinic) مع الاسم والعنوان والهاتف والساعات. يجعل البيانات مقروءة للآلات، وتقول جوجل إنه لا يرفع الترتيب.'],
@@ -756,13 +764,17 @@ export const RULES = {
   schema_incomplete: ['local', 'low', 'site', 1, 'Business schema is missing: {x}', 'ترميز النشاط ينقصه: {x}', 'Fill in the missing fields. Google requires the name and the address and recommends the rest.', 'أكمل الحقول الناقصة. تشترط جوجل الاسم والعنوان وتنصح بالباقي.'],
   schema_errors: ['local', 'low', 'page', 1, 'Schema code with errors (invalid JSON-LD)', 'أكواد Schema فيها أخطاء (JSON-LD غير صالح)', "Fix the code and test it in Google's Rich Results Test. Search engines cannot read a block with an error.", 'صحّح الكود واختبره في أداة Rich Results Test من جوجل. لا تستطيع محركات البحث قراءة كود فيه خطأ.'],
   no_sameas: ['local', 'info', 'site', 1, 'Business schema does not link your profiles (sameAs)', 'ترميز النشاط لا يربط حساباتك (sameAs)', 'List your Google profile, Facebook, Instagram, LinkedIn and directory pages in sameAs.', 'أضف روابط ملف جوجل وفيسبوك وإنستغرام ولينكدإن والأدلة في sameAs.'],
+  no_arabic: ['local', 'medium', 'site', 3, 'No page in Arabic that Google can find', 'لا توجد صفحة بالعربية يمكن أن تجدها جوجل', 'Google looks for pages in the language of the search, and people in {x} search in Arabic too. Write the main pages in Arabic as well, each at an address of its own. A button that only swaps the words on the page is not enough.', 'تبحث جوجل عن صفحات بلغة الباحث، والناس في {y} يبحثون بالعربية أيضاً. اكتب الصفحات الرئيسية بالعربية أيضاً، كل صفحة بعنوان إلكتروني خاص بها. لا يكفي زر يبدّل الكلمات في الصفحة نفسها.'],
+  map_point: ['local', 'low', 'site', 1, 'The coordinates in the code are about {x} km away from the place your own map shows', 'الإحداثيات في الكود تبعد نحو {x} كم عن المكان الذي تعرضه خريطة موقعك', 'Open Google Maps, right-click your building, copy the two numbers and put them into the business code of the website.', 'افتح خرائط جوجل، اضغط بالزر الأيمن على مبناك، انسخ الرقمين وضعهما في كود النشاط في الموقع.'],
   no_tel: ['local', 'info', 'site', 1, 'No click-to-call phone link', 'لا يوجد رابط اتصال مباشر بالهاتف', 'Add tel: links, so a visitor on a phone can call with one tap.', 'أضف روابط tel: ليتصل الزائر من جواله بضغطة واحدة.'],
+  few_call_links: ['local', 'info', 'site', 1, 'Only {x} of {y} pages have a link to call or to write on WhatsApp', '{x} فقط من {y} صفحة فيها رابط للاتصال أو لواتساب', 'Put a call link and a WhatsApp link where every page shows them, for example in the header or at the bottom of the screen on phones.', 'ضع رابط اتصال ورابط واتساب في مكان يظهر في كل صفحة، مثلاً أعلى الصفحة أو أسفل الشاشة على الجوال.'],
   no_whatsapp: ['local', 'info', 'site', 1, 'No WhatsApp link', 'لا يوجد رابط واتساب', 'Add a wa.me WhatsApp button. 87% of internet users in 15 Arab countries have a WhatsApp account (Arab Opinion Index 2025).', 'أضف زر واتساب wa.me. لدى 87% من مستخدمي الإنترنت في 15 دولة عربية حساب واتساب (المؤشر العربي 2025).'],
   no_map: ['local', 'info', 'site', 1, 'No Google Maps link or embedded map', 'لا يوجد رابط أو خريطة من خرائط جوجل', 'Link to your Google Business Profile, so visitors find the way.', 'اربط بملفك على خرائط جوجل ليسهل الوصول إليك.'],
   phones_many: ['local', 'info', 'site', 1, 'Many different phone numbers on the site ({x})', 'أرقام هواتف مختلفة كثيرة في الموقع ({x})', 'Normal for a clinic with branches or several doctors. Check that the main number is the one on your Google profile.', 'أمر طبيعي لمركز له فروع أو عدة أطباء. تأكد أن الرقم الرئيسي هو نفسه في ملفك على جوجل.'],
   // AI readiness
   ai_bots_blocked: ['ai', 'high', 'site', 1, 'robots.txt blocks AI search crawlers ({x})', 'ملف robots.txt يمنع زواحف البحث بالذكاء الاصطناعي ({x})', 'Allow OAI-SearchBot, PerplexityBot, Claude-SearchBot and Bingbot so AI assistants can find and cite the site.', 'اسمح لزواحف OAI-SearchBot وPerplexityBot وClaude-SearchBot وBingbot حتى تجد أدوات الذكاء الاصطناعي موقعك وتذكره.'],
   no_faq: ['ai', 'low', 'site', 2, 'No answers to common questions', 'لا توجد إجابات عن الأسئلة الشائعة', 'Answer the questions customers ask in short, visible text on the service pages. FAQPage code no longer earns a rich result in Google (ended 7 May 2026).', 'أجب عن أسئلة العملاء بنص قصير ظاهر في صفحات الخدمات. لم يعد ترميز FAQPage يعطي نتيجة مميزة في جوجل (توقفت في 7 أيار 2026).'],
+  script_figures: ['ai', 'low', 'page', 1, 'Figures that only a script fills in ({x})', 'أرقام لا تظهر إلا بعد تشغيل سكربت ({x})', 'Where visitors see these numbers, the code of the page says 0, another start value or nothing. Write the real number into the page itself; the counter can still run. AI tools that run no scripts read the code.', 'حيث يرى الزائر هذه الأرقام يقول كود الصفحة 0 أو رقم بداية آخر أو لا شيء. اكتب الرقم الحقيقي في الصفحة نفسها، ويمكن أن يبقى العدّاد يعمل. أدوات الذكاء الاصطناعي التي لا تشغّل السكربت تقرأ الكود.'],
   few_questions: ['ai', 'info', 'site', 2, 'Few headings written as questions', 'قليل من العناوين مكتوبة على شكل أسئلة', 'Optional: where it fits, use a real customer question as a heading and answer it right below.', 'اختياري: حيث يناسب، استخدم سؤالاً حقيقياً من العملاء كعنوان وأجب عنه مباشرة تحته.'],
   no_llms: ['ai', 'info', 'site', 1, 'No llms.txt file (optional)', 'لا يوجد ملف llms.txt (اختياري)', 'Optional. Google says it does not use this file, and 97% of such files got no request at all in May 2026 (Ahrefs, 137,210 domains). It is not worth paid time.', 'اختياري. تقول جوجل إنها لا تستخدم هذا الملف، و97% من هذه الملفات لم يطلبها أحد في أيار 2026 (دراسة Ahrefs على 137,210 نطاقات). لا يستحق وقتاً مدفوعاً.'],
   // speed: one lab run of the home page from a Google data centre, not the visits of real customers
@@ -802,6 +814,8 @@ const VARIANTS = {
   'sitemap_missing:away': ['The sitemap lists only addresses of another website ({x})', 'خريطة الموقع تذكر عناوين موقع آخر فقط ({x})', 'Create it again for this address (your SEO plugin does it once the address of the website is right in its settings), then send it in Google Search Console.', 'أنشئها من جديد لهذا العنوان (تفعل ذلك إضافة السيو بعد تصحيح عنوان الموقع في إعداداتها)، ثم أرسلها في Google Search Console.'],
   'sitemap_missing:empty': ['The sitemap is empty', 'خريطة الموقع فارغة', 'Let your SEO plugin create it again and check that it lists your pages.', 'اطلب من إضافة السيو إنشاءها من جديد وتأكد أنها تذكر صفحاتك.'],
   'no_hreflang:wrong': ['Language tags (hreflang) that Google cannot use', 'وسوم اللغة hreflang لا تستطيع جوجل استخدامها', 'Every page has to name itself and its version in the other language, each at an address of its own. These pages do not name themselves, or give both languages the same address.', 'يجب أن تذكر كل صفحة نفسها ونسختها باللغة الأخرى، ولكل نسخة عنوان خاص بها. هذه الصفحات لا تذكر نفسها، أو تعطي اللغتين العنوان نفسه.'],
+  'og_missing:picture': ['Pages without a preview picture for shared links (og:image)', 'صفحات بدون صورة معاينة عند مشاركة الرابط (og:image)', 'WhatsApp and Facebook take the picture beside a shared link from og:image. It does not affect the search results.', 'يأخذ واتساب وفيسبوك الصورة التي تظهر بجانب الرابط من og:image. لا يؤثر ذلك على نتائج البحث.'],
+  'img_alt:names': ['Images without a useful alt text ({x}): none at all, or only the name of the file', 'صور بدون نص بديل مفيد ({x}): لا نص، أو اسم الملف فقط', RULES.img_alt[6], RULES.img_alt[7]],
   'self_rating:seen': ['The code gives your own business a star rating ({x})', 'الكود يعطي نشاطك تقييماً بالنجوم ({x})', 'Not a problem. Google shows no stars for a rating that a business gives itself, so it brings nothing.', 'ليست مشكلة. لا تعرض جوجل نجوماً لتقييم يعطيه النشاط لنفسه، فلا فائدة منه.'],
   'canonical_other:dead': ['Canonical tags name a page that does not open ({x})', 'وسم canonical يذكر صفحة لا تفتح ({x})', 'The tag tells Google that the original stands at an address that answers with an error, so Google has to choose an address by itself. Let every page name its own address.', 'يقول الوسم لجوجل إن الأصل في عنوان يعطي خطأً، فتضطر جوجل إلى اختيار العنوان بنفسها. اجعل كل صفحة تذكر عنوانها هي.'],
   'canonical_cross:sub': ['Canonical tags tell Google that the original pages stand at {x}, not at {y}', 'وسم canonical يقول لجوجل إن الصفحات الأصلية في {x} وليس في {y}', 'If {x} is a copy for tests or an old address, let every page name its own address at {y}. Otherwise Google may show the other address, or none.', 'إذا كان {x} نسخة تجريبية أو عنواناً قديماً فاجعل كل صفحة تذكر عنوانها في {y}. وإلا فقد تعرض جوجل العنوان الآخر أو لا تعرض شيئاً.'],
@@ -947,19 +961,31 @@ function analyze(R, rawPages) {
   add('title_duplicate', sameTitle, {}, sameTitle.length >= 4 * among && sameTitle.length * 10 >= own.length * 6 ? 'high' : undefined);
   const dull = pick((p) => p.title && !p.noindex && GENERIC_TITLE.test(p.title.trim()));
   if (dull.length) add('title_length', dull, {}, 'low', 'generic'); else add('title_length', pick((p) => p.title && (p.title.length < 15 || p.title.length > 65)));
+  // An Arabic page whose title is in English. The name of the business, which stands in most titles, does not count; one English word («HIFU | العيادة») is the name of a treatment.
+  const pieces = (t) => String(t || '').split(/\s*[|–—·•:»]\s*|\s+-\s+/).map((x) => x.trim()).filter(Boolean); const inTitles = new Map(); for (const p of own) for (const x of new Set(pieces(p.title).map((v) => v.toLowerCase()))) inTitles.set(x, (inTitles.get(x) || 0) + 1);
+  const foreignTitle = (p) => {
+    if (!p.title || p.ar <= 0.6 || p.words <= 80) return false; const mineOnly = pieces(p.title).filter((x) => { const n = inTitles.get(x.toLowerCase()); return !(n >= 3 && n * 5 >= own.length * 2); }); const said = mineOnly.length ? mineOnly.join(' ') : p.title; if (/[\u0600-\u06FF]/.test(said)) return false;
+    const w = said.match(/[a-z]{3,}/gi) || []; return w.length >= (/[\u0600-\u06FF]/.test(p.title) ? 2 : 1) || /^(contact|blog|testimonials|gallery|services|about|events|offers|news|videos?|home)$/i.test(said);
+  };
+  const latin = own.filter((p) => foreignTitle(p) && !untranslated(p)); if (latin.length) add('title_language', urls(latin), { x: latin[0].title.slice(0, 60) });
+  // Pages that hold the same text although their titles promise different things. Lists, legal pages and second addresses are left out.
+  const wholeText = own.filter((p) => !p.list && !isUtility(p) && !ARCHIVE.test(safeDecode(p.url)) && itsOwn.get(p).text.size >= 100); const same = new Map();
+  for (let i = 0; i < wholeText.length; i++) for (let j = i + 1; j < wholeText.length; j++) { const a = wholeText[i]; const b = wholeText[j]; if (same.has(b) || a.title.trim().toLowerCase() === b.title.trim().toLowerCase() || untranslated(a) || untranslated(b) || !near(itsOwn.get(a).text, itsOwn.get(b).text) || !(alike(a, b) >= 0.95)) continue; same.set(b, same.get(a) || a); }
+  if (same.size) { const all = new Set([...same.keys(), ...same.values()]); add('copied_pages', [...same].map(([b, a]) => `${b.final || b.url}  =  ${a.final || a.url}`), { x: all.size }); const c = issues[issues.length - 1]; c.count = all.size; c.share = Math.min(1, Math.round((all.size / Math.max(1, pages.length - second.size)) * 100) / 100); }
   add('desc_missing', pick((p) => !p.desc && !p.noindex));
   add('desc_duplicate', dup('desc'));
   add('desc_length', pick((p) => p.desc && (p.desc.length < 70 || p.desc.length > 165)));
   add('h1_missing', pick((p) => !p.h1n));
   add('h1_multiple', pick((p) => p.h1n > 1));
-  const noAlt = new Set(pages.flatMap((p) => p._noAlt || [])).size;
-  add('img_alt', pick((p) => p.noAlt > 0), { x: noAlt });
+  const noAlt = new Set(pages.flatMap((p) => p._noAlt || [])).size; const fileAlt = new Set(pages.flatMap((p) => p._fileAlt || []));
+  if (fileAlt.size) add('img_alt', pick((p) => p.noAlt > 0 || p._fileAlt.length), { x: new Set([...pages.flatMap((p) => p._noAlt || []), ...fileAlt]).size }, undefined, 'names'); else add('img_alt', pick((p) => p.noAlt > 0), { x: noAlt });
   const leftovers = pages.filter((p) => p.leftover && !second.has(p)); if (leftovers.length) add('leftovers', leftovers.map((p) => p.url), { x: leftovers[0].leftover });
   add('img_dims', pick((p) => p.imgs && p.noDims / p.imgs > 0.5));
-  add('og_missing', pick((p) => !p.og));
+  const noPic = pick((p) => !p.ogPic); if (pages.some((p) => p.og)) add('og_missing', noPic, {}, undefined, 'picture'); else add('og_missing', noPic);
   // content (shown, not scored)
   add('thin_content', pages.filter((p) => !p.noindex && p.words < 300 && !isUtility(p)).map((p) => p.url));
-  const indexable = Math.max(pages.filter((p) => !p.noindex).length, R.sitemap.urls);
+  // One page counts once, at the address its canonical tag names; the Arabic and the English version of a page are one page for the visitor.
+  const once = (list) => new Set(list.filter((p) => !p.noindex && !second.has(p)).map((p) => stemOf(p.canonical && !copies.has(p) && sameSite(hostIn(p), mine) ? keyOf(p.canonical) : me(p)))).size; const indexable = Math.max(once(pages.filter((p) => p.ar > 0.5)), once(pages.filter((p) => p.ar <= 0.5)));
   if (indexable < 10 && R.crawl.complete && R.crawl.skipped < 3) siteWide('few_pages', { x: indexable });
   const articleData = (p) => [...(p._top || [])].filter((o) => typesOf(o).some((t) => ARTICLE_TYPES.includes(t))); // markup of the page itself, not of an article it mentions
   // An article: a page inside a blog folder, or with the data of a post. Some plug-ins put "Article" on every page, the home page too: then it proves nothing.
@@ -986,15 +1012,23 @@ function analyze(R, rawPages) {
     if (miss.length) siteWide('schema_incomplete', { x: miss.join(', ') }, small ? 'info' : 'low'); if (!E.sameAs) siteWide('no_sameas');
   }
   add('schema_errors', pick((p) => p.schemaErr > 0));
+  const away = pointIsOff(pages.flatMap((p) => p._points || []), pages.flatMap((p) => p._pins || [])); if (away != null) add('map_point', null, { x: away < 10 ? away.toFixed(1) : Math.round(away) });
+  // The city: named in the text of the website, and missing where Google and the searcher look first. A clinic in Jordan without a page in Arabic: said only when
+  // no button, language tag or address names an Arabic version we did not read, and the code holds no Arabic that a script could show.
+  const city = cityOf(pages.map((p) => p._cities)); if (city && pages.includes(home) && home.title && !saysWhere(`${home.title} ${(home._h1 || []).join(' ')}`)) add('home_no_city', null, { x: city.en, y: city.ar });
+  const arabicWay = (u) => /(^|[/_-])(ar|arabic)([/_-]|$|\.)|[?&](lang|language|locale|hl)=ar/i.test(safeDecode(new URL(u).pathname + new URL(u).search)) || /^(ar|arabic)\./i.test(new URL(u).host); const goneKeys = new Set(gone.map(keyOf)); const unreadWay = (u) => !at.has(keyOf(u)) && !goneKeys.has(keyOf(u));
+  if (city && (R.crawl.complete || pages.length >= 8) && !pages.some((p) => p.ar >= 0.1 || p._arabicCode > 400 || (p.hreflang || []).some((c) => /^ar\b/.test(c)) || [...(p._switch || []), ...(p._internal || []).filter(arabicWay)].some(unreadWay))) siteWide('no_arabic', { x: city.en, y: city.ar });
   const selfRated = pages.filter((p) => p.selfRating && !second.has(p)); const unseen = selfRated.filter((p) => !p.ratingSeen); if (selfRated.length) add('self_rating', (unseen.length ? unseen : selfRated).map((p) => p.url), { x: (unseen[0] || selfRated[0]).selfRating }, unseen.length ? undefined : 'info', unseen.length ? undefined : 'seen');
   // The contact page can hold all three. When there is one and none was read, nothing is called missing.
   const contacts = [...new Set(pages.flatMap((p) => p._contact || []))]; const contactUnread = contacts.length > 0 && !contacts.some((u) => at.has(keyOf(u))) && !pages.some((p) => CONTACT_PATH.test(pathOf(p)));
+  const each = pages.filter((p) => !second.has(p)); const canCall = each.filter((p) => p.tel > 0 || p.wa > 0); if (known && each.length >= 5 && canCall.length && canCall.length * 2 < each.length) add('few_call_links', pick((p) => !p.tel && !p.wa), { x: canCall.length, y: each.length });
   if (!contactUnread) { if (!pages.some((p) => p.tel > 0)) siteWide('no_tel'); if (!pages.some((p) => p.wa > 0)) siteWide('no_whatsapp'); if (!pages.some((p) => p.map > 0)) siteWide('no_map'); }
   const phones = new Set(pages.flatMap((p) => p.phones || []));
   if (phones.size > 3) add('phones_many', null, { x: phones.size });
   // AI readiness. The search crawlers decide whether a site can be found; the "-user" ones only open a page someone asked about.
   if (R.robots.aiBlocked.length) add('ai_bots_blocked', null, { x: R.robots.aiBlocked.join(', ') }, R.robots.aiBlocked.some((b) => !/-user$/.test(b)) ? 'high' : 'medium');
   if (!pages.some((p) => p.faq || p.faqLink)) siteWide('no_faq');
+  const counted = pages.filter((p) => (p.figures || []).length && !second.has(p)); if (counted.length) add('script_figures', counted.map((p) => p.url), { x: counted[0].figures.slice(0, 4).join(', ') });
   const subs = pages.reduce((n, p) => n + (p.subHeads || 0), 0); const qs = pages.reduce((n, p) => n + (p.qHeads || 0), 0);
   if (subs >= 10 && qs / subs < 0.1) add('few_questions');
   if (!R.llms) add('no_llms');

@@ -225,6 +225,18 @@ All pages below were read on 24 and 25 December 2026.
 | `broken_files` | low | A picture, a PDF or the preview picture for sharing answers with an error. Found by hand on 2 of 5 websites on 25 Dec 2026; at most 40 files are asked for | the same reason as `broken_links` |
 | `geo_hidden_links` | high | Links to other websites that visitors cannot see | [Google: spam policies](https://developers.google.com/search/docs/essentials/spam-policies) (2026-11-23): hidden links |
 
+**Added on 25 December 2026, after five reviewers had written down 30 problems on each of five clinic websites.** A sixth agent compared the 150 problems with what the old and the new engine had said, without knowing which was which. 77 of the 150 stand in the code of the pages; both engines had found few of them. The kinds that can be read from the code without guessing, and that stand on more than one website, became checks (`engine/src/facts.js`). How often: 29 recorded clinic websites in Amman, 849 pages.
+
+| Rule | Level | When | Source and the date on the page | How often |
+| --- | --- | --- | --- | --- |
+| `no_arabic` | medium | The business is in Jordan, no page has Arabic text, and no button, language tag or address names an Arabic version | [Google: multilingual sites](https://developers.google.com/search/docs/specialty/international/managing-multi-regional-sites) (2025-12-10): Google tries to find pages in the language of the searcher, reads it from the visible text, and recommends an address of its own for each language. [Google: how results are ranked](https://www.google.com/search/howsearchworks/how-search-works/ranking-results/) (read 25 Dec 2026): a search in French returns results in French. 27 of our 40 searches are in Arabic | 3 of 24 judged |
+| `home_no_city` | low | The website names its city, but the title and the main headings of the home page do not | [Google: SEO Starter Guide](https://developers.google.com/search/docs/fundamentals/seo-starter-guide) (2026-12-01): the physical location of the business is a useful part of a title | 11 of 29 |
+| `map_point` | low | One point in the code, more than 1.5 km from every place the website's own maps show. Not told with several branches | [Google: LocalBusiness](https://developers.google.com/search/docs/appearance/structured-data/local-business) (2026-09-08): `geo` holds the coordinates of the business, with at least 5 decimals | 4 of the 7 that name one point and show a map; three of the four name the middle of Amman |
+| `title_language` | low | An Arabic page whose title is in English. The name of the business and one English word do not count | [Google: title links](https://developers.google.com/search/docs/appearance/title-link) (2025-12-10): title and page in the same language and script, else Google may choose another text | 3 of 29 |
+| `copied_pages` | medium | 95% or more of the text of two pages is the same, their titles are not. Lists and legal pages are left out | [Google: SEO Starter Guide](https://developers.google.com/search/docs/fundamentals/seo-starter-guide) (2026-12-01): no violation, but a bad experience, and Google picks one address to show | 1 of 29 (four articles) |
+| `script_figures` | low | A counter whose code says 0 (or 1, or nothing) and keeps the real figure in an attribute | the sources of `js_only`: the robots of AI tools do not run JavaScript | 8 of 29 |
+| `few_call_links` | info | Less than half of the pages have a link to call or to WhatsApp | the source of `no_tel` | 2 of 24 judged |
+
 ## Rules changed after the first real websites (24 and 25 December 2026)
 
 Found on 24 clinic websites in Amman, by five checkers who judged 273 statements without knowing which engine made them, and by two testers who showed 51 and 54 mistakes with scripts. Each change has a test in `engine/test/`.
@@ -271,6 +283,14 @@ Found on 24 clinic websites in Amman, by five checkers who judged 273 statements
 | `no_author`, `geo_no_date`, `geo_no_sources` | Lists of posts (Shopify, Wix, Laravel) were articles; "By Dr. ...", «كتبها», "May 3rd" were not seen | Fixed |
 | `js_only` | Only an empty page counted | Also a page whose server sends no more than an outline, "Loading ..." or a logo: no score, nothing called missing |
 | `host_certificate`, `http_no_redirect` | Asked for www on clinic.wordpress.com; https reached in the second step was "no redirect" | Fixed |
+| `schema_incomplete` | The doctor and the clinic stood as two entries with one phone number; the hours of the second were "missing" (false alarm of the second blind check) | Entries with the same phone number or street are one place |
+| `geo_no_stats` | "15+ Years", "40 branches", "graduated in 1992" were "no specific numbers" (false alarm) | Told only when no figure is left besides phone numbers, dates, hours and the year of the copyright |
+| `geo_no_quotes` | "Long page" for a page of 245 words that holds them in two languages (false alarm) | The limit of 400 words stands in the text of the finding, and one language counts |
+| `img_dims` | Images laid over a frame ("fill" in Next.js) cannot move anything (false alarm) | Not counted when the style of the image keeps its place |
+| `leftovers` | "Still on the page", although another section covered it (false alarm) | "Left in the page", with the note that something may cover it. Also template code inside the markup, like `{title\|escape}` |
+| `img_alt` | "IMG_4890" and "Unknown-15" passed as descriptions | The name of a file is no alt text. On 3 of 29 websites |
+| `og_missing` | A page with og:title but no picture passed | Told when the picture is missing: it is what WhatsApp shows |
+| `few_pages` | Counted the Arabic and the English version and both addresses of a page | Pages in one language, each one once |
 | the score | Ten cosmetic notes gave a C, a website that names another one as its original gave a B | A high finding about the website itself on a quarter of the pages or more holds the score at 74 or less; low findings together take at most 15 points. Our own choice, like all points |
 
 ## Not verified (main points)

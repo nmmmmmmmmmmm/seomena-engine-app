@@ -21,7 +21,7 @@ export const SERIOUS_CAP = 74;
 export const SMALL_MAX = 15;
 
 export const penalty = (i) => SEV_POINTS[i.sev] * (i.scope === 'page' ? 0.35 + 0.65 * Math.min(1, i.share * 1.5) : 1);
-/** Half of the 22 websites of the sample stand below 88: a B is the middle of the field, an A means that few problems were found. */
+/** 24 clinic websites in Amman recorded on 24 Dec 2026: 3 could not be read, the other 21 got 40 to 100, the middle one 85 (8 A, 7 B, 3 C, 3 D). An A means that few problems were found, not that there are none. */
 export const gradeOf = (n) => (n == null ? null : n >= 90 ? 'A' : n >= 75 ? 'B' : n >= 60 ? 'C' : n >= 40 ? 'D' : 'F');
 
 /** 100 minus the points of the parts that were measured, without the parts named in `without`. small: the points of the low findings of each part, cap: the most the score can be. */
