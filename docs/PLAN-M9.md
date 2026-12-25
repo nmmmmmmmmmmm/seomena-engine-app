@@ -11,17 +11,24 @@ How it was measured, and what was not measured: [`../research/PHASE-2.md`](../re
 | Rules of the audit | Levels and triggers by hand | 91 rules, each with a source; 27 are notes without points. Every trigger was run on 855 saved pages of 29 clinic websites | `engine/src/engine.js`, `geo.js` |
 | Problems people found by hand and the engine had missed | Not told | Eight checks: no page in Arabic, an Arabic part that is still in English, city missing in the title, wrong point on the map, English title on an Arabic page, one text under several titles, counters that say 0 in the code, call links on a few pages only | `engine/src/facts.js` |
 | Websites that cannot be read | Judged and graded | The audit stops and says why (a refusal, a check for robots, a password, a parking page, a frame, "coming soon", only a Facebook page). Most pages unread: no score, nothing is called missing | `notTheSite()`, `coverage` |
-| Score | Weighted mean of seven parts; without a speed test it was spread over six | 100 minus the points of every finding; critical 40 at most, serious 74 at most (the same for the part it belongs to), small notes 15 points together. The first repairs are the serious ones, not the quick ones. Says when speed is missing. Only equal things are compared | `engine/src/scoring.js` |
+| Score | Weighted mean of seven parts; without a speed test it was spread over six | 100 minus the points of every finding; critical 40 at most, serious 74 at most, small notes 15 points together (all three also in the part they belong to). The first repairs are the serious ones, not the quick ones. Says when speed is missing. Only equal things are compared | `engine/src/scoring.js` |
 | Speed | One lab run | What real visitors had in 28 days decides where Google has it, else the lab run | `psiFindings` in `engine.js` |
 | Winnability | Word count and competitor topics | The real Google top 10, labelled `measured`; without a Serper key `estimate`. No GO when only strong websites rank | `strategy/score.mjs`, `serp.js`, `strategy/pipeline.mjs` |
 | Purpose of a search | Parts of words | Whole words, questions first, competitors by their own name | `strategy/score.mjs` |
 | AI visibility | Old models; any part of a name counted | Current models, the model is saved with every answer; whole names, titles and spellings; "I found nothing about X" does not count; "cited" is only what the answer cites | `engine/src/visibility.js`, `settings.mjs` |
 | Off the website | Nothing | A card for the Google profile, reviews, directories, the map box and the sites AI answers cite. Typed by a person or from an official answer, with a date; Google Maps is not scraped | `engine/src/offsite.js`, `backend/offsite.mjs` |
 | Search Console | On demand | A snapshot once a week while the app is open | `backend/gsc-weekly.mjs` |
+| Report | Code pieces and brackets broke the Arabic lines; no place named | One example for every finding, code and "8+" from left to right, the number of WhatsApp in print, "no findings" in place of 100, a line that says when a person has looked at the findings | `engine/src/report.js` |
 | Reading pages | UTF-8 only, no address with `?` | Older Arabic encodings, `<base>`, pages that forward, packed sitemaps, rules in HTTP headers, robots.txt in every spelling, the contact page first | `engine/src/decode.js`, `engine.js` |
 
 What stayed as it was: the stack, the security settings (`contextIsolation`, `sandbox`, the strict page policy, encrypted keys), the lead openers
 (`reference/lead-message.mjs`, still identical to `fixtures/lead-openers.json`) and the prices.
+
+## How it was tested
+
+Three testers who wrote none of the code tried to prove the engine wrong with made-up and recorded websites: 51, 54 and 42 defects. Every one that was repaired has a
+test (`engine/test/accuracy-test.mjs`, `rules-test.mjs`, `site-test.mjs`, `facts-test.mjs`, `round3-test.mjs`). Kept on purpose: two short pages with the same 95 words are not
+told, an alt text like "icon-tooth-white" passes, and a counter whose figure stands only in a script is not seen.
 
 ## Tools of the measurement (not part of the app)
 
