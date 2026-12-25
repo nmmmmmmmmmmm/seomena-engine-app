@@ -2,7 +2,7 @@
 // the 12 that were set aside before any data was collected. New weights are taken only when they are better there beyond chance: the 95% interval of
 // the difference in the mean rank correlation has to lie above 0. And they have to be better on many other splits of the same searches too. Else today's
 // weights stay. (The real data of 25 Dec 2026 made both rules. A higher mean alone: 0.02 more, better on 4 searches and worse on 4, for weights that count no
-// facts at all. One split alone: at the third measurement, after a repair of the page reader, the 12 said 0.27 more, 0.02 to 0.54; 200 other splits said 0.07, and that may be chance.)
+// facts at all. One split alone: at the third measurement, after a repair of the page reader, the 10 usable ones of the 12 said 0.27 more, 0.02 to 0.54; on 200 other splits it was 0.07, and that may be chance.)
 //   1. Every page of a top 10 has the share (0 to 1) each part of the score reached (engine/src/score.js, competitorScores).
 //   2. A search over all weights (fixed seed) looks for the highest mean Spearman rho, minus a price for moving away from today's weights.
 //      With 28 searches, free weights would only learn the noise. The price is chosen by leaving out groups of searches (7 groups of 4).
@@ -46,7 +46,8 @@ function judge(tune, test, { seed = SEED, groups = 7, ...opt } = {}) {
 
 /**
  * One split can be lucky, and who measures again after every change of the engine looks at the same searches again and again. So the same is done on many random splits of
- * all searches. Every search counts once: with its mean over the splits in which it was set aside.
+ * all searches. Every search counts once: with its mean over the splits in which it was set aside. The interval is a little too narrow, because every search also helps to
+ * find the weights for the others: on 600 made-up samples without any relation, 0 lay outside it in 19%, not in 5%. Together with the first rule wrong weights were taken in 0.8%.
  */
 function manySplits(searches, aside, { runs = 200, seed = SEED, ...opt } = {}) {
   const by = new Map(searches.map((s) => [s.n, []]));
@@ -67,7 +68,7 @@ export function calibrationReport(C, { label, engine, date }) {
   return [`# Weights of the Content Score: ${label}`, '', `Engine ${engine}, Google results of ${date}. Weights found on ${C.tune} searches, judged on ${C.test} others. rho = rank correlation between the score and the place on Google.`, '',
     `**${C.take ? 'The new weights are taken' : "Today's weights stay"}.** Mean rho on the searches set aside: ${r2(C.onTest.before)} with today's weights, ${r2(C.onTest.after)} with the new ones (difference ${r2(C.onTest.gain.value)}, 95% interval ${r2(C.onTest.gain.low)} to ${r2(C.onTest.gain.high)}; better on ${C.onTest.better}, worse on ${C.onTest.worse}).`,
     C.onTest.gain.low > 0 ? 'The interval lies above 0.' : C.onTest.gain.high < 0 ? 'The interval lies below 0: the new weights are worse.' : 'The interval includes 0: this sample does not show a real difference.',
-    `One split can be lucky. On ${C.splits.runs} random splits of all ${C.splits.searches} searches, weights found on one part change the mean rho on the other part by ${r2(C.splits.gain.value)} (95% interval ${r2(C.splits.gain.low)} to ${r2(C.splits.gain.high)}). ${C.splits.gain.low > 0 ? 'This lies above 0 as well: the new weights are better beyond chance.' : 'This includes 0 or lies below it: not better beyond chance.'}`, 'This is no proof that the score predicts rankings: the sample is too small for that.', '',
+    `One split can be lucky. On ${C.splits.runs} random splits of all ${C.splits.searches} searches, weights found on one part change the mean rho on the other part by ${r2(C.splits.gain.value)} on average (95% interval ${r2(C.splits.gain.low)} to ${r2(C.splits.gain.high)}, a little too narrow). ${C.splits.gain.low > 0 ? 'This lies above 0 as well: the new weights are better beyond chance.' : 'This includes 0 or lies below it: not better beyond chance. That does not make today\'s weights good ones.'}`, 'This is no proof that the score predicts rankings: the sample is too small for that.', '',
     '| | Weights |', '| --- | --- |', `| Today | ${words(C.today)} |`, `| Found | ${words(C.found)} |`, '', `On the searches for tuning the new weights reach ${r2(C.onTune.after)} (today ${r2(C.onTune.before)}). That number always looks good, because the weights were made for them.`, '',
     '| Price for moving away from today\'s weights | Mean rho on searches left out |', '| --- | --- |', ...C.tried.map((t) => `| ${t.price}${t.price === C.price ? ' (chosen)' : ''} | ${r2(t.rho)} |`), ''].join('\n');
 }
