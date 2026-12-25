@@ -48,10 +48,10 @@ export async function fetchHtml(url, { fetch: f = fetch, signal = null, robotsCa
 }
 
 /** Google top results through Serper (optional key): organic results, People Also Ask and related searches. */
-/** One Google results page from Serper (POST /search). The key is never part of an error message. */
-export async function serperRaw({ q, key, gl = 'jo', hl, num = 10, fetch: f = fetch, signal = null }) {
+/** One Google results page from Serper (POST /search), or with list: 'places' the places of Google's map results. The key is never part of an error message. */
+export async function serperRaw({ q, key, gl = 'jo', hl, num = 10, list = 'search', fetch: f = fetch, signal = null }) {
   if (!key) throw new Error('Add the Serper key in Settings (2,500 free searches), or paste the competitor URLs yourself.');
-  const r = await f('https://google.serper.dev/search', { method: 'POST', headers: { 'x-api-key': key, 'content-type': 'application/json' }, body: JSON.stringify({ q, gl, hl: hl || langOf(q), num }), signal });
+  const r = await f(`https://google.serper.dev/${list}`, { method: 'POST', headers: { 'x-api-key': key, 'content-type': 'application/json' }, body: JSON.stringify({ q, gl, hl: hl || langOf(q), ...(list === 'search' ? { num } : {}) }), signal });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(String(`Serper: HTTP ${r.status} ${j.message || ''}`).split(key).join('[key]').trim());
   return j;

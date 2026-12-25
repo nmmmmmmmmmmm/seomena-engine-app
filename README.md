@@ -5,7 +5,7 @@ Windows desktop app for SEO MENA. It wraps our own SEO MENA Engine v2.2. The sid
 - **Home**: where the active client stands (site health, Search Console impressions and position, keyword plan, content), the next steps, the page plan with statuses, history charts, saved content, the lead pipeline, and files Claude left to import.
 - **Search Console** (read-only, your own Google sign-in): clicks, impressions, click rate and position against the period before, daily charts, quick wins (positions 4 to 20, and page-1 results with a low click rate), top queries and pages, each with Write, GEO Lab and Top 10 buttons.
 - **Keyword research**: top 10 check (difficulty estimate, intent, SERP features, weak spots, clusters; Wikipedia interest; domain strength), keyword ideas (autocomplete) and trending now (Google Trends).
-- **Audit**: crawl a site, score it, write the full and mini bilingual reports. Under the result, **Off the website** adds what a crawl cannot see: the Google profile, reviews, directories, Google's map box and the sites AI answers cite.
+- **Audit**: crawl a site, score it, write the full and mini bilingual reports. Under the result, **Off the website** adds what a crawl cannot see: the Google profile, reviews, directories, Google's map results and the sites AI answers cite.
 - **Client strategy**: one Run button turns the client intake into keyword research with a quality score, pillars and clusters (topical map), a content gap against competitors, zero-day topics, a third-party and expert plan, a content calendar and page briefs.
 - **Content editor**: Surfer-style guidelines from the pages that rank (terms with count ranges, structure, headings, questions, facts) and a live Content Score while you write (SEO half and AI search half), competitor scores, query fan-out coverage and AI answer facts. Arabic and English.
 - **GEO Lab**: a simulated AI answer engine (Claude) over your page and the competitor pages, run several times with the source order moved around; measures how much of the answer cites you and tests an edited draft against the live page (paired A/B with intervals).
@@ -32,7 +32,7 @@ Which key does what:
 | Knowledge Graph | Toolbox, Knowledge Graph |
 | OpenAI, Gemini, Perplexity, Anthropic | AI visibility (one engine each; Claude uses the Anthropic key) |
 | Anthropic | Client strategy (topical map, keyword checks, off-site plan, briefs). Model in Settings, default `claude-sonnet-5-5`. Content editor: AI answer facts and AI sub-queries (same model). GEO Lab: the simulated answer engine (`claude-haiku-5-5`). |
-| Serper (optional, 2,500 free searches) | Content editor "Get Google top 10", Keyword research top 10 check, Client strategy (up to 20 searches a run: winnability from the real top 10), Audit: Google's map box (1 search each) |
+| Serper (optional, 2,500 free searches) | Content editor "Get Google top 10", Keyword research top 10 check, Client strategy (up to 20 searches a run: winnability from the real top 10), Audit: the first three places of Google's map results (1 search each) |
 | Open PageRank (optional, free) | Keyword research and Client strategy: how strong the ranking sites are |
 | Google OAuth client ID (Settings, Google Search Console card) and client secret (optional, under API keys) | Search Console. Created once by you in Google Cloud, see below. |
 
@@ -50,7 +50,7 @@ Every key has a **Test** button. Engines without a key are shown off on the AI v
 - The 16-point content checklist (after the GEO-16 study) is shown, but it is not in the score and does not predict AI citations.
 
 ## Audit: off the website
-Open the card under an audit, or press **Off the website** next to a full report in Reports. Look at the public Google profile and write what it shows; the app never reads Google Maps. **Read the directory pages** opens the listing pages you named (robots.txt is followed) and compares name and phone. **Read the map box** asks Serper for up to 5 main searches. Every line in the report has a date and says where the fact comes from; a field you leave empty is "not measured". Nothing here changes the website score.
+Open the card under an audit, or press **Off the website** next to a full report in Reports. Look at the public Google profile and write what it shows; the app never reads Google Maps. **Read the directory pages** opens the listing pages you named (robots.txt is followed) and compares name and phone. **Read the map results** asks Serper for the first three places on Google's map, for up to 5 main searches. Every line in the report has a date and says where the fact comes from; a field you leave empty is "not measured". Nothing here changes the website score.
 
 ## Home, clients and the Claude sync folder
 - Pick the client in the top bar. Add one with **New client** and **Save client** in Client strategy, or import it from Claude. Audit, AI visibility, Keyword research, the Content editor and the GEO Lab fill their empty fields from it (site, brand, other names, competitors, country); they never overwrite what you typed.

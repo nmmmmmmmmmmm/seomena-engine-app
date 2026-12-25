@@ -58,11 +58,11 @@ test('directory pages: robots.txt is followed, social networks and Google are le
   } finally { await s.close(); }
 });
 
-test('the map box: one search each, answers kept with their real date, the key never leaves', async () => {
+test('the map results: one search each at the list of places, the first three names, answers kept with their real date, the key never leaves', async () => {
   const cacheDir = join(mkdtempSync(join(tmpdir(), 'pack-')), 'suggest'); let calls = 0;
-  const f = async (url, o) => { calls++; const q = JSON.parse(o.body).q; return { ok: true, status: 200, json: async () => ({ organic: [], places: q === 'b' ? [] : [{ title: 'مركز السن', address: 'x', cid: '1' }, { title: 'Test Clinic' }] }) }; };
+  const f = async (url, o) => { calls++; assert.equal(url, 'https://google.serper.dev/places'); const q = JSON.parse(o.body).q; return { ok: true, status: 200, json: async () => ({ places: q === 'b' ? [] : [{ title: 'مركز السن', address: 'x', cid: '1' }, { title: 'Test Clinic' }, { title: 'Third' }, { title: 'Fourth' }] }) }; };
   const r = await readPack('a\nb\na', { key: 'SERPER-SECRET', cacheDir, fetch: f }); assert.equal(calls, 2); assert.equal(r.calls, 2);
-  assert.deepEqual(r.rows.map((x) => [x.q, x.names]), [['a', ['مركز السن', 'Test Clinic']], ['b', []]]); assert.equal(r.date, new Date().toISOString().slice(0, 10)); assert.ok(!JSON.stringify(r).includes('SECRET'));
+  assert.deepEqual(r.rows.map((x) => [x.q, x.names]), [['a', ['مركز السن', 'Test Clinic', 'Third']], ['b', []]]); assert.equal(r.date, new Date().toISOString().slice(0, 10)); assert.ok(!JSON.stringify(r).includes('SECRET'));
   const again = await readPack(['a'], { key: 'SERPER-SECRET', cacheDir, fetch: f }); assert.equal(calls, 2); assert.equal(again.calls, 0); assert.ok(again.date);
   await assert.rejects(readPack('a', { key: '' }), /Serper key/); await assert.rejects(readPack('', { key: 'x' }), /main searches/);
 });

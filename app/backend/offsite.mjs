@@ -1,19 +1,19 @@
 // Off the website: the facts about a business outside its own site, kept for each website in reports/offsite/<host>.json and turned into
 // findings by engine/src/offsite.js. A person looks at the public Google profile and types what it shows; the app never reads Google Maps.
-// Two parts the app can read itself: the public directory pages the person named (following robots.txt), and Google's map box on a normal
-// results page (Serper key, one search each, kept 7 days). Phone numbers stay in this file; they never go to the Claude sync folder.
+// Two parts the app can read itself: the public directory pages the person named (following robots.txt), and the first places of Google's map
+// results (Serper key, one search each, kept 7 days). Phone numbers stay in this file; they never go to the Claude sync folder.
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { DOMParser } from 'linkedom';
 import { checkOffsite, namesIt } from '../../engine/src/offsite.js';
 import { phoneOf, phonesInText } from '../../engine/src/phone.js';
 import { wholePage } from '../../engine/src/decode.js';
-import { fetchHtml } from './content.mjs';
-import { readSerp } from './serp.mjs';
+import { fetchHtml, serperRaw } from './content.mjs';
+import { langOf } from '../../engine/src/text.js';
 import { fileCache } from './strategy/wiki.mjs';
 import { InputError } from './validate.mjs';
 
-export const PACK_MAX = 5; export const LISTINGS_MAX = 25; export const RIVALS_MAX = 5;
+export const PACK_MAX = 5; export const LISTINGS_MAX = 25; export const RIVALS_MAX = 5; const MAP_BOX = 3;
 const YES_NO = ['yes', 'no', '']; const STATES = ['listed', 'missing', '']; const NO_LINK = /^(no|none|-|لا)$/i;
 // Not read by the app: Google Maps by our own rule, social networks because they ask for a sign-in.
 const NOT_READ = /(^|\.)(google\.[a-z.]+|goo\.gl|g\.page|facebook\.com|instagram\.com|linkedin\.com|tiktok\.com|x\.com|twitter\.com|snapchat\.com)$/i;
@@ -87,12 +87,19 @@ export async function readListings(listings, { names, fetch: f = fetch, now = ne
   return out;
 }
 
-/** Google's map box for the main searches, from a normal results page. Only the names in it are kept. */
+/**
+ * The first three places of Google's map results for the main searches, as many as the map box on a results page shows. From Serper's list of places:
+ * its answer for a results page holds no map box any more (none in 45 real answers on 25 Dec 2026). Only the names are kept.
+ */
 export async function readPack(searches, { key, gl = 'jo', cacheDir = null, fetch: f = fetch, signal = null } = {}) {
   const list = [...new Set(lines(searches, PACK_MAX, 120))];
-  if (!list.length) throw new InputError('Write the main searches first, one per line.'); if (!key) throw new InputError('Add the Serper key in Settings (2,500 free searches) to look at the map box.');
+  if (!list.length) throw new InputError('Write the main searches first, one per line.'); if (!key) throw new InputError('Add the Serper key in Settings (2,500 free searches) to look at the map results.');
   const store = fileCache(cacheDir, 'serp'); const rows = []; let calls = 0;
-  for (const q of list) { const a = await readSerp(q, { key, gl, store, fetch: f, signal }); if (!a.cached) calls++; rows.push({ q, date: a.date, names: (a.raw.places || []).map((p) => text(p.title, 120)).filter(Boolean).slice(0, 5) }); }
+  for (const q of list) {
+    const ck = `serper-places|${gl}|${langOf(q)}|${q}`; let names = store.get(ck, 7 * 86400000); let date = names ? store.day(ck) : null;
+    if (!names) { const raw = await serperRaw({ q, key, gl, list: 'places', fetch: f, signal }); names = (raw.places || []).map((p) => text(p.title, 120)).filter(Boolean).slice(0, MAP_BOX); calls++; if (names.length) store.set(ck, names); date = day(new Date()); }
+    rows.push({ q, date, names });
+  }
   return { date: rows.map((r) => r.date).filter(Boolean).sort()[0] || null, country: gl.toUpperCase(), rows, calls };
 }
 

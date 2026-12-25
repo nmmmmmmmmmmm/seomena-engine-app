@@ -44,14 +44,17 @@ export function kindOf(o) {
 }
 export const KIND_LABEL = { video: 'video', social: 'social post or forum', listing: 'listing or directory', reference: 'reference site', list: 'list ("best ...")', article: 'article or guide', homepage: 'homepage', page: 'service or product page' };
 
-/** The parts of a Serper /search answer the analysis uses. */
+/**
+ * The parts of a Serper /search answer the analysis uses. features.sent: does the answer hold anything beside the list of websites? On 25 Dec 2026
+ * none of 45 real answers did, so "no map box" or "no questions" there says nothing about Google.
+ */
 export function fromSerper(j = {}) {
-  const n = (x) => (Array.isArray(x) ? x.length : 0);
+  const n = (x) => (Array.isArray(x) ? x.length : 0); const sent = ['answerBox', 'knowledgeGraph', 'peopleAlsoAsk', 'relatedSearches', 'places', 'topStories', 'videos', 'images', 'shopping'].some((k) => (Array.isArray(j[k]) ? j[k].length > 0 : !!j[k]));
   const organic = (j.organic || []).map((o, i) => ({ rank: o.position || i + 1, title: o.title || '', url: o.link || '', snippet: o.snippet || '', sitelinks: n(o.sitelinks) > 0, date: o.date || '' }))
     .filter((o) => /^https?:/.test(o.url)).sort((a, b) => a.rank - b.rank).slice(0, 10);
   return {
     organic,
-    features: { answerBox: !!j.answerBox, knowledgeGraph: !!j.knowledgeGraph, paa: n(j.peopleAlsoAsk), places: n(j.places), topStories: n(j.topStories), videos: n(j.videos), images: n(j.images), shopping: n(j.shopping), sitelinks: organic.some((o) => o.sitelinks) },
+    features: { answerBox: !!j.answerBox, knowledgeGraph: !!j.knowledgeGraph, paa: n(j.peopleAlsoAsk), places: n(j.places), topStories: n(j.topStories), videos: n(j.videos), images: n(j.images), shopping: n(j.shopping), sitelinks: organic.some((o) => o.sitelinks), sent },
     questions: (j.peopleAlsoAsk || []).map((p) => p.question).filter(Boolean),
     related: (j.relatedSearches || []).map((p) => p.query).filter(Boolean),
   };
@@ -144,7 +147,7 @@ export function analyzeSerp(serp, { keyword, opr = {}, you = '', assume = false 
   const titled = rows.filter((r) => r.titleMatch === 'full').length;
   const mine = rows.find((r) => r.you);
   return {
-    keyword, top: rows, difficulty: D, room: roomOf(rows), intent: serpIntent(keyword, serp, rows), features: featureLabels(serp.features), formats, weakSpots,
+    keyword, top: rows, difficulty: D, room: roomOf(rows), intent: serpIntent(keyword, serp, rows), features: featureLabels(serp.features), featuresSent: serp.features.sent !== false, formats, weakSpots,
     titleGap: rows.length >= 5 && titled / rows.length < 0.4 ? `Only ${titled} of ${rows.length} titles use the full keyword: a page focused on it can stand out.` : null,
     youRank: mine ? mine.rank : null, questions: serp.questions, related: serp.related,
   };

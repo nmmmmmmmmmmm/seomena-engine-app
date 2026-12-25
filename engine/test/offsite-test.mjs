@@ -83,12 +83,12 @@ test('one business or two: a common word is not a name, a spelling is not anothe
   assert.equal(namesIt('Restaurants in Amman. Service with a smile. Clinic nearby: Dr. Rami.', ['Smile Clinic']), false); assert.equal(namesIt('Smile Clinic, Mecca Street', ['Smile Clinic']), true); assert.equal(namesIt('Skin care, hair care. Health care directory.', ['Care Clinic']), false); assert.equal(namesIt('د. لينا أحمد حداد، تقويم', ['عيادة الدكتورة لينا حداد']), true);
 });
 
-test('the map box: found by any of its names, competitors only where it is absent', () => {
+test('the map results: found by any of its names, competitors only where it is absent', () => {
   const pack = (rows) => run({ pack: { date: DAY, rows } }).get('map_box');
   assert.equal(pack([{ q: 'a', names: ['مركز السن', 'عيادة الياسمين'] }, { q: 'b', names: ['Yasmin Dental Clinic - Amman'] }]).state, 'ok');
   const out = pack([{ q: 'a', names: ['Yasmin Dental Clinic', 'Nour Center'] }, { q: 'b', names: ['Nour Center', 'عيادة الأسنان'] }, { q: 'c', names: [] }]);
   assert.equal(out.state, 'fix'); assert.match(out.en, /1 of 2 main searches/); assert.match(out.fixEn, /Nour Center, عيادة الأسنان/); assert.ok(!out.fixEn.includes('Yasmin'));
-  assert.equal(pack([{ q: 'c', names: [] }]).state, 'info', 'no map box at all is nobody\'s mistake');
+  assert.equal(pack([{ q: 'c', names: [] }]).state, 'unknown', 'an answer without places says nothing about Google');
 });
 
 test('directories: a page that shows other details is something to look at, not a mistake', () => {

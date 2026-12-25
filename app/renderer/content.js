@@ -27,7 +27,7 @@ async function loadContent() {
     }
     fillSaved(cs.meta.projects);
     $('c-serp').disabled = !cs.meta.serper;
-    $('c-serp-note').textContent = cs.meta.serper ? 'Serper key is set: "Get Google top 10" fills the URLs and the People Also Ask questions.' : 'Search the keyword on Google yourself and paste the top results here, or add a Serper key in Settings (2,500 free searches) to fill them in one click.';
+    $('c-serp-note').textContent = cs.meta.serper ? 'Serper key is set: "Get Google top 10" fills the URLs, and the People Also Ask questions when Serper sends them (in December 2026 it did not: copy them from Google yourself).' : 'Search the keyword on Google yourself and paste the top results here, or add a Serper key in Settings (2,500 free searches) to fill them in one click.';
     if (cs.meta.open && !cs.project && !cs.handoff) openProject(cs.meta.open);
   } catch (e) { showError('c-error', e); }
 }

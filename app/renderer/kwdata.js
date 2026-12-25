@@ -59,7 +59,7 @@ function renderTop10(R, out) {
     table(['Keyword', 'Difficulty (0-100)', 'Intent', 'SERP features', 'What ranks', 'Weak spots', ...(you ? ['You'] : [])], R.rows.map((r) => [
       el('span', { dir: 'auto', text: r.keyword }), kdCell(r.difficulty),
       el('span', { text: intentText(r.intent), title: r.intent.all.map((x) => `${SERP_INTENT[x.intent]}: ${x.signals.join(', ')}`).join('\n') }),
-      r.features.join(', ') || '—', fmt(r), r.weakSpots.length ? `${r.weakSpots.length} (` + r.weakSpots.slice(0, 2).map((w) => `#${w.rank} ${w.domain}`).join(', ') + (r.weakSpots.length > 2 ? ', …)' : ')') : 'none',
+      r.features.join(', ') || (r.featuresSent ? '—' : el('span', { class: 'muted', title: 'Serper sent only the list of websites. Look at the results page yourself for the map box, questions and videos.', text: 'not sent' })), fmt(r), r.weakSpots.length ? `${r.weakSpots.length} (` + r.weakSpots.slice(0, 2).map((w) => `#${w.rank} ${w.domain}`).join(', ') + (r.weakSpots.length > 2 ? ', …)' : ')') : 'none',
       ...(you ? [r.youRank ? `#${r.youRank}` : 'not in top 10'] : [])])),
     el('h3', { class: 'top-gap', text: `Clusters: one page for each (top 10s sharing ${R.minShared}+ URLs)` }),
     el('ol', { class: 'plain-list clusters' }, ...R.clusters.map((c) => el('li', {}, el('b', {}, el('bdi', { text: c.seed })),

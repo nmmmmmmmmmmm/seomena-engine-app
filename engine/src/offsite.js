@@ -1,4 +1,4 @@
-// What a website audit cannot see: the Google profile, reviews, directories, Google's map box and the sites AI answers cite.
+// What a website audit cannot see: the Google profile, reviews, directories, Google's map results and the sites AI answers cite.
 //
 // Why it is here: Google names relevance, distance and prominence (links, number of reviews, rating) as what decides local results, so a
 // report about the website alone says little about local search. Sources, read on 24 Dec 2026 (the pages show no date of their own):
@@ -8,7 +8,7 @@
 // Where the facts come from (every line says which, with its date):
 //   person  typed in by somebody who looked at the public profile (lookup: at the directories). Google Maps is not scraped.
 //   page    read from the public directory page that was named, following robots.txt
-//   google  the map box on a Google results page (Serper)
+//   google  the first three places of Google's map results (Serper)
 //   ai      the app's own AI visibility run
 // A thing nobody looked at is "not measured", never "missing". Something seen without anything to compare it with is "info".
 // Nothing here changes the website score.
@@ -137,15 +137,15 @@ export function checkOffsite(data = {}, { host = '', phones = [], names = [] } =
   else if (R.replies === 'no') reviews('reviews_replies', 'fix', ['The newest reviews have no answer from the business', 'أحدث التقييمات بدون ردّ من المنشأة'], { weight: 1, fix: ['Answer every review, the good and the bad.', 'ردّوا على كل تقييم، الجيد والسيئ.'] });
   else reviews('reviews_replies', 'unknown', ['Answers to reviews', 'الردود على التقييمات']);
 
-  // ---- Google's map box for the main searches
+  // ---- Google's map results for the main searches: the first three places. No places in the answer means that nothing was read, not that Google shows none.
   const pack = data.pack && Array.isArray(data.pack.rows) && data.pack.rows.length ? data.pack : null; const shown = pack ? pack.rows.filter((r) => (r.names || []).length) : [];
   const map = (state, text, o = {}) => put('map_box', 'map', state, text, { date: pack && pack.date, by: 'google', source: LOCAL, ...o });
-  if (!pack) map('unknown', ['Place in Google’s map box', 'الظهور في صندوق الخرائط في جوجل']);
-  else if (!names.length && !P.name) map('info', [`Google showed a map box for ${shown.length} of ${pack.rows.length} searches; no business name was given to look for`, `عرض جوجل صندوق خرائط في ${shown.length} من ${pack.rows.length} عمليات بحث، ولم يُحدَّد اسم المنشأة للبحث عنه`]);
-  else if (!shown.length) map('info', ['Google showed no map box for the main searches', 'لم يعرض جوجل صندوق خرائط لعمليات البحث الرئيسية']);
+  if (!pack) map('unknown', ['Place in Google’s map results', 'الظهور في نتائج خرائط جوجل']);
+  else if (!names.length && !P.name) map('info', [`Google showed places on its map for ${shown.length} of ${pack.rows.length} searches; no business name was given to look for`, `عرض جوجل أماكن على الخريطة في ${shown.length} من ${pack.rows.length} عمليات بحث، ولم يُحدَّد اسم المنشأة للبحث عنه`]);
+  else if (!shown.length) map('unknown', ['Place in Google’s map results: the answer held no places', 'الظهور في نتائج خرائط جوجل: لم تصلنا أي أماكن']);
   else {
     const all = [...names, P.name].filter(Boolean); const has = (r) => r.names.some((n) => all.some((x) => sameName(n, x))); const out = shown.filter((r) => !has(r)); const others = [...new Set(out.flatMap((r) => r.names))].slice(0, 4);
-    map(out.length ? 'fix' : 'ok', [`In Google’s map box for ${shown.length - out.length} of ${shown.length} main searches`, `يظهر في صندوق خرائط جوجل في ${shown.length - out.length} من ${shown.length} من عمليات البحث الرئيسية`], out.length ? { weight: 3, fix: [`Shown there: ${both(others).en}. Where the searcher stands changes this list.`, `يظهر هناك: ${both(others).ar}. تتغير هذه القائمة حسب مكان الباحث.`] } : {});
+    map(out.length ? 'fix' : 'ok', [`Among the first three places on Google’s map for ${shown.length - out.length} of ${shown.length} main searches`, `ضمن أول ثلاثة أماكن على خريطة جوجل في ${shown.length - out.length} من ${shown.length} من عمليات البحث الرئيسية`], out.length ? { weight: 3, fix: [`Shown there: ${both(others).en}. Where the searcher stands changes this list.`, `يظهر هناك: ${both(others).ar}. تتغير هذه القائمة حسب مكان الباحث.`] } : {});
   }
 
   // ---- Directories and other profiles
