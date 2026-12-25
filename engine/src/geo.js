@@ -234,7 +234,7 @@ export const SeoGeo = (() => {
     // aria-hidden hides text from screen readers only: visitors see it, so it is not hidden text.
     const own = host(pageUrl || ''); const NOISE = 'script,style,noscript,template,svg';
     const outside = (el) => Array.from(el.querySelectorAll('a[href]')).map((a) => { try { const u = new URL(at(a, 'href'), pageUrl || 'https://x.invalid/'); const h = host(u.href); return /^https?:$/.test(u.protocol) && !same(h, own) && !SOCIAL.test(h) && !CHAT.test(u.href) ? { h, w: wordsOf(t(a)).length, what: `${u.host}${u.pathname} ${t(a)} ${at(a, 'title')}` } : null; } catch (e) { return null; } }).filter(Boolean);
-    const planted = new Set(outside(body).filter((x) => spamLink(x.what, false)).map((x) => x.h));
+    const planted = new Set(outside(body).filter((x) => spamLink(x.what, false)).map((x) => x.h)); const veiled = new Set(); const about = new Set(); const theme = (what) => about.add(PILL.test(what.replace(/[-_/+.]/g, ' ')) ? 'pills' : 'bets'); for (const x of outside(body)) if (planted.has(x.h) && spamLink(x.what, false)) theme(x.what);
     // Classes of the page's own style block that move something off the screen.
     const moved = new Set(); for (const s of Array.from(doc.querySelectorAll('style'))) for (const m of (s.textContent || '').slice(0, 400000).matchAll(/([.#])([\w-]{1,60})\s*\{([^{}]{1,300})\}/g)) if (OFF.test(m[3])) moved.add(m[1] + m[2]);
     for (const el of Array.from(body.querySelectorAll('[style],[hidden],[class]'))) {
@@ -244,7 +244,7 @@ export const SeoGeo = (() => {
       const css = at(el, 'style'); const flat = FLAT.test(css) && /overflow\s*:\s*hidden/i.test(css); const hiddenNow = flat || HIDE_STYLE.test(css) || el.hasAttribute('hidden') || (HIDE_CLASS.test(cls) && !/(^|\s)(sm|md|lg|xl|2xl):(block|flex|grid|inline|inline-block|table|contents)|d-(sm|md|lg|xl|xxl)-(block|flex|grid|inline)/.test(cls));
       const marquee = tag === 'marquee' && (FLAT.test(css) || (at(el, 'width') && +at(el, 'width') <= 1) || (at(el, 'height') && +at(el, 'height') <= 1)); const gone = OFF.test(css) || marquee || (flat && ZERO.test(css)) || (moved.size > 0 && (moved.has('#' + at(el, 'id')) || cls.split(/\s+/).some((c) => moved.has('.' + c))));
       if (!hiddenNow && !gone) continue;
-      const out = outside(el); for (const x of out) if (spamLink(x.what, true)) planted.add(x.h);
+      const out = outside(el); for (const x of out) if (spamLink(x.what, true)) { planted.add(x.h); veiled.add(x.h); theme(x.what); } else if (planted.has(x.h)) veiled.add(x.h);
       const pieces = piecesOf(el); const txt = pieces.map((p) => p.x).join(' '); if (!txt) continue;
       const order = orderIn(txt, true); if (order) { add('injection', txt.slice(Math.max(0, txt.indexOf(order) - 40)), true); continue; }
       const g = garbageRun(txt); if (g) { add('garbage', g, true); continue; }
@@ -260,7 +260,7 @@ export const SeoGeo = (() => {
       // A list that is only closed or still fading in (opacity:0, visibility:hidden, display:none) is normal: insurance companies, sources of an article.
       if (away && sites >= 3 && linkW * 2 >= words) add('links', [...new Set(out.map((x) => x.h))].slice(0, 5).join(', '), true);
     }
-    if (planted.size) { add('hack', [...planted].slice(0, 5).join(', '), true); risks.splice(risks.findIndex((r) => r.type === 'links') >>> 0, 1); }
+    if (planted.size) { add('hack', [...planted].slice(0, 5).join(', '), true); Object.assign(risks.find((r) => r.type === 'hack') || {}, { veiled: [...planted].every((h) => veiled.has(h)), about: [...about] }); risks.splice(risks.findIndex((r) => r.type === 'links') >>> 0, 1); }
     const bc = body.cloneNode(true); for (const el of Array.from(bc.querySelectorAll(NOISE + ',code,pre,textarea'))) el.remove();
     const g = garbageRun(t(bc));
     if (g) add('garbage', g, false);

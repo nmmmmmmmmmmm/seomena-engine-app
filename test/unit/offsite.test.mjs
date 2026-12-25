@@ -76,7 +76,7 @@ test('the reports: facts from outside are added without a new crawl, change no s
     const r = updateOffsite(first.files.json, (R) => offsiteOf(R, data, { names: data.names }));
     assert.equal(hits, 0, 'the website is not read again'); assert.deepEqual(r.summary.scores, first.summary.scores); assert.equal(r.summary.grade, first.summary.grade); assert.deepEqual(r.files, first.files);
     const full = read(r.files.full); const mini = read(r.files.mini);
-    for (const t of ['Nobody has claimed the profile', 'لا أحد يدير الملف', '2026-12-24', 'Not measured', 'answer/7091', 'The same phone number on the profile and the website']) assert.ok(full.includes(t), t);
+    for (const t of ['Nobody has claimed the profile', 'لا أحد يدير الملف', '24/12/2026', '24 Dec 2026', 'Not measured', 'answer/7091', 'The same phone number on the profile and the website']) assert.ok(full.includes(t), t);
     assert.ok(mini.includes('Nobody has claimed the profile') && !mini.includes('Not measured</span></span></td>')); assert.ok(full.includes('wa.me/962700000000') || mini.includes('wa.me/962700000000'), 'the report button keeps its number');
     const md = auditMd(r).md; assert.match(md, /Off the website: \d+ to fix/); assert.ok(!/79\s?0?00\s?0000|790000000/.test(md)); assert.match(auditMd(first).md, /not measured/);
     const again = await runAuditJob({ url: origin + '/', maxPages: 10, psi: false, outDir, offsite: () => { throw new Error('broken'); } }); assert.equal(again.summary.offsite, null, 'an unreadable file never stops an audit');

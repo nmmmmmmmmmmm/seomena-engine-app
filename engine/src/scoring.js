@@ -45,10 +45,10 @@ export function finalize(R) {
   const order = { critical: 0, high: 1, medium: 2, low: 3, info: 4 };
   R.issues.sort((a, b) => order[a.sev] - order[b.sev] || b.share - a.share || b.count - a.count);
   R.scores = scores; R.points = points; R.scoring = SCORING; R.grade = gradeOf(scores.overall);
-  // What to repair first: the serious before the small, then what costs the most points, then what is done quickest; among equals, what a searcher
-  // sees (titles, the city) before the plumbing. (Until 2.1 the quickest repairs came first: a redirect stood before a missing title.)
-  const near = ['onpage', 'local', 'tech', 'ai', 'geo', 'speed', 'content'];
-  R.quickWins = R.issues.filter((i) => i.sev !== 'info').sort((a, b) => order[a.sev] - order[b.sev] || penalty(b) - penalty(a) || a.effort - b.effort || near.indexOf(a.cat) - near.indexOf(b.cat)).slice(0, 5).map((x) => x.id);
+  // What to repair first: the serious before the small, then what costs the most points, in five steps: 9 points and 8 are no real difference.
+  // Within a step, what a searcher sees (titles, the city) before the plumbing, then the points, then what is done quickest. (Until 2.1 the quickest repairs came first: a redirect stood before a missing title.)
+  const near = ['onpage', 'local', 'tech', 'ai', 'geo', 'speed', 'content']; const step = (i) => Math.ceil((5 * penalty(i)) / SEV_POINTS[i.sev]);
+  R.quickWins = R.issues.filter((i) => i.sev !== 'info').sort((a, b) => order[a.sev] - order[b.sev] || step(b) - step(a) || near.indexOf(a.cat) - near.indexOf(b.cat) || penalty(b) - penalty(a) || a.effort - b.effort).slice(0, 5).map((x) => x.id);
   return R;
 }
 

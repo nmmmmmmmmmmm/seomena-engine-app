@@ -81,7 +81,7 @@ test('a website that lets us read only a few pages: nothing is said to be missin
 
 test('canonical: pages that name another page as the original, and copies that rightly do', async () => {
   const other = await auditOf({ '/': page({ body: text(80), canonical: O + '/' }), '/a/': page({ title: 'زراعة الأسنان', body: text(80, 'زرع'), canonical: O + '/' }), '/b/': page({ title: 'تقويم الأسنان', body: text(80, 'قوم'), canonical: O + '/' }), '/c/': page({ title: 'تبييض الأسنان', body: text(80, 'بيض'), canonical: O + '/' }) });
-  assert.deepEqual([level(other, 'canonical_other'), of(other, 'canonical_other').count], ['high', 3]); assert.match(of(other, 'canonical_other').en, /: the home page$/); assert.match(of(other, 'canonical_other').ar, /: الصفحة الرئيسية$/); assert.equal(of(other, 'canonical_missing'), undefined);
+  assert.deepEqual([level(other, 'canonical_other'), of(other, 'canonical_other').count], ['high', 3]); assert.equal(of(other, 'canonical_other').variant, 'home'); assert.match(of(other, 'canonical_other').en, /show the home page in their place$/); assert.match(of(other, 'canonical_other').ar, /عرض الصفحة الرئيسية بدلاً منها$/); assert.equal(of(other, 'canonical_missing'), undefined);
   // The same text at a second address, a list on page 2, the address with /index.html: a canonical to the main address is right.
   const right = await auditOf({ '/': page({ body: text(80) + '<a href="/a/?print=1">print</a> <a href="/a/print/">print</a> <a href="/index.html">home</a>', canonical: O + '/' }), '/index.html': page({ body: text(80), canonical: O + '/' }), '/a/': page({ title: 'زراعة الأسنان', body: text(80, 'زرع'), canonical: O + '/a/' }), '/a/print/': page({ title: 'زراعة الأسنان', body: text(80, 'زرع'), canonical: O + '/a/' }) }); assert.equal(of(right, 'canonical_other'), undefined);
   // Written in the HTTP header instead of the page.
@@ -284,7 +284,7 @@ test('insecure files: not when the browser is told to ask over https, and not fo
 
 test('images without alt: a logo on every page is one image', async () => {
   const logo = '<img src="/logo.png">'; const R = await auditOf({ '/': page({ body: logo }), '/a/': page({ title: 'زراعة', body: logo + '<img src="/x.jpg">' }), '/b/': page({ title: 'تقويم', body: logo }), '/c/': page({ title: 'تبييض', body: logo + '<img data-src="/y.jpg" src="data:,">' }) });
-  assert.match(of(R, 'img_alt').en, /\(3\)/); assert.equal(R.stats.imagesNoAlt, 3); assert.equal(of(R, 'img_alt').count, 4, 'four pages');
+  assert.match(of(R, 'img_alt').en, /at least 3$/); assert.match(of(R, 'img_alt').ar, /3 على الأقل$/); assert.equal(R.stats.imagesNoAlt, 3); assert.equal(of(R, 'img_alt').count, 4, 'four pages');
 });
 
 test('contact: a button that only shares the page is no WhatsApp contact', async () => {

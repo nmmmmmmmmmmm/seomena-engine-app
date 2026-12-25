@@ -11,10 +11,12 @@ export function renderReport(R, opts = {}) {
     const codes = [];
     const keep = (html) => { codes.push(html); return '\u0000' + (codes.length - 1) + '\u0000'; }; const code = (m) => keep(`<code dir="ltr">${m}</code>`);
     let t = esc(s).replace(/&lt;.*?&gt;/g, code);
-    // In an Arabic sentence a piece of code, an address and a figure with a sign are read as one piece, from left to right: lang="ar", {title|escape}, [gallery], %%title%%, /ar/?p=1, 8+, 123-456-7890
+    // In an Arabic sentence a piece of code, an address and a figure with a sign are read as one piece, from left to right: lang="ar", {title|escape}, [gallery], %%title%%, /ar/?p=1, 8+, 123-456-7890; the two numbers of a place too, or the developer reads them in the wrong order: 31.95, 35.87
     if (rtl) t = t.replace(/[A-Za-z][\w:-]*=&quot;[^&\u0600-\u06ff]*&quot;|\{\{[^{}]{1,80}\}\}|\{%[^{}]{1,80}%\}|\{[A-Za-z_$][^{}\u0600-\u06ff]{0,80}\}|\[\/?[A-Za-z_][\w-]*(?:\s[^[\]]{0,80})?\]|%%[\w-]{2,40}%%|\bDisallow: \/|\btel:(?!\w)/g, code)
-      .replace(/https?:\/\/[^\s()«»،؛\u0000]+/g, (m) => keep(`<bdi dir="ltr">${m}</bdi>`)).replace(/(?<![\w.,\u0000])(?:\+|0)\d[\d -]{6,16}\d(?!\d)|(?<![\w.,\u0000])\d[\d.,]*(?:(?:[-–\/:]\d[\d.,]*)+\+?|\+)/g, (m) => keep(`<bdi dir="ltr">${m}</bdi>`));
-    if (rtl) t = t.replace(/(?<![&#\w])[A-Za-z][A-Za-z0-9 ,.:_\/\-()+]*[A-Za-z0-9)]/g, (m) => { let after = ''; while (m.endsWith(')') && m.split(')').length > m.split('(').length) { m = m.slice(0, -1); after += ')'; } return `<bdi>${m}</bdi>${after}`; }); // a bracket that was opened before the English words stays with the Arabic text
+      .replace(/https?:\/\/[^\s()«»،؛\u0000]+/g, (m) => keep(`<bdi dir="ltr">${m}</bdi>`)).replace(/(?<![\w.,\u0000])\d{1,3}\.\d{3,}, \d{1,3}\.\d{3,}(?!\d)|(?<![\w.,\u0000])(?:\+|0)\d[\d -]{6,16}\d(?!\d)|(?<![\w.,\u0000])\d[\d.,]*(?:(?:[-–\/:]\d[\d.,]*)+\+?|\+)/g, (m) => keep(`<bdi dir="ltr">${m}</bdi>`));
+    // English words are one piece. A bracket that was opened before them belongs to the Arabic text, and so does what follows it: (alt): 23
+    const latin = (x) => x.replace(/(?<![&#\w])[A-Za-z][A-Za-z0-9 ,.:_\/\-()+]*[A-Za-z0-9)]/g, (m) => { let open = 0; let end = 0; for (; end < m.length; end++) { if (m[end] === '(') open++; else if (m[end] === ')' && --open < 0) break; } return end < m.length ? `<bdi>${m.slice(0, end)}</bdi>)${latin(m.slice(end + 1))}` : `<bdi>${m}</bdi>`; });
+    if (rtl) t = latin(t);
     else t = t.replace(/[\u0621-\u064A][\u0621-\u0652\u0660-\u0669 .\-]*[\u0621-\u0652]/g, (m) => `<bdi>${m}</bdi>`);
     return t.replace(/\u0000(\d+)\u0000/g, (_, n) => codes[+n]);
   };
@@ -22,19 +24,19 @@ export function renderReport(R, opts = {}) {
   const T = (k) => L(...S[k]);
   const S = {
     report: ['تقرير فحص الموقع', 'Website audit report'], mini: ['فحص سريع للموقع', 'Quick website check'],
-    overall: ['صحة الموقع', 'Website health'], scope: ['يقيس هذا الرقم موقعك فقط: نبدأ من 100 ونخصم نقاطاً عن كل ملاحظة. نتائج البحث المحلية تعتمد أيضاً على ملفك على جوجل والمسافة والتقييمات.', 'This number measures your website only: 100 minus the points of every finding. Local results also depend on your Google profile, the distance and your reviews.'],
+    overall: ['صحة الموقع', 'Website health'], scope: ['يقيس هذا الرقم موقعك فقط: نبدأ من 100 ونخصم نقاطاً بحسب أهمية كل ملاحظة. نتائج البحث المحلية تعتمد أيضاً على ملفك على جوجل والمسافة والتقييمات.', 'This number measures your website only: we start at 100 and take off points for every finding, more for the serious ones. Local results also depend on your Google profile, the distance and your reviews.'],
     off: ['خارج الموقع: ملف جوجل والتقييمات والأدلة', 'Off the website: Google profile, reviews and directories'],
     offNote: ['تقول جوجل إن النتائج المحلية تعتمد على الصلة والمسافة والشهرة، ومنها عدد التقييمات ودرجتها. هذه البنود لا تدخل في درجة الموقع.', 'Google says that local results depend on relevance, distance and prominence, which includes the number of reviews and the rating. These points are not part of the website score.'],
     offNone: ['لم نفحص ملف جوجل ولا التقييمات ولا الأدلة في هذا التقرير.', 'The Google profile, reviews and directories were not checked in this report.'],
-    googleSays: ['ماذا تقول جوجل', 'What Google says'], checkedOn: ['فُحص في', 'Checked on'], pages: ['الصفحات المفحوصة', 'Pages checked'], sitemap: ['خريطة الموقع (sitemap)', 'Sitemap'], links: ['رابط', 'addresses'], date: ['تاريخ الفحص', 'Checked on'],
+    googleSays: ['ماذا تقول جوجل', 'What Google says'], checkedOn: ['فُحص في', 'Checked on'], pages: ['الصفحات المفحوصة', 'Pages checked'], sitemap: ['ملف <bdi>sitemap</bdi>', 'Sitemap'], date: ['تاريخ الفحص', 'Checked on'],
     fixFirst: ['ابدأ بهذه الإصلاحات', 'Fix these first'], all: ['كل الملاحظات', 'All findings'], speed: ['السرعة على الجوال (Google PageSpeed)', 'Mobile speed (Google PageSpeed)'],
     facts: ['حقائق عن الموقع', 'Site facts'], pagesT: ['الصفحات التي فُحصت', 'Pages checked'], fix: ['الإصلاح', 'Fix'], ex: ['أمثلة', 'Examples'],
-    affected: ['الصفحات المتأثرة', 'Pages affected'], noIssues: ['لا توجد ملاحظات في هذا القسم', 'Nothing to fix here'], noSpeed: ['لم يعمل اختبار السرعة هذه المرة', 'The speed test did not run this time'], notes: ['ملاحظات بدون درجة', 'notes, no score'], notMeasured: ['لم تُقَس', 'not measured'], partial: ['لم تُقَس السرعة، والنتيجة محسوبة بدونها. لا تقارنها بنتيجة تشمل السرعة.', 'Speed was not measured and is not in the score. Do not compare it with a score that includes speed.'],
+    affected: ['الصفحات المتأثرة', 'Pages affected'], noIssues: ['لا توجد ملاحظات في هذا القسم', 'Nothing to fix here'], noSpeed: ['لم يعمل اختبار السرعة هذه المرة', 'The speed test did not run this time'], notes: ['لا يدخل في الدرجة', 'not part of the score'], parts: ['لكل قسم درجته، والدرجة الكلية ليست متوسط الأقسام: كل ملاحظة تخصم نقاطها من الـ100 مباشرة. الملاحظات منخفضة الأولوية تخصم معاً 15 نقطة على الأكثر، ومشكلة حرجة واحدة تُبقي الدرجة عند 40 أو أقل، ومشكلة عالية الأولوية في ربع الصفحات أو أكثر عند 74 أو أقل.', 'Every part has a score of its own. The total is not their average: each finding takes its points from the 100 directly. All low findings together take at most 15 points, one critical problem holds the total at 40 or less, and a high one on a quarter of the pages or more at 74 or less.'], seeTech: ['انظر القسم التقني', 'see Technical'], notMeasured: ['لم تُقَس', 'not measured'], partial: ['لم تُقَس السرعة، والنتيجة محسوبة بدونها. لا تقارنها بنتيجة تشمل السرعة.', 'Speed was not measured and is not in the score. Do not compare it with a score that includes speed.'], partialMini: ['لم تُقَس السرعة ولا تدخل في هذه النتيجة.', 'Speed was not measured and is not part of this score.'],
     unread: ['لم نتمكن من قراءة أغلب صفحات الموقع، لذلك لا توجد نتيجة.', 'Most pages of the website could not be read, so there is no score.'],
     field: ['بيانات زوار حقيقيين (آخر 28 يوماً)', 'Real-user data (last 28 days)'], lab: ['اختبار مخبري', 'Lab test'],
     note: ['فحص آلي يقرأ كود الصفحات. لا يعرف إن كانت الصور والمعلومات الطبية صحيحة أو إن كانت كل الأزرار تعمل: المراجعة البشرية هي الخطوة التالية.', 'An automated check that reads the code of the pages. It cannot tell whether photos and medical statements are right or whether every button works: a human review comes next.'],
-    checked: ['قرأ الفحص الآلي كود الصفحات، ثم راجعنا هذه الملاحظات على الموقع نفسه بتاريخ', 'An automated check read the code of the pages. We then looked at these findings on the website itself on'],
-    clean: ['لا ملاحظات', 'no findings'], homePage: ['الصفحة الرئيسية', 'the home page'], notFound: ['غير موجودة', 'not found'], one: ['مثال', 'Example'],
+    checked: ['قرأ الفحص الآلي كود الصفحات، ثم راجعنا هذه الملاحظات واحدة واحدة بتاريخ', 'An automated check read the code of the pages. We then went through these findings one by one on'],
+    clean: ['لا ملاحظات', 'no findings'], homePage: ['الصفحة الرئيسية', 'the home page'], notFound: ['غير موجود', 'not found'], one: ['مثال', 'Example'], theOne: ['الصفحة', 'Page'], these: ['الصفحات', 'Pages'],
     by: ['أُعدّ بواسطة محرك SEO MENA', 'Prepared with the SEO MENA Engine'],
     ctaT: ['هل تريد أن نصلح هذا لك؟', 'Want us to fix this for you?'],
     ctaP: ['نبني لك موقعاً سريعاً ونحسّن ظهورك في جوجل وأدوات الذكاء الاصطناعي — باشتراك شهري واضح وبدون عقد سنوي.', 'We build a fast website and grow your visibility on Google and AI assistants — clear monthly price, no yearly contract.'],
@@ -47,20 +49,26 @@ export function renderReport(R, opts = {}) {
   const color = (v) => (v == null ? 'var(--muted)' : v >= 75 ? 'var(--good)' : v >= 50 ? 'var(--warn)' : 'var(--bad)'); // green from a B on, as the grades (scoring.js)
   const verdict = (v) => (v >= 90 ? ['مشاكل قليلة في الصفحات التي فحصناها', 'Few problems on the pages we checked'] : v >= 75 ? ['جيد، وفيه فرص واضحة للتحسين', 'Good, with clear things to improve'] : v >= 60 ? ['متوسط، وفيه فرص كبيرة للتحسين', 'Average, with a lot to improve'] : v >= 40 ? ['ضعيف، ويحتاج إلى إصلاح قريباً', 'Weak: it needs repairs soon'] : ['ضعيف جداً، ويحتاج إلى إصلاح عاجل', 'Poor: it needs repairs now']);
   const path = (u) => { try { const x = new URL(u); let p = x.pathname + x.search; try { p = decodeURIComponent(p); } catch (e) {} return p || '/'; } catch (e) { return u; } };
-  const fmtDate = (d) => { try { return new Date(d).toISOString().slice(0, 10); } catch (e) { return ''; } };
+  // A day as people in Jordan write it (25/12/2026); in English with the name of the month, because 05/12 has two readings.
+  const day = (d) => { let iso; try { iso = /^\d{4}-\d\d-\d\d$/.test(d) ? d : new Date(d).toISOString().slice(0, 10); } catch (e) { return ''; } const [y, m, x] = iso.split('-'); return L(`<bdi dir="ltr">${x}/${m}/${y}</bdi>`, `${+x} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][m - 1]} ${y}`); };
+  /** Counted things in Arabic: رابط واحد، رابطان، 3 روابط، 11 رابطاً، 100 رابط */
+  const counted = (n, [one, two, few, many, hundred]) => { const r = n % 100; return n === 1 ? one : n === 2 ? two : `${n} ${r >= 3 && r <= 10 ? few : r >= 11 ? many : hundred}`; };
   const sc = R.scores || {};
   const byId = Object.fromEntries((R.issues || []).map((i) => [i.id, i]));
   const wins = (R.quickWins || []).map((id) => byId[id]).filter(Boolean);
   const pill = (sev) => `<span class="pill s-${sev}">${L(...SEV[sev])}</span>`;
-  const cnt = (i) => (i.scope === 'page' ? `<span class="cnt">${T('affected')}: <b>${i.count}</b></span>` : '');
-  const exList = (i) => (i.examples && i.examples.length ? `<details><summary>${T('ex')}</summary><ul class="ex">${i.examples.map((e) => `<li dir="ltr">${esc(e.split(/(  ←  |  =  )/).map((x, k) => (k % 2 ? x : path(x))).join(''))}</li>`).join('')}</ul></details>` : '');
+  const ofAll = (i) => (i.of >= i.count && i.of > 1 ? L(` من أصل ${i.of}`, ` of ${i.of} checked`) : ''); // "17" alone says little: 17 of how many?
+  const cnt = (i) => (i.scope === 'page' ? `<span class="cnt">${T('affected')}: <b>${i.count}</b>${ofAll(i)}</span>` : '');
+  const exList = (i) => (i.examples && i.examples.length ? `<details><summary>${T('ex')}</summary><ul class="ex">${i.examples.map((e) => `<li dir="ltr">${esc(e.split(/(  ←  |  =  )/).map((x, k) => (k % 2 ? x : path(x))).join(''))}</li>`).join('')}</ul>${i.same ? `<p class="ex"><bdi>«${esc(i.same)}»</bdi></p>` : ''}</details>` : '');
 
-  // The short report names one place for every finding, so that the owner can look at it.
+  // The short report names a place for every finding, so that the owner can look at it: all pages when they are few, two pages that share a title together with that title.
   const place = (u) => (path(u) === '/' ? T('homePage') : `<bdi dir="ltr">${esc(path(u))}</bdi>`);
-  const exOne = (i) => { const [a, k, b] = ((i.examples || [])[0] || '').split(/(  ←  |  =  )/); if (!a) return ''; const say = !k ? place(a) : k.trim() === '=' ? L(`${place(a)} و ${place(b)}`, `${place(a)} and ${place(b)}`) : L(`في ${place(b)} رابط إلى ${place(a)}`, `on ${place(b)} a link to ${place(a)}`); return `<p class="one">${T('one')}: ${say}</p>`; };
+  const exOne = (i) => { const list = i.examples || []; const [a, k, b] = (list[0] || '').split(/(  ←  |  =  )/); if (!a) return ''; const line = (label, x) => `<p class="one">${T(label)}: ${x}</p>`;
+    if (i.same && list[1]) { const same = i.same.length > 90 ? i.same.slice(0, 90).replace(/\s+\S*$/, '') + ' …' : i.same; const both = [place(a), place(list[1])]; return line('one', L(`${both.join(' و ')} <span class="nw">←</span> <bdi>«${esc(same)}»</bdi>`, `${both.join(' and ')} → <bdi>“${esc(same)}”</bdi>`)); }
+    if ((i.scope === 'page' || i.count > 1) && !k && i.count <= list.length && !list.some((x) => /  [←=]  /.test(x))) return list.length === 1 ? line('theOne', place(a)) : line('these', list.map(place).join(' · ')); const say = !k ? place(a) : k.trim() === '=' ? L(`${place(a)} و ${place(b)}`, `${place(a)} and ${place(b)}`) : L(`في ${place(b)} رابط إلى ${place(a)}`, `on ${place(b)} a link to ${place(a)}`); return line('one', say); };
 
   const catCards = Object.keys(CAT).map((c) => {
-    const v = sc[c]; const why = c === 'content' ? T('notes') : T('notMeasured');
+    const v = c === 'geo' && byId.hacked ? null : sc[c]; const why = c === 'content' ? T('notes') : c === 'geo' && byId.hacked ? T('seeTech') : T('notMeasured'); // hidden links were found: "no findings" beside "hidden text" would be wrong
     return `<div class="cat"><div class="cat-top"><span>${L(...CAT[c])}</span>${v == null ? `<small class="muted">${why}</small>` : v === 100 ? `<small style="color:var(--good)">${T('clean')}</small>` : `<b style="color:${color(v)}">${v}</b>`}</div><div class="bar"><i style="width:${v == null ? 0 : v}%;background:${color(v)}"></i></div></div>`;
   }).join('');
 
@@ -68,7 +76,7 @@ export function renderReport(R, opts = {}) {
 
   const allIssues = Object.keys(CAT).map((c) => {
     const list = (R.issues || []).filter((i) => i.cat === c);
-    return `<div class="grp"><h3>${L(...CAT[c])} <span class="muted">· ${sc[c] == null ? (c === 'content' ? T('notes') : T('notMeasured')) : sc[c] + '/100'}</span></h3>${list.length ? `<table class="tbl"><tbody>${list.map((i) => `<tr><td class="w1">${pill(i.sev)}</td><td><p class="t">${LT(i.ar, i.en)}</p>${exList(i)}</td><td class="w2">${i.scope === 'page' ? `<b>${i.count}</b>` : ''}</td><td class="fixc">${LT(i.fixAr, i.fixEn)}</td></tr>`).join('')}</tbody></table>` : `<p class="muted">${T('noIssues')}</p>`}</div>`;
+    return `<div class="grp"><h3>${L(...CAT[c])} <span class="muted">· ${c === 'geo' && byId.hacked ? T('seeTech') : sc[c] == null ? (c === 'content' ? T('notes') : T('notMeasured')) : sc[c] + '/100'}</span></h3>${list.length ? `<table class="tbl"><tbody>${list.map((i) => `<tr><td class="w1">${pill(i.sev)}</td><td><p class="t">${LT(i.ar, i.en)}</p>${exList(i)}</td><td class="w2">${i.scope === 'page' ? `<b>${i.count}</b>${i.of >= i.count && i.of > 1 ? `<br><small class="muted nw" dir="ltr">/ ${i.of}</small>` : ''}` : ''}</td><td class="fixc">${LT(i.fixAr, i.fixEn)}</td></tr>`).join('')}</tbody></table>` : `<p class="muted">${T('noIssues')}</p>`}</div>`;
   }).join('');
 
   const P = R.psi;
@@ -91,15 +99,15 @@ export function renderReport(R, opts = {}) {
   const facts = `<div class="facts">
     ${fact('اتصال آمن HTTPS', 'Secure HTTPS', yn(R.site.https))}
     ${fact('ملف robots.txt', 'robots.txt', yn(R.robots.found))}
-    ${fact('خريطة الموقع', 'XML sitemap', R.sitemap.found ? `<b class="ok">${R.sitemap.urls}</b>` : yn(false))}
+    ${fact('ملف sitemap', 'Sitemap', R.sitemap.found ? `<b class="ok">${R.sitemap.urls}</b>` : yn(false))}
     ${fact('زر اتصال مباشر', 'Click-to-call', seen(st.clickToCall))}
     ${fact('زر واتساب', 'WhatsApp button', seen(st.whatsapp))}
     ${fact('خريطة جوجل', 'Google Map', seen(st.map))}
     ${fact('أسئلة شائعة', 'FAQ', seen(st.faq))}
-    ${fact('ترميز النشاط التجاري', 'Business schema', E.found ? `<b class="ok" dir="ltr">${esc((E.types || []).join(', '))}</b>` : seen(false))}
+    ${fact('كود Schema للمنشأة', 'Business schema', E.found ? `<b class="ok" dir="ltr">${esc((E.types || []).join(', '))}</b>` : seen(false))}
     ${fact('روابط الحسابات sameAs', 'Profile links (sameAs)', E.found ? `<b>${E.sameAs || 0}</b>` : '—')}
     ${fact('صفحات عربية / إنجليزية', 'Arabic / English pages', `<b>${st.arabicPages || 0} / ${st.englishPages || 0}</b>`)}
-    ${fact('صور بدون نص بديل', 'Images without alt', `<b>${st.imagesNoAlt || 0} / ${st.images || 0}</b>`)}
+    ${fact('صور بدون وصف مكتوب (alt)، على الأقل', 'Images without alt, at least', `<b>${st.imagesNoAlt || 0} / ${st.images || 0}</b>`)}
     ${fact('متوسط الكلمات في الصفحة', 'Average words per page', `<b>${st.avgWords || 0}</b>`)}
     ${fact('زواحف بحث الذكاء الاصطناعي الممنوعة', 'AI search crawlers blocked', R.robots.aiBlocked && R.robots.aiBlocked.length ? `<b class="bad" dir="ltr">${esc(R.robots.aiBlocked.join(', '))}</b>` : `<b class="ok">${T('no')}</b>`)}
     ${fact('ملف llms.txt', 'llms.txt file', yn(R.llms))}
@@ -125,10 +133,10 @@ export function renderReport(R, opts = {}) {
     if (!OFF || !OFF.measured) return mini ? '' : `<section><h2>${T('off')}</h2><p>${T('offNone')}</p><p class="muted small">${T('offNote')} <a href="https://support.google.com/business/answer/7091" dir="ltr">support.google.com</a></p></section>`;
     const order = ['fix', 'info', 'ok', 'unknown']; const list = [...OFF.items].sort((a, b) => order.indexOf(a.state) - order.indexOf(b.state) || b.weight - a.weight).filter((i) => !mini || i.state === 'fix').slice(0, mini ? 4 : 99);
     const chips = order.filter((k) => OFF[k]).map((k) => `<span>${L(...STATE[k])}: <b>${OFF[k]}</b></span>`).join('');
-    const from = (i) => (i.date ? `<span class="nw">${T('checkedOn')} <bdi dir="ltr">${esc(i.date)}</bdi></span>` : '') + (i.byEn && !mini ? `<br>${LT(i.byAr, i.byEn)}` : '') + (i.source && i.state === 'fix' && !mini ? `<br><a href="${esc(i.source)}">${T('googleSays')}</a>` : '');
+    const from = (i) => (i.date ? `<span class="nw">${T('checkedOn')} ${day(i.date)}</span>` : '') + (i.byEn && !mini ? `<br>${LT(i.byAr, i.byEn)}` : '') + (i.source && i.state === 'fix' && !mini ? `<br><a href="${esc(i.source)}">${T('googleSays')}</a>` : '');
     return `<section><h2>${T('off')}</h2><p class="chips">${chips}</p>${list.length ? `<table class="tbl off"><tbody>${list.map((i) => `<tr><td class="w1"><span class="pill ${STATE[i.state][2]}">${L(...STATE[i.state])}</span></td><td><p class="t">${LT(i.ar, i.en)}</p>${i.fixEn ? `<p class="fix">${LT(i.fixAr, i.fixEn)}</p>` : ''}</td><td class="small muted by">${from(i)}</td></tr>`).join('')}</tbody></table>` : ''}<p class="muted small">${T('offNote')} <a href="https://support.google.com/business/answer/7091" dir="ltr">support.google.com</a></p></section>`;
   })();
-  const answered = (R.pages || []).filter((p) => p.status > 0 && !p.dupOf).length || (R.crawl ? R.crawl.fetched : 0); const checkedPages = Math.max(0, answered - ((R.crawl && R.crawl.twice) || 0)); // a page that did not answer was not checked, and two addresses of a page are one
+  const answered = (R.pages || []).filter((p) => p.status >= 200 && p.status < 400 && !p.dupOf).length || (R.pages && R.pages.length ? 0 : R.crawl ? R.crawl.fetched : 0); const checkedPages = R.crawl && R.crawl.opened != null ? R.crawl.opened : Math.max(0, answered - ((R.crawl && R.crawl.twice) || 0)); // an address that shows an error is no page, and two addresses of a page are one
   const none = sc.overall == null; const v = none ? 0 : sc.overall; const vd = none ? S.unread : R.critical ? ['مشكلة حرجة: أصلحها أولاً', 'A critical problem: fix it first'] : verdict(v);
   const callable = (n) => { const d = String(n).replace(/\D/g, ''); return '+' + (/^962\d{9}$/.test(d) ? d.replace(/^(\d{3})(\d{2})(\d{3})(\d{4})$/, '$1 $2 $3 $4') : d); }; // printed too: a button does nothing on paper
   const cta = mini ? `<section class="cta"><h2>${T('ctaT')}</h2><p>${T('ctaP')}</p>${brand.whatsapp ? `<a class="btn" href="https://wa.me/${esc(String(brand.whatsapp).replace(/\D/g, ''))}">${T('cta')}</a><p class="small"><bdi dir="ltr">${esc(callable(brand.whatsapp))}</bdi></p>` : ''}${brand.site ? `<p class="muted small" dir="ltr">${esc(brand.site)}</p>` : ''}</section>` : '';
@@ -190,17 +198,17 @@ footer{margin-top:22px;font-size:12px;color:var(--muted);text-align:center}
   <div class="ring" style="--v:${v};--c:${v >= 75 ? '#5fd39b' : v >= 50 ? '#f3c35b' : '#ff8a70'}"><div><b>${none ? '—' : v}</b><small dir="ltr">/ 100</small></div></div>
   <div><h1>${T('overall')}</h1><div class="site" dir="ltr">${esc(readableAddress(R.site.final))}</div>
   <div class="verdict">${none ? '' : `<span class="grade">${esc(R.grade || '')}</span>`}${L(...vd)}</div>
-  <p class="scope">${T('scope')}${sc.speed == null && !none ? ` ${T('partial')}` : ''}</p><div class="meta"><span class="nw">${T('pages')}: <b>${checkedPages}</b></span> · <span class="nw">${T('sitemap')}: <b>${R.sitemap && R.sitemap.found ? `${R.sitemap.urls} ${T('links')}` : T('notFound')}</b></span> · <span class="nw">${T('date')}: <bdi dir="ltr">${fmtDate(R.startedAt)}</bdi></span></div></div>
+  <p class="scope">${T('scope')}${sc.speed == null && !none ? ` ${T(mini ? 'partialMini' : 'partial')}` : ''}</p><div class="meta"><span class="nw">${T('pages')}: <b>${checkedPages}</b></span> · <span class="nw">${T('sitemap')}: <b>${R.sitemap && R.sitemap.found ? L(counted(R.sitemap.urls, ['رابط واحد', 'رابطان', 'روابط', 'رابطاً', 'رابط']), R.sitemap.urls === 1 ? '1 address' : `${R.sitemap.urls} addresses`) : T('notFound')}</b></span> · <span class="nw">${T('date')}: ${day(R.startedAt)}</span></div></div>
 </header>
-<section><div class="cats">${catCards}</div></section>
-<section><h2>${T('fixFirst')}</h2>${winList}</section>
+${mini ? '' : `<section><div class="cats">${catCards}</div><p class="muted small">${T('parts')}</p></section>
+`}<section><h2>${T('fixFirst')}</h2>${winList}</section>
 ${offSec}
 ${mini ? cta : `<section><h2>${T('all')}</h2>${allIssues}</section>
 ${geoSec}
 <section><h2>${T('speed')}</h2>${speed}</section>
 <section><h2>${T('facts')}</h2>${facts}</section>
 <section><h2>${T('pagesT')}</h2><div class="scroll"><table class="pages"><thead><tr><th>URL</th><th>${T('status')}</th><th>${T('words')}</th><th>${T('title')}</th><th>H1</th><th>${T('schema')}</th><th>${T('ms')}</th></tr></thead><tbody>${pageRows}</tbody></table></div></section>`}
-<footer>${T('by')} v${esc(R.version)}${brand.site ? ` · <span dir="ltr">${esc(brand.site)}</span>` : ''}<br>${opts.checked ? `${T('checked')} <bdi dir="ltr">${esc(opts.checked)}</bdi>.` : T('note')}</footer>
+<footer>${T('by')} v${esc(R.version)}${brand.site ? ` · <span dir="ltr">${esc(brand.site)}</span>` : ''}<br>${opts.checked ? `${T('checked')} ${day(opts.checked)}.` : T('note')}</footer>
 </div></body></html>`;
 }
 

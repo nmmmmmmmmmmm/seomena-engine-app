@@ -149,7 +149,7 @@ test('report: says when speed is not in the score', async () => {
   try {
     const run = (psi) => runAudit({ url: 'https://clinic.example/', psi, psiKey: 'k', delay: 0, maxPages: 3 }, { runtime: 'node', parse }); const note = 'Speed was not measured and is not in the score';
     const without = await run(false); const with_ = await run(true); assert.equal(without.scores.speed, null); assert.equal(with_.scores.speed, 50);
-    for (const mini of [true, false]) { assert.ok(renderReport(without, { mini }).includes(note)); assert.ok(!renderReport(with_, { mini }).includes(note)); }
+    for (const mini of [true, false]) { const said = mini ? 'Speed was not measured and is not part of this score' : note; assert.ok(renderReport(without, { mini }).includes(said)); assert.ok(!renderReport(with_, { mini }).includes(said)); }
   } finally { globalThis.fetch = real; }
 });
 test('browser build: the one-file engine starts and audits a page', async () => {
@@ -163,7 +163,7 @@ test('browser build: the one-file engine starts and audits a page', async () => 
     if (!window.SeoMenaExport) continue;
     // The short export becomes the full report again.
     const out = mkdtempSync(join(tmpdir(), 'seomena-export-')); writeFileSync(join(out, 'e.json'), JSON.stringify(window.SeoMenaExport())); execFileSync(process.execPath, ['report-from-export.mjs', join(out, 'e.json'), '--out', out, '--name', 'x'], { cwd: dir, stdio: 'ignore' });
-    const report = readFileSync(join(out, readdirSync(out).find((f) => f.endsWith('-report.html'))), 'utf8'); assert.ok(report.includes('No XML sitemap at the usual addresses') && !report.includes('undefined')); rmSync(out, { recursive: true, force: true });
+    const report = readFileSync(join(out, readdirSync(out).find((f) => f.endsWith('-report.html'))), 'utf8'); assert.ok(report.includes('No sitemap (the list of pages for search engines) at the usual addresses') && !report.includes('undefined')); rmSync(out, { recursive: true, force: true });
   }
 });
 

@@ -68,7 +68,7 @@ test('what checkers of the first reports found: numbers of pages, empty tags, an
   const map = { h: `<?xml version="1.0"?><urlset>${['/', '/a/', '/b/', '/c/', ...Array.from({ length: 12 }, (_, i) => `/ok${i}/`), '/x1/', '/x2/', '/x3/', '/x4/', '/x5/'].map((p) => `<url><loc>${O}${p}</loc></url>`).join('')}</urlset>`, headers: { 'content-type': 'application/xml' } };
   const P = await auditOf({ '/': page({ body: '<a href="/x1/">1</a><a href="/x2/">2</a>' }), ...Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`/ok${i}/`, page({ title: `خدمة ${i} في العيادة` })])), '/sitemap.xml': map }, { maxPages: 40 });
   assert.deepEqual([of(P, 'pages_error').count, of(P, 'broken_links').count], [5, 2]); assert.match(of(P, 'pages_error').en, /show an error instead of their content/);
-  const pills = (h) => `<div style="position:absolute;left:-9999px"><a href="https://${h}/viagra">buy viagra online</a></div>`; const H = await auditOf({ '/': page({ body: text(60) + pills('one.example.com') }), '/a/': page({ title: 'زراعة', body: text(60, 'زرع') + pills('two.example.com') }) }); assert.match(of(H, 'hacked').vars.x, /one\.example\.com, two\.example\.com/);
+  const pills = (h) => `<div style="position:absolute;left:-9999px"><a href="https://${h}/viagra">buy viagra online</a></div>`; const H = await auditOf({ '/': page({ body: text(60) + pills('one.example.com') }), '/a/': page({ title: 'زراعة', body: text(60, 'زرع') + pills('two.example.com') }) }); assert.match(of(H, 'hacked').vars.x, /one\.example\.com · two\.example\.com/);
 });
 
 test('pages with the same text under different titles; lists, second addresses and branches with a text of their own are none', async () => {

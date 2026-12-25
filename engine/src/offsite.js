@@ -87,7 +87,7 @@ export function checkOffsite(data = {}, { host = '', phones = [], names = [] } =
   // Every fact keeps the day somebody looked at it, so a small correction does not make the others look new.
   const FIELD = { gbp_missing: 'found', gbp_claimed: 'claimed', gbp_name: 'name', gbp_category: 'category', gbp_phone: 'phone', gbp_website: 'website', gbp_hours: 'hours', gbp_photos: 'photos' }; const dayOf = (block, field) => (block.dates && block.dates[field]) || block.date;
   const profile = (id, state, text, o = {}) => put(id, 'profile', state, text, { date: dayOf(P, FIELD[id]), by: 'person', source: LOCAL, ...o });
-  if (P.found === 'no') profile('gbp_missing', 'fix', ['No Google Business Profile was found', 'لم نجد ملفاً للنشاط على جوجل (Google Business Profile)'], { weight: 3, fix: ['Create and verify a free profile. Without it the business cannot show in Google’s map results.', 'أنشئ ملفاً مجانياً ووثّقه. بدونه لا يظهر النشاط في نتائج خرائط جوجل.'] });
+  if (P.found === 'no') profile('gbp_missing', 'fix', ['No Google Business Profile was found', 'لم نجد ملفاً للمنشأة على جوجل (Google Business Profile)'], { weight: 3, fix: ['Create and verify a free profile. Without it the business cannot show in Google’s map results.', 'أنشئ ملفاً مجانياً ووثّقه. بدونه لا تظهر المنشأة في نتائج خرائط جوجل.'] });
   else if (P.found !== 'yes') profile('gbp_missing', 'unknown', ['Google Business Profile', 'الملف على جوجل (Google Business Profile)']);
   else {
     const yesNo = (id, v, topic, ok, bad, weight, fix) => (v === 'yes' ? profile(id, 'ok', ok) : v === 'no' ? profile(id, 'fix', bad, { weight, fix }) : profile(id, 'unknown', topic));
@@ -101,7 +101,7 @@ export function checkOffsite(data = {}, { host = '', phones = [], names = [] } =
       const saved = new Set(names.flatMap((n) => wordsOf(n).map(plainWord))); const extra = [...new Set(wordsOf(P.name).map(plainWord))].filter((w) => !saved.has(w) && !/^(dr|د|دكتور|دكتوره|clinics?|cent(er|re)s?|عياد(ه|ات)|مركز)$/.test(w)).length;
       const services = new Set(wordsOf(P.name).map(plainWord).filter((w) => !saved.has(w) && /^(implants?|braces|veneers|whitening|laser|filler|botox|orthodontics|زراعه|تقويم|تبييض|ليزر|فيلر|بوتوكس|فينير)$/.test(w))).size;
       if (!comparable.some((n) => sameName(n, P.name))) profile('gbp_name', 'fix', [`The profile uses another name («${P.name}»)`, `الاسم في الملف مختلف («${P.name}»)`], { weight: 2, source: RULES, fix: ['Use the same real name on the sign, the website and the profile.', 'استخدم الاسم الحقيقي نفسه على اللافتة والموقع والملف.'] });
-      else if (extra >= 3 || services >= 2) profile('gbp_name', 'fix', [`The name on the profile is longer than the business name («${P.name}»)`, `الاسم في الملف أطول من اسم النشاط («${P.name}»)`], { weight: 2, source: RULES, fix: ['Keep only what is on the sign. Google does not allow added services or places in the name and can suspend the profile for it.', 'اترك فقط ما هو مكتوب على اللافتة. لا تسمح جوجل بإضافة خدمات أو أماكن إلى الاسم، وقد توقف الملف بسبب ذلك.'] });
+      else if (extra >= 3 || services >= 2) profile('gbp_name', 'fix', [`The name on the profile is longer than the business name («${P.name}»)`, `الاسم في الملف أطول من اسم المنشأة («${P.name}»)`], { weight: 2, source: RULES, fix: ['Keep only what is on the sign. Google does not allow added services or places in the name and can suspend the profile for it.', 'اترك فقط ما هو مكتوب على اللافتة. لا تسمح جوجل بإضافة خدمات أو أماكن إلى الاسم، وقد توقف الملف بسبب ذلك.'] });
       else profile('gbp_name', 'ok', ['The profile uses the real name', 'الملف يستخدم الاسم الحقيقي'], { source: RULES });
     }
     if (!P.category) profile('gbp_category', 'unknown', ['Main category', 'الفئة الرئيسية']);
@@ -118,7 +118,7 @@ export function checkOffsite(data = {}, { host = '', phones = [], names = [] } =
     else if (SOCIAL.test(link)) profile('gbp_website', 'fix', ['The profile links to a social media page, not to the website', 'الملف يربط بصفحة تواصل اجتماعي وليس بالموقع'], { weight: 2, source: RULES, fix: fixLink });
     else profile('gbp_website', 'fix', [`The profile links to another address (${link})`, `الملف يربط بعنوان آخر (${link})`], { weight: 2, source: RULES, fix: fixLink });
     yesNo('gbp_hours', P.hours, ['Opening hours on the profile', 'ساعات العمل في الملف'], ['The profile shows opening hours', 'ساعات العمل موجودة في الملف'], ['No opening hours on the profile', 'لا توجد ساعات عمل في الملف'], 2, ['Add the hours, also for holidays and Ramadan.', 'أضف ساعات العمل، وأيضاً في العطل ورمضان.']);
-    yesNo('gbp_photos', P.photos, ['Photos on the profile', 'الصور في الملف'], ['The profile has photos of the business', 'في الملف صور للنشاط'], ['No photos from the business on the profile', 'لا توجد في الملف صور من النشاط نفسه'], 1, ['Add real photos: the entrance, the rooms, the team.', 'أضف صوراً حقيقية: المدخل والغرف والفريق.']);
+    yesNo('gbp_photos', P.photos, ['Photos on the profile', 'الصور في الملف'], ['The profile has photos of the business', 'في الملف صور للمنشأة'], ['No photos from the business on the profile', 'لا توجد في الملف صور من المنشأة نفسها'], 1, ['Add real photos: the entrance, the rooms, the team.', 'أضف صوراً حقيقية: المدخل والغرف والفريق.']);
   }
 
   // ---- Reviews, beside the businesses that stand above it in the map results
@@ -133,15 +133,15 @@ export function checkOffsite(data = {}, { host = '', phones = [], names = [] } =
   if (!Number.isFinite(R.rating)) reviews('reviews_rating', 'unknown', ['Google rating', 'درجة التقييم على جوجل']);
   else if (!stars.length) reviews('reviews_rating', 'info', [`Google rating: ${num(R.rating)} of 5`, `درجة التقييم على جوجل: ${num(R.rating)} من 5`], seenOn('rating', 'rating'));
   else { const m = median(stars); const t = beside(stars, num(m)); const low = Math.round((m - R.rating) * 100) > 20; reviews('reviews_rating', low ? 'fix' : 'ok', [`Google rating: ${num(R.rating)} of 5; ${t[0]}`, `درجة التقييم على جوجل: ${num(R.rating)} من 5، ${t[1]}`], low ? { weight: 2, fix: ['Read the low reviews, solve what they name and answer them politely.', 'اقرأ التقييمات المنخفضة وعالج أسبابها وردّ عليها بلطف.'], ...seenOn('rating', 'rating') } : seenOn('rating', 'rating')); }
-  if (R.replies === 'yes') reviews('reviews_replies', 'ok', ['The business answers its reviews', 'النشاط يردّ على التقييمات']);
-  else if (R.replies === 'no') reviews('reviews_replies', 'fix', ['The newest reviews have no answer from the business', 'أحدث التقييمات بدون ردّ من النشاط'], { weight: 1, fix: ['Answer every review, the good and the bad.', 'ردّ على كل تقييم، الجيد والسيئ.'] });
+  if (R.replies === 'yes') reviews('reviews_replies', 'ok', ['The business answers its reviews', 'المنشأة تردّ على التقييمات']);
+  else if (R.replies === 'no') reviews('reviews_replies', 'fix', ['The newest reviews have no answer from the business', 'أحدث التقييمات بدون ردّ من المنشأة'], { weight: 1, fix: ['Answer every review, the good and the bad.', 'ردّ على كل تقييم، الجيد والسيئ.'] });
   else reviews('reviews_replies', 'unknown', ['Answers to reviews', 'الردود على التقييمات']);
 
   // ---- Google's map box for the main searches
   const pack = data.pack && Array.isArray(data.pack.rows) && data.pack.rows.length ? data.pack : null; const shown = pack ? pack.rows.filter((r) => (r.names || []).length) : [];
   const map = (state, text, o = {}) => put('map_box', 'map', state, text, { date: pack && pack.date, by: 'google', source: LOCAL, ...o });
   if (!pack) map('unknown', ['Place in Google’s map box', 'الظهور في صندوق الخرائط في جوجل']);
-  else if (!names.length && !P.name) map('info', [`Google showed a map box for ${shown.length} of ${pack.rows.length} searches; no business name was given to look for`, `عرض جوجل صندوق خرائط في ${shown.length} من ${pack.rows.length} عمليات بحث، ولم يُحدَّد اسم النشاط للبحث عنه`]);
+  else if (!names.length && !P.name) map('info', [`Google showed a map box for ${shown.length} of ${pack.rows.length} searches; no business name was given to look for`, `عرض جوجل صندوق خرائط في ${shown.length} من ${pack.rows.length} عمليات بحث، ولم يُحدَّد اسم المنشأة للبحث عنه`]);
   else if (!shown.length) map('info', ['Google showed no map box for the main searches', 'لم يعرض جوجل صندوق خرائط لعمليات البحث الرئيسية']);
   else {
     const all = [...names, P.name].filter(Boolean); const has = (r) => r.names.some((n) => all.some((x) => sameName(n, x))); const out = shown.filter((r) => !has(r)); const others = [...new Set(out.flatMap((r) => r.names))].slice(0, 4);
@@ -160,8 +160,8 @@ export function checkOffsite(data = {}, { host = '', phones = [], names = [] } =
   const S = ai && Array.isArray(ai.sites) ? ai.sites.map((x) => ({ ...x, host: String(x.host || '').replace(/^www\./, '') })).filter((x) => x.host && x.host !== site && !x.host.endsWith('.' + site)) : null;
   const cited = (state, text, o = {}) => put('ai_sources', 'ai', state, text, { date: ai && ai.date, by: 'ai', ...o });
   if (!S) cited('unknown', ['Sites that AI answers cite', 'المواقع التي تستند إليها إجابات الذكاء الاصطناعي']);
-  else if (!S.length) cited('ok', ['No AI answer that left the business out cited another site', 'لا توجد إجابة ذكاء اصطناعي أهملت النشاط واستندت إلى موقع آخر']);
-  else { const h = both(S.slice(0, 5).map((x) => x.host)); cited('fix', [`AI answers that leave the business out cite: ${h.en}`, `إجابات الذكاء الاصطناعي التي لا تذكر النشاط تستند إلى: ${h.ar}`], { weight: 1, fix: ['Get listed or named on the ones that fit your work.', 'اعمل على وجود النشاط في المواقع المناسبة منها.'] }); }
+  else if (!S.length) cited('ok', ['No AI answer that left the business out cited another site', 'لا توجد إجابة ذكاء اصطناعي أهملت المنشأة واستندت إلى موقع آخر']);
+  else { const h = both(S.slice(0, 5).map((x) => x.host)); cited('fix', [`AI answers that leave the business out cite: ${h.en}`, `إجابات الذكاء الاصطناعي التي لا تذكر المنشأة تستند إلى: ${h.ar}`], { weight: 1, fix: ['Get listed or named on the ones that fit your work.', 'اعمل على وجود المنشأة في المواقع المناسبة منها.'] }); }
 
   const count = (s) => items.filter((i) => i.state === s).length;
   return { items, fix: count('fix'), ok: count('ok'), info: count('info'), unknown: count('unknown'), measured: items.some((i) => i.state !== 'unknown') };

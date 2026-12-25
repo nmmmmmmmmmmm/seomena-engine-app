@@ -1,0 +1,76 @@
+// What two checkers of the last five short reports showed on 25 Dec 2026: findings that were true but told in a way an owner would misread, advice that
+// did not fit the page, and numbers without their total. Made-up websites, no network.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { DOMParser } from 'linkedom';
+import { mapPins } from '../src/facts.js';
+import { finalize } from '../src/scoring.js';
+import { O, page, ld, auditOf, of, level } from './made-up-site.mjs';
+
+const doc = (h) => new DOMParser().parseFromString(`<!doctype html><html><head></head><body>${h}</body></html>`, 'text/html');
+const LETTERS = 'abcdefghijklmnopqrstuvwxyz'; const AR = 'ابتثجحخدذرزسشصضطظعغفقكلمنهوي';
+const en = (n, seed = '') => Array.from({ length: n }, (_, i) => `${seed}${LETTERS[i % 26]}${LETTERS[Math.floor(i / 26) % 26]}word`).join(' ');
+const ar = (n, seed = '') => Array.from({ length: n }, (_, i) => `${seed}كلمة${AR[i % 28]}${AR[Math.floor(i / 28) % 28]}`).join(' ');
+const tag = (u) => `<link rel="canonical" href="${u}">`; const URLS = ['/', '/a/', '/b/', '/c/']; const TITLES = ['عيادة النور في عمّان', 'زراعة الأسنان', 'تقويم الأسنان', 'تبييض الأسنان'];
+/** Four Arabic pages, each with a text of its own; f says what is different on a page. */
+const four = (f = () => ({})) => Object.fromEntries(URLS.map((u, i) => { const o = f(u, i) || {}; return [u, page({ title: TITLES[i], ...o, body: `<p>${ar(80, AR[i])}</p>${o.body || ''}` })]; }));
+
+test('two canonical tags that contradict each other: both addresses are named, and the page is not told as a copy of the home page', async () => {
+  const demo = 'https://theme.example/demo/'; const R = await auditOf(four(() => ({ head: tag(O + '/') + tag(demo) }))); const x = of(R, 'canonical_missing');
+  assert.deepEqual([x.variant, x.sev, x.count, x.of], ['two', 'medium', 4, 4]); assert.match(x.en, /clinic\.example\/ · https:\/\/theme\.example\/demo\//); assert.equal(of(R, 'canonical_other'), undefined);
+  const right = await auditOf(four((u) => ({ head: tag(O + u) + tag(demo) }))); assert.deepEqual([of(right, 'canonical_missing').variant, of(right, 'canonical_missing').sev], ['two', 'low'], 'one of the two is right');
+  assert.equal(of(await auditOf(four((u) => ({ head: tag(O + u) + tag(O + u) }))), 'canonical_missing'), undefined, 'the same tag twice says one thing');
+});
+
+test('hidden links are called hidden, and only what was found is named', async () => {
+  const veil = (h, what) => `<div style="position:absolute;left:-9999px"><a href="https://${h}/${what}">${what}</a></div>`; const seen = (h, what) => `<p>انظر <a href="https://${h}/buy-${what}-online">buy ${what} online</a></p>`;
+  const hidden = of(await auditOf(four((u, i) => ({ body: i === 1 ? veil('one.example.com', 'lyrica') : i === 2 ? veil('two.example.com', 'clonazepam') : '' }))), 'hacked');
+  assert.deepEqual([hidden.variant, hidden.count, hidden.of, hidden.examples], ['links', 2, 4, [O + '/a/', O + '/b/']]); assert.match(hidden.en, /hidden links to other websites about medicines \(one\.example\.com · two\.example\.com\)/); assert.ok(!/قمار/.test(hidden.ar)); assert.match(hidden.ar, /روابط مخفية إلى مواقع أخرى عن أدوية/); assert.match(hidden.fixEn, /You do not see these links/);
+  const open = of(await auditOf(four((u, i) => ({ body: i === 1 ? seen('one.example.com', 'viagra') : '' }))), 'hacked'); assert.equal(open.variant, undefined, 'a link that everybody sees'); assert.ok(!/hidden/.test(open.en + open.fixEn));
+  const bets = of(await auditOf(four((u, i) => ({ body: i === 1 ? veil('one.example.com', 'online-casino') : '' }))), 'hacked'); assert.match(bets.en, /about gambling or adult content/); const both = of(await auditOf(four((u, i) => ({ body: i === 1 ? veil('one.example.com', 'online-casino') : i === 2 ? veil('two.example.com', 'viagra') : '' }))), 'hacked'); assert.match(both.ar, /عن أدوية وقمار/);
+});
+
+test('titles that repeat: the examples are two pages of the largest group, not the home page alone, together with the title', async () => {
+  const R = await auditOf({ ...four((u, i) => ({ title: i === 1 ? 'Services' : i ? 'خدمات العيادة' : 'Services', body: i ? '' : '<a href="/d/">د</a>' })), '/d/': page({ title: 'خدمات العيادة', body: `<p>${ar(80, 'دد')}</p>` }) }); const x = of(R, 'title_duplicate');
+  assert.deepEqual([x.count, x.of, x.same], [5, 5, 'خدمات العيادة']); assert.deepEqual(x.examples.slice(0, 3).sort(), [O + '/b/', O + '/c/', O + '/d/']); assert.equal(x.examples[4], O + '/', 'the home page comes last'); assert.equal(of(await auditOf(four()), 'title_duplicate'), undefined);
+  const D = of(await auditOf(Object.fromEntries(URLS.map((u, i) => [u, page({ title: TITLES[i], body: `<p>${ar(80, AR[i])}</p>` }).replace(/<meta name="description"[^>]*>/, i === 3 ? '' : '<meta name="description" content="أفضل عيادة في عمّان">')]))), 'desc_duplicate'); assert.deepEqual([D.count, D.same], [3, 'أفضل عيادة في عمّان']);
+});
+
+test('the place in the code: when the own map says its two numbers in letters, the repair names them', async () => {
+  const said = Buffer.from('31°57\'27.3"N 35°52\'36.0"E').toString('base64'); const map = `<iframe src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3385.1!2d35.874!3d31.957!2m3!1f0!3m3!1m2!1s0x0!2z${said}!5e0"></iframe>`;
+  const [pin] = mapPins(doc(map)); assert.deepEqual([pin[0].toFixed(5), pin[1].toFixed(5), pin[2] <= 1], ['31.95758', '35.87667', true]); assert.equal(mapPins(doc(map.replace(said, 'Tm9vciBDbGluaWM')))[0][0], 31.957, 'a name in letters is no place: the middle of the view stays');
+  const geo = ld({ '@type': 'Dentist', name: 'النور', geo: { '@type': 'GeoCoordinates', latitude: 31.99, longitude: 35.84 } }); const x = of(await auditOf({ '/': page({ head: geo, body: map }) }), 'map_point'); assert.equal(x.variant, 'known'); assert.match(x.fixEn, /31\.957583, 35\.876667$/); assert.match(x.fixAr, /31\.957583, 35\.876667$/);
+  const view = of(await auditOf({ '/': page({ head: geo, body: map.replace('!2z' + said, '') }) }), 'map_point'); assert.equal(view.variant, undefined); assert.match(view.fixEn, /press and hold/, 'a phone has no right mouse button');
+});
+
+test('an Arabic part in English counts by its share of that part, and a language button is only spoken of when there is one', async () => {
+  const E = (o) => page({ lang: 'en', ...o }).replace(/[\u0600-\u06ff]+/g, 'Page'); const site = (more, nav = '') => ({ ...Object.fromEntries(URLS.map((u, i) => [u, E({ title: `Service ${LETTERS[i]} in Amman`, body: `<p>${en(90, LETTERS[i])}</p>${nav}` })])), ...more });
+  const R = await auditOf(site({ '/ar/': page({ title: 'Clinic AR', lang: 'ar', body: `<p>${en(90, 'q')}</p>` }) }, '<a href="/ar/">Arabic</a>')); const x = of(R, 'untranslated'); assert.deepEqual([x.count, x.share, x.of], [1, 1, undefined], 'one page of five, but all of the Arabic part');
+  const none = of(await auditOf(site({})), 'no_arabic'); assert.equal(none.variant, undefined); assert.ok(!/button/.test(none.fixEn)); for (const nav of ['<button>AR</button>', '<a href="#" data-lang="ar">عربي</a>', '<span role="button">EN | AR</span>']) { const b = of(await auditOf(Object.fromEntries(URLS.map((u, i) => [u, E({ title: `Service ${LETTERS[i]} in Amman`, body: `<p>${en(90, LETTERS[i])}</p>` }).replace('</nav>', nav + '</nav>')]))), 'no_arabic'); assert.equal((b || {}).variant, 'button', nav); assert.match(b.fixAr, /زر اللغة/); }
+});
+
+test('sample pages of a theme: known by the text of the charter, more serious when they are many, not told as copies as well', async () => {
+  const charter = '<p>In the first place we have granted to God, and by this our present charter confirmed for us and our heirs forever that the English Church shall be free.</p>'; const posts = (n) => ({ '/': page({ body: `<p>${ar(80, 'ا')}</p>` + Array.from({ length: n }, (_, i) => `<a href="/p${i}/">${i}</a>`).join(' ') }), ...Object.fromEntries(Array.from({ length: n }, (_, i) => [`/p${i}/`, page({ title: `مقال ${AR[i]}`, body: charter.repeat(6) })])) });
+  const R = await auditOf(posts(4)); assert.deepEqual([level(R, 'leftovers'), of(R, 'leftovers').count], ['medium', 4]); assert.equal(of(R, 'copied_pages'), undefined); assert.match(of(R, 'leftovers').fixEn, /delete it/); assert.equal(level(await auditOf(posts(1)), 'leftovers'), 'low');
+});
+
+test('the title of the home page: naming Jordan is told as such', async () => {
+  const foot = '<p>شارع مكة 12، عمّان، الأردن</p>'; const run = (title) => auditOf(Object.fromEntries(URLS.map((u, i) => [u, page({ title: i ? TITLES[i] : title, body: `<p>${ar(80, AR[i])}</p>${foot}` })]))).then((R) => of(R, 'home_no_city'));
+  const x = await run('أفضل مركز لتجميل الأسنان في الأردن'); assert.equal(x.variant, 'country'); assert.match(x.ar, /يذكر الأردن ولا يذكر مدينتك \(عمّان\)/); assert.equal(await run('مركز لتجميل الأسنان في عمّان، الأردن'), undefined); assert.notEqual((await run('مركز النور لتجميل الأسنان')).variant, 'country');
+});
+
+test('schema code with a slip: the slip is named', async () => {
+  const run = (t) => auditOf(four((u, i) => ({ head: i ? '' : `<script type="application/ld+json">${t}</script>` }))).then((R) => of(R, 'schema_errors'));
+  const comma = await run('{"@context":"https://schema.org","@type":"Dentist","name":"النور","sameAs":["https://instagram.com/x",]}'); assert.match(comma.en, /a comma too many/); assert.match(comma.ar, /فاصلة زائدة/); assert.equal(comma.count, 1);
+  assert.match((await run('{"@type":"Dentist","name":"النور","description":"سطر\nآخر"}')).en, /a line break inside a text/); assert.match((await run('{"@type":"Dentist","name":')).en, /invalid JSON-LD/); assert.equal(await run('{"@type":"Dentist","name":"النور"}'), undefined);
+});
+
+test('numbers in the head: a page of the sitemap once, a page that shows an error is no page', async () => {
+  const map = { h: `<?xml version="1.0"?><urlset>${['', '/', '/a/', '/a', '/b/', '/c/', '/gone/'].map((p) => `<url><loc>${O}${p}</loc></url>`).join('')}</urlset>`, headers: { 'content-type': 'application/xml' } }; const R = await auditOf({ ...four(), '/sitemap.xml': map });
+  assert.equal(R.sitemap.urls, 5); assert.equal(R.crawl.opened, 4); assert.equal(of(R, 'pages_error').of, undefined, 'counted among other pages than those that opened');
+});
+
+test('what to repair first: between nearly equal points the title comes before the plumbing', () => {
+  const i = (id, cat, sev, share = 1, scope = 'page') => ({ id, cat, sev, scope, share, count: 1, effort: 1 }); const R = finalize({ issues: [i('links', 'tech', 'medium', 1, 'site'), i('title', 'onpage', 'medium', 0.6), i('small', 'onpage', 'medium', 0.05), i('big', 'tech', 'high', 0.1)], psi: null, geo: { pages: 0 } });
+  assert.deepEqual(R.quickWins, ['big', 'title', 'links', 'small']);
+});

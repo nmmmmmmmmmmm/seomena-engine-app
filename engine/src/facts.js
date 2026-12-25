@@ -84,6 +84,7 @@ function placeIn(u) {
     const all = [...u.matchAll(/!1d(-?\d+\.\d+)!2d(-?\d+\.\d+)(?!!3d)/g)].pop(); return all ? [all[2], all[1], 1] : pin ? [pin[1], pin[2], 1] : null;
   }
   // The middle of the picture, and how much it shows. The middle of half the country says nothing.
+  const name = /!2z([\w+/=-]{16,120})/.exec(u); if (name) { let said = ''; try { said = decodeURIComponent(escape(atob(name[1].replace(/-/g, '+').replace(/_/g, '/')))); } catch (e) { /* no base64 */ } const [a, b] = said.split(/\s+/).map(degreesOf); if (onEarth(a, b)) return [a, b, 1]; } // a pin set by hand carries its place in letters: 31°57'27.3"N 35°52'36.0"E
   const embed = /!1d(\d+(?:\.\d+)?)!2d(-?\d+\.\d+)!3d(-?\d+\.\d+)/.exec(u); if (embed) return embed[1] <= 15000 ? [embed[3], embed[2], Math.max(1, embed[1] / 1000)] : null;
   const seen = /@(-?\d+\.\d+),(-?\d+\.\d+),(\d+(?:\.\d+)?)(z|m)/.exec(u); if (seen) return (seen[4] === 'z' ? seen[3] >= 15 : seen[3] <= 2000) ? [seen[1], seen[2], 2] : null;
   const view = FACT_VIEW.exec(u); return view && +(/[?&]z(?:oom)?=(\d+)/i.exec(u) || [])[1] >= 15 ? [view[1], view[2], 2] : null;
