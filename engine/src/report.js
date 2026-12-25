@@ -180,7 +180,8 @@ details{margin-top:4px}summary{cursor:pointer;color:var(--muted);font-size:13px}
 .cta{background:#fff7f0;border-color:#f1d5c0;text-align:center}.cta p{margin:6px auto;max-width:640px}.btn{display:inline-block;margin-top:10px;background:#1f8f55;color:#fff;text-decoration:none;padding:10px 20px;border-radius:999px;font-weight:600}
 footer{margin-top:22px;font-size:12px;color:var(--muted);text-align:center}
 @media (max-width:720px){.hero{grid-template-columns:1fr;justify-items:center;text-align:center}.cats,.metrics{grid-template-columns:repeat(2,1fr)}.pls{grid-template-columns:1fr}.facts{grid-template-columns:1fr}.tbl .fixc{display:none}}
-@media print{.toggle{display:none}body{background:#fff}section{break-inside:avoid}}
+@page{size:A4;margin:11mm}
+@media print{.toggle{display:none}body{background:#fff;print-color-adjust:exact;-webkit-print-color-adjust:exact}.page{max-width:none;padding:0}.hero{grid-template-columns:auto 1fr;justify-items:start;text-align:start}.cats{grid-template-columns:repeat(4,1fr)}section{padding:14px;margin-top:12px}.wins li,.cat,.cta,.m,.hero,tr{break-inside:avoid}h2,h3{break-after:avoid}}
 </style></head><body>
 <input type="radio" name="lang" id="lang-ar" checked><input type="radio" name="lang" id="lang-en">
 <div class="page">
