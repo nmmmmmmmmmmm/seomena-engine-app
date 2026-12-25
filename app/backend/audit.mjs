@@ -85,7 +85,7 @@ const FOR_GOOGLE = new Set(['not_https', 'http_no_redirect', 'host_duplicate', '
 
 // WhatsApp turns every address into a link. A bracket with an address in it is left out; an address in the sentence becomes "another address".
 const ADDRESS = /(?:https?:\/\/|www\.)[^\s)،]+|(?<![\w.-])[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?!(?:txt|xml|php|html?|json|js|css|png|jpe?g|webp|pdf|svg|gz)\b)[a-z]{2,}(?:\/[^\s)،]*)?/gi;
-const noLinks = (t) => { let n = 0; return t.replace(/\s*\([^()]*\)/g, (b) => (b.search(ADDRESS) >= 0 ? '' : b)).replace(ADDRESS, () => (n++ ? 'عنوان الموقع' : 'عنوان آخر')); };
+const noLinks = (t) => { let n = 0; return t.replace(/\s*\([^()]*\)/g, (b) => (b.search(ADDRESS) >= 0 ? '' : b)).replace(ADDRESS, () => (n++ ? 'عنوان الموقع' : 'عنوان آخر')).replace('العنوان عنوان آخر', 'عنواناً آخر'); };
 // Short Arabic text for WhatsApp: score and 3 top fixes in plain words. No link (not even the domain). It speaks of Google only when all three have to do with Google.
 export function whatsappSummary(score, top) {
   const list = top.slice(0, 3); if (score == null || !list.length) return ''; const lines = list.map((i, n) => `${n + 1}. ${noLinks(i.ar)}`);
