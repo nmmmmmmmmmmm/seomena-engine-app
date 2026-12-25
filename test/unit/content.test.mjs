@@ -59,7 +59,7 @@ test('content: import a page as a draft, export HTML, save and reopen a project'
   for (const body of ['', '  ', '<!-- nothing -->', '<div id="app"></div><script>render()</script>']) await assert.rejects(Content.importUrl('https://x.example/', { fetch: async (u) => ({ ok: true, status: 200, url: u, headers: new Headers({ 'content-type': 'text/html' }), text: async () => (/robots/.test(u) ? '' : body) }) }), /the page has no text/, body);
   const saved = Content.saveProject(tmp, { ...project, draft });
   assert.ok(existsSync(saved.file));
-  const list = Content.listProjects(tmp); assert.equal(list.length, 1); assert.equal(list[0].keyword, KW);
+  const list = Content.listProjects(tmp); assert.equal(list.length, 1); assert.equal(list[0].keyword, KW); assert.equal(list[0].words, Content.scoreProject(project, draft).structure.values.words, 'the list counts words as the editor does, without addresses of pictures');
   const back = Content.loadProject(tmp, saved.id); assert.equal(back.draft.text, GOOD); assert.equal(back.model.terms.length, project.model.terms.length);
   assert.ok(Content.scoreProject(back, draft).score > 0);
   assert.throws(() => Content.loadProject(tmp, '../etc/passwd'), /Bad project name/);

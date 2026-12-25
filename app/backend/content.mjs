@@ -163,7 +163,7 @@ export function listProjects(reportsDir) {
   const dir = contentDir(reportsDir); if (!existsSync(dir)) return [];
   return readdirSync(dir).filter((f) => f.endsWith('.json')).map((f) => {
     const file = join(dir, f);
-    try { const j = JSON.parse(readFileSync(file, 'utf8')); return { id: basename(f, '.json'), keyword: j.keyword, client: j.client || '', score: j.lastScore ? j.lastScore.score : null, competitorAvg: j.lastScore && j.lastScore.competitorAvg != null ? j.lastScore.competitorAvg : (j.competitorScores ? j.competitorScores.avg : null), pages: j.pages ? j.pages.length : 0, savedAt: j.savedAt || statSync(file).mtime.toISOString(), words: j.draft && j.draft.text ? j.draft.text.split(/\s+/).length : 0 }; } catch { return null; }
+    try { const j = JSON.parse(readFileSync(file, 'utf8')); return { id: basename(f, '.json'), keyword: j.keyword, client: j.client || '', score: j.lastScore ? j.lastScore.score : null, competitorAvg: j.lastScore && j.lastScore.competitorAvg != null ? j.lastScore.competitorAvg : (j.competitorScores ? j.competitorScores.avg : null), pages: j.pages ? j.pages.length : 0, savedAt: j.savedAt || statSync(file).mtime.toISOString(), words: j.draft && j.draft.text ? readDraft({ text: j.draft.text }).words : 0 }; } catch { return null; }
   }).filter(Boolean).sort((a, b) => String(b.savedAt).localeCompare(String(a.savedAt)));
 }
 export function loadProject(reportsDir, id) {
