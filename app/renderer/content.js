@@ -123,7 +123,7 @@ function renderStructure(r) {
   const row = (label, val, [a, b]) => [label, String(val), `${a}–${b}`, el('span', { class: 'st ' + (val >= a && val <= b ? 'yes' : 'no'), text: val < a ? 'more' : val > b ? 'less' : 'good' })];
   const R = r.readability;
   put($('c-tab-structure'),
-    table(['', 'Now', 'Recommended', ''], [row('Words', v.words, T.words), row('Headings (H2-H6)', v.headings, T.headings), row('Paragraphs', v.paragraphs, T.paragraphs), row('Images', v.images, T.images)], [1, 2]),
+    table(['', 'Now', 'Recommended', ''], [row('Words', v.words, T.words), row('Headings (H2-H6)', v.headings, T.headings), row('Paragraphs (8 words or more)', v.paragraphs, T.paragraphs), row('Images', v.images, T.images)], [1, 2]),
     el('p', { class: 'hint top-gap-s', text: `Structure ${r.seoParts.structure}/${r.seoParts.structure_max}. Ranges are the 40th to 80th percentile of the competitor pages.` }),
     el('h3', { class: 'top-gap', text: 'Placement and readability' }),
     table(['Check', 'Now'], [

@@ -94,6 +94,8 @@ test('geo lab job: draft vs edited draft on the project pages, report saved and 
   const rep = listReports(tmp).find((x) => x.type === 'geolab'); assert.ok(rep && /share/.test(rep.score)); assert.ok(checkReportPath(tmp, rep.path));
   await assert.rejects(runGeoLabJob({ query: 'x', yours: { mode: 'draft', draft: { text: '' } }, competitorPages: project.pages, generate }), /draft is empty/);
   await assert.rejects(runGeoLabJob({ query: 'x', yours: { mode: 'draft', draft: weak }, competitorPages: project.pages }), /Anthropic key/);
+  const asked = n; const shell = async (u) => (String(u).endsWith('/robots.txt') ? new Response('', { status: 404 }) : new Response('<!DOCTYPE html><html><head><title>Clinic</title></head><body><div id="root"></div><script>start()</script></body></html>', { status: 200, headers: { 'content-type': 'text/html' } }));
+  await assert.rejects(runGeoLabJob({ query: 'x', yours: { mode: 'url', url: 'https://shell.example/' }, competitorPages: project.pages, generate, fetch: shell }), /no text for the test/); assert.equal(n, asked, 'no question is paid for a page that has no words in its HTML');
   const e = estimateGeoLab({ competitors: 5, variants: 2, trials: 8, model: 'claude-haiku-4-5' }); assert.equal(e.calls, 16); assert.ok(e.usd > 0 && e.usd < 1);
   assert.ok(renderGeoLabReport({ ...r.result, query: '<b>x</b>' }).includes('&lt;b&gt;x&lt;/b&gt;'));
 });

@@ -36,6 +36,7 @@ export async function runGeoLabJob({ client = '', query, competitorUrls = [], co
     onProgress({ line: `Reading your page ${yours.url}…`, pct: 2 });
     const { url, html } = await fetchHtml(yours.url, { fetch: f, signal, robotsCache });
     A = { id: 'A', label: 'Current page', title: '', url, page: readPage(parse(html), url) }; A.title = A.page.title;
+    if (!A.page.words) throw new Error('Your page has no text for the test: it is empty, or only JavaScript fills it. No question was asked and nothing was paid.');
   } else {
     const d = yours.draft || {};
     if (!String(d.text || '').trim()) throw new Error('The Content Editor draft is empty. Write it first or test a live URL.');
