@@ -9,8 +9,9 @@ How it was measured, and what was not measured: [`../research/PHASE-2.md`](../re
 | Part | Before (0.6.0) | Now | Code |
 | --- | --- | --- | --- |
 | Rules of the audit | Levels and triggers by hand | 90 rules, each with a source; 27 are notes without points. Every trigger was run on 855 saved pages of 29 clinic websites | `engine/src/engine.js`, `geo.js` |
+| Problems people found by hand and the engine had missed | Not told | Seven checks: no page in Arabic, city missing in the title, wrong point on the map, English title on an Arabic page, one text under several titles, counters that say 0 in the code, call links on a few pages only | `engine/src/facts.js` |
 | Websites that cannot be read | Judged and graded | The audit stops and says why (a refusal, a check for robots, a password, a parking page, a frame, "coming soon", only a Facebook page). Most pages unread: no score, nothing is called missing | `notTheSite()`, `coverage` |
-| Score | Weighted mean of seven parts; without a speed test it was spread over six | 100 minus the points of every finding; critical 40 at most, serious 74 at most, small notes 15 points together. Says when speed is missing. Only equal things are compared | `engine/src/scoring.js` |
+| Score | Weighted mean of seven parts; without a speed test it was spread over six | 100 minus the points of every finding; critical 40 at most, serious 74 at most (the same for the part it belongs to), small notes 15 points together. The first repairs are the serious ones, not the quick ones. Says when speed is missing. Only equal things are compared | `engine/src/scoring.js` |
 | Speed | One lab run | What real visitors had in 28 days decides where Google has it, else the lab run | `psiFindings` in `engine.js` |
 | Winnability | Word count and competitor topics | The real Google top 10, labelled `measured`; without a Serper key `estimate`. No GO when only strong websites rank | `strategy/score.mjs`, `serp.js`, `strategy/pipeline.mjs` |
 | Purpose of a search | Parts of words | Whole words, questions first, competitors by their own name | `strategy/score.mjs` |
@@ -34,4 +35,5 @@ test on 12 others.
 - The websites in the sample are clinics in Amman that were found by web search. Shops, restaurants and other cities were not looked at.
 - JavaScript websites are recognised, not read.
 - Rules find what stands in the code. Wrong medical claims, a photo of the wrong treatment, opening hours that differ from Google Maps or a menu that
-  does not open on a phone need a person: five reviewers found 30 problems on each of five websites, most of them of that kind.
+  does not open on a phone need a person: five reviewers found 30 problems on each of five websites, and the engine finds 13 of these 150 (the old one 4).
+  What to look at by hand: [`CHECK-BY-HAND.md`](CHECK-BY-HAND.md).

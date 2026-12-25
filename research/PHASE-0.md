@@ -107,7 +107,7 @@ The cloud workspace and the laptop sandbox cannot reach Serper, Google's APIs or
 - The sorting of the ranking websites into clinic, directory, hospital and so on is a first guess from names and titles. It is corrected by hand before anything is measured (`research/checks/sites.json`).
 
 ## 7. Engine problems found while preparing (23 Dec 2026)
-Each one was shown by running the engine as it is; `node research/measure/known-problems.mjs` repeats it. The two pages, the robots.txt lines and the error text are made up for the check; the searches and autocomplete lists are the real ones. None of them is fixed: Phase 1 changes nothing in the engine.
+Each one was shown by running the engine as it is; `node research/measure/known-problems.mjs` repeats it. The two pages, the robots.txt lines and the error text are made up for the check; the searches and autocomplete lists are the real ones. Phase 1 changed nothing in the engine. **State on 25 Dec 2026, engine 2.2.0:** 1, 3, 4 and 5 are fixed and have tests. 2 is fixed where the real top 10 is read (Serper key); without it the verdict stays an estimate, and the 40 searches still all say GO.
 
 | # | Problem | What the run shows |
 |---|---|---|
@@ -120,4 +120,5 @@ Each one was shown by running the engine as it is; `node research/measure/known-
 ## 8. How the collector was tested
 - Automatic tests: 47 unit tests and 28 checks in a real Electron, all passing, part of `npm test`. They use a made-up internet.
 - A tester (a separate agent who wrote none of the code) tried to break it in two rounds. Round 1: 21 defects, 6 of them serious. Round 2, on the corrected version: 13 of the 21 fixed, 8 only partly, and 19 new ones, most of them smaller; his verdict was "not yet". All were then corrected, or the affected finding is now marked "not measured" in the data. After that the developer, not the tester, ran the tester's 16 scripts from round 2 again on the final code (four had to be adapted to it). The failures were gone. Two scripts still print a difference, and both are explained: one gives the replay PageSpeed replies that came only on a later run (the collector's own function leaves them out, a unit test covers it); the other writes a fresh lock file by hand, which counts as a running collector for two minutes. There was no third round by an independent tester.
-- Not tested: Windows, the real services and their prices today, real websites, and a run of the full size. The first real run is also the first real test.
+- Not tested before the first run: Windows, the real services and their prices today, real websites, and a run of the full size.
+- **First real run, 24 Dec 2026, on the laptop (Windows):** the list of our own, 34 clinic websites and 5 for the last phase. 24 of 34 recorded in 25 minutes; 4 momentary errors, 3 stopped by a filter of the internet provider (it puts its own certificate in front of the website), 3 without a proper answer. The laptop went offline during step 2. The searches (step 1 of the other collection) wait for the Serper key.

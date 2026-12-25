@@ -6,7 +6,8 @@ or the installer.
 | File | What it is |
 | --- | --- |
 | `PHASE-0.md` | State of the repo, test baseline, the weak points checked in the code, the search list, the measuring plan (written before any data) |
-| `RULES-EVIDENCE.md` | A verdict for each of the 70 audit rules, with source, link and date |
+| `PHASE-2.md` | What was measured and what was not, and the ranked table of changes |
+| `RULES-EVIDENCE.md` | A verdict for each of the 70 audit rules of 0.6.0, with source, link and date; the 20 rules added since; what was wrong in the old ones |
 | `evidence/` | The four full research reports behind it (R1 to R4) |
 | `searches.json` | The 40 approved searches, with the 12 held out for the test |
 | `ai-questions.json` | The 10 questions for the paid AI visibility test |
