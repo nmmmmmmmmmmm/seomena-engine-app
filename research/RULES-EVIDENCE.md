@@ -316,6 +316,7 @@ Found on 24 clinic websites in Amman, by five checkers who judged 273 statements
 | `map_point` | "Right-click your building", although the right numbers stood in the clinic's own map | The repair names the two numbers of the own map when the map carries them |
 | `schema_errors` | "Invalid JSON-LD" | Names the slip where it is a usual one: a comma too many, a line break inside a text |
 | `img_alt` | "23", while a person who also counts `alt=""` finds 96 | "At least 23" |
+| `img_alt` | The picture of a security code was "without alt text" (the only false alarm of the third blind check, 1 of 146) | Not counted: its words must not stand in the code |
 | `leftovers`, `copied_pages` | Four sample articles (an old English charter, the text of many themes) were four "copied pages" | They are told once, as leftovers |
 | numbers in the report | "17 pages": of how many? Addresses that show an error were "pages checked"; the home page stood twice in the sitemap's number | "17 of 38"; each page and each address once |
 | the score | Ten cosmetic notes gave a C, a website that names another one as its original gave a B | A high finding about the website itself on a quarter of the pages or more holds the score at 74 or less; low findings together take at most 15 points. Our own choice, like all points |
