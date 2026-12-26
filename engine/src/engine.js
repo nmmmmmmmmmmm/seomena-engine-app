@@ -1244,6 +1244,7 @@ function analyze(R, rawPages) {
 const safeDecode = (s) => { try { return decodeURIComponent(s); } catch (e) { return s; } };
 
 const HEAVY_BYTES = 5000 * 1024;
+const HEAVY_FIRST = ['This page is heavy: a phone downloads {x} MB for it. Start with the largest files in the PageSpeed report. A video should load only when the visitor presses play, with a light picture in its place, and large pictures should be saved as WebP in the size they are shown.', 'الصفحة ثقيلة: يحمّل الجوال {x} ميغابايت لفتحها. ابدؤوا بأكبر الملفات في تقرير PageSpeed. اجعلوا الفيديو يُحمَّل فقط عندما يضغط الزائر على زر التشغيل وضعوا مكانه صورة خفيفة، واحفظوا الصور الكبيرة بصيغة WebP وبالحجم الذي تُعرض به.'];
 /** tested: the address PageSpeed was asked for, the page the audit started at. */
 function speedIssues(ps, tested = '') {
   const out = [];
@@ -1267,7 +1268,11 @@ function speedIssues(ps, tested = '') {
   // (developer.chrome.com/docs/lighthouse/performance/total-byte-weight, read 26 Dec 2026). Seen that day on two clinics in Amman: 61.7 and 70.0 MB, videos that load by themselves.
   // The audit starts at the home page nearly always (also /ar/ or /en/); when it was started at another page, the text does not call that one the home page.
   let home = true; try { home = !tested || /^\/(?:(?:ar|en|arabic|english)\/?)?$/i.test(new URL(tested).pathname); } catch (e) { /* no address: the usual case is assumed */ }
-  if (ps.weight != null && ps.weight > HEAVY_BYTES) out.push(makeIssue('page_heavy', { x: (ps.weight / 1e6).toFixed(1) }, home ? {} : { variant: 'start' }));
+  if (ps.weight != null && ps.weight > HEAVY_BYTES) {
+    const mb = (ps.weight / 1e6).toFixed(1); out.push(makeIssue('page_heavy', { x: mb }, home ? {} : { variant: 'start' }));
+    // On a heavy page the weight is the first thing to look at for a slow main content, not the main picture alone (26 Dec 2026: 90 seconds on a home page that loads a video of 60 MB by itself).
+    const slow = out.find((i) => i.id === 'lcp_slow'); if (slow) Object.assign(slow, { fixEn: fill(HEAVY_FIRST[0], { x: mb }), fixAr: fill(HEAVY_FIRST[1], { x: mb }) });
+  }
   return out;
 }
 // Add PageSpeed results measured separately (e.g., when a site's security policy blocks the in-page test).

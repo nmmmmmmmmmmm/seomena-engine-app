@@ -180,6 +180,8 @@ test('speed: a heavy start page is told with its weight, from the same PageSpeed
   const deep = at('https://clinic.example/services/implants/'); assert.equal(deep.variant, 'start'); assert.equal(deep.en, 'A phone has to download 61.7 MB to load the page this audit started at (mobile lab test)'); assert.match(deep.ar, /الصفحة التي بدأ منها هذا الفحص/);
   assert.deepEqual(told(psi(5000 * 1024)), [], 'the limit itself is not over it'); assert.deepEqual(told(psi(5000 * 1024 + 1)).map((x) => x[0]), ['page_heavy']); assert.deepEqual(told(psi(1800000)), []); assert.deepEqual(told(psi(null)), [], 'an answer without the weight says nothing');
   const both = applyPsi({ issues: [], geo: { pages: 1, avg: 1 } }, psi(61700000, 90300)); assert.deepEqual(both.issues.map((i) => i.id), ['lcp_slow', 'page_heavy']); assert.match(both.issues[1].ar, /61\.7 ميغابايت/); assert.match(both.issues[1].fixEn, /preload="none"/); assert.equal(both.scores.overall, 100 - 9 - 4);
+  // The advice for the slow main content names the weight first on such a page, and stays as it was on a light one.
+  assert.match(both.issues[0].fixEn, /^This page is heavy: a phone downloads 61\.7 MB for it\./); assert.match(both.issues[0].fixAr, /^الصفحة ثقيلة: يحمّل الجوال 61\.7 ميغابايت/); assert.match(applyPsi({ issues: [], geo: { pages: 1, avg: 1 } }, psi(1800000, 5000)).issues[0].fixEn, /^Compress the main image/);
 });
 
 test('speed: what real visitors had decides, a lab run weighs less', () => {
