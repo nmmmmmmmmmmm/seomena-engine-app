@@ -1,7 +1,8 @@
-# Phase 4: before and after (25 December 2026)
+# Phase 4: before and after (25 and 26 December 2026)
 
 The same measurements as in Phase 1, once with the old app (0.6.0, engine 2.1) and once with the new one (0.7.0, engine 2.2), plus clinics
-the new engine had never seen. Every number has a date and a source. "Not measured" means that nobody measured it. No clinic is named here,
+the new engine had never seen. On 26 December the finished work was gone through once more: speed was measured for the first time, nine things
+were corrected (section 3), and the false findings were counted again on 27 more clinics that nobody had looked at. Every number has a date and a source. "Not measured" means that nobody measured it. No clinic is named here,
 because this folder is public.
 
 ## 1. Before and after
@@ -19,8 +20,8 @@ because this folder is public.
 | 9 | Weights of the Content Score | today's | today's. Others, found on 17 searches, did 0.25 better on the 10 set aside (-0.03 to 0.57). Weights found the same way on 200 other splits of the 27 searches do 0.05 better on average (-0.05 to 0.16) | **no.** That can be chance, so the old weights stay. It does not show that they are good ones: the sample is too small to tell |
 | 10 | Audit score and the best place on Google (rho) | 0.03 (-0.36 to 0.43), 28 clinic websites from Google's first pages, read on 25 December | 0.05 (-0.43 to 0.50), 22 websites with a score, read on 26 December (26 could be read; 4 of them are built by JavaScript and get no score) | **no, before or after.** The audit score does not go with the place on Google, and 22 websites are too few to show a link if there were one |
 | 11 | Google's map results for the main searches | "Google showed no map box", for every search: the answer of the search service holds none any more | The first three places, from the address that still sends them (3 real answers on 26 December, 10 places each, 1 free search each); an answer without places is "not measured". The same search with and without the centre of Amman as the place: 6 of 10 places the same, none of the first three; with the place set, the first two stand within 100 m of it. So not standing among the first three is noted, no longer called a problem | yes |
-| 12 | Speed | not measured | not measured yet: the audits of 34 more clinics were running when the laptop went offline (25 December, 17:50) | |
-| 13 | On Windows: tests and installer | not run | engine, app, screens and collector pass; the installer builds and the built app passes the screen test | yes |
+| 12 | Speed (Google's PageSpeed test for a phone) | not measured | measured on 42 clinic websites, 26 December. The main content needs more than 2.5 s on 32 of them and more than 4 s on 23. Google has data of real visitors for 14, and 8 of these are over 2.5 s. 17 home pages weigh more than 5,000 KiB (the middle one 3.7 MB, the two heaviest 62 and 70 MB). The first test brought an answer 86 of 89 times | yes: it is measured now. One test is not exact: of 23 home pages measured twice in one night, one showed 3.6 s and then 1.6 s, and the layout shift changed sides of Google's limit on two. The weight was the same within 1.2% |
+| 13 | On Windows: tests and installer | not run | 26 December, 05:55, commit de7b7e1 (only documents changed after it): 197 engine tests, 184 tests of the app, the screens (187 checks) and the collector (31) pass. The installer is built and the built app passes the 187 checks too | yes |
 | 14 | Real clicks (Search Console) | not measured | not measured: needs the sign-in | |
 | 15 | AI visibility, 10 questions, 7 times | not measured | not measured: paid ($2.66 to $9.29), not approved | |
 
