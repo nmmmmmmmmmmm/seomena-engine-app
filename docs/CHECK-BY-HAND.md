@@ -26,5 +26,6 @@ Then read the five repairs of the short report beside the website. Three readers
 - **"Which home page?"** On a website in two languages say which one a line is about.
 - **A hacked website:** the owner sees nothing on the page. Show the place in the code (Ctrl+U, then search for the address), and say "a backup first".
 - **A mistake in a doctor's own details** (a wrong specialty, a wrong name) is told to the clinic in private, not in a report.
+- **A line about speed** comes from one test by Google. Run the test once more (pagespeed.web.dev, Mobile) before the report goes out, and name the cause when you can see it. On one clinic the main content took 90 seconds in one test and 57 in the next: a video behind the first screen loads by itself and makes the home page weigh 60 MB. The app's advice spoke of the main picture; the line for that report was written by hand.
 
 If one of these is wrong, it is worth more in a first talk than any line of the report: the owner can see it on his own phone.
