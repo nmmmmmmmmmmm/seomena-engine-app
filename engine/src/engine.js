@@ -321,7 +321,11 @@ function extractPage(doc, pageUrl, res, site) {
   const mute = imgs.filter(needsAlt); p.noAlt = mute.length; p._noAlt = mute.map(fileOf); // a logo on every page is one image
   p._fileAlt = imgs.filter((i) => isFileName(attr(i, 'alt'))).map(fileOf);
   // Nothing jumps when the style of the image keeps its place: laid over a frame ("fill" in Next.js) or measured in CSS.
-  const keepsPlace = (i) => { const st = attr(i, 'style'); const cl = ' ' + attr(i, 'class') + ' '; return (/ (?:absolute|fixed) /.test(cl) && / (?:inset-0|h-full|size-full) /.test(cl)) || / aspect-(?!auto)\S+ /.test(cl) || /position\s*:\s*(?:absolute|fixed)|aspect-ratio\s*:/i.test(st) || (/(?<![-\w])width\s*:\s*\d/i.test(st) && /(?<![-\w])height\s*:\s*\d/i.test(st)); };
+  const placed = (st) => /position\s*:\s*(?:absolute|fixed)|aspect-ratio\s*:/i.test(st) || (/(?<![-\w])width\s*:\s*\d/i.test(st) && /(?<![-\w])height\s*:\s*\d/i.test(st));
+  // The same written in the page's own style block for the id or a class of the image (`#poster{position:absolute;width:1080px;height:1350px}`, seen on 26 Dec 2026:
+  // a checker called the finding false, and Google's test listed no image without a size). Only plain names are read, not what a style file holds.
+  const kept = new Set(); for (const s of Array.from(doc.querySelectorAll('style'))) for (const m of (s.textContent || '').slice(0, 400000).matchAll(/([^{}]+)\{([^{}]*)\}/g)) if (placed(m[2])) for (const name of m[1].split(',')) { const x = /^\s*(?:img)?([#.][\w-]+)\s*$/.exec(name); if (x) kept.add(x[1]); }
+  const keepsPlace = (i) => { const st = attr(i, 'style'); const cl = ' ' + attr(i, 'class') + ' '; return (/ (?:absolute|fixed) /.test(cl) && / (?:inset-0|h-full|size-full) /.test(cl)) || / aspect-(?!auto)\S+ /.test(cl) || placed(st) || (kept.size > 0 && ((attr(i, 'id') && kept.has('#' + attr(i, 'id'))) || cl.trim().split(/\s+/).some((c) => c && kept.has('.' + c)))); };
   p.noDims = imgs.filter((i) => !(attr(i, 'width') && /^\s*\d/.test(attr(i, 'height'))) && !keepsPlace(i)).length; // height="auto" keeps no place
   // links
   const internal = new Set(); const phones = new Set();

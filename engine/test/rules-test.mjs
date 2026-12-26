@@ -326,6 +326,9 @@ test('images without measures: only those that can push the text down', async ()
   assert.ok(await dims('<img src="/N.jpg" alt="صورة">')); assert.ok(await dims('<img src="/N.jpg" alt="صورة" style="max-width:100%;height:auto">'));
   for (const style of ['position:absolute;height:100%;width:100%;inset:0', 'aspect-ratio: 16/9', 'width: 120px; height: 80px']) assert.equal(await dims(`<img src="/N.jpg" alt="صورة" style="${style}">`), undefined, style);
   assert.equal(await dims('<img src="/N.jpg" alt="صورة" width="80" height="60">'), undefined);
+  // The page's own style block keeps the place, by the id or a class of the image; a rule for something else, or one that sets only the width, does not.
+  for (const css of ['#poster,#gl{position:absolute;left:0;top:0;width:1080px;height:1350px}', '.shot{width:320px;height:240px}', '@media (min-width:600px){img.shot{aspect-ratio:4/3}}']) assert.equal(await dims(`<style>${css}</style><img id="poster" class="wide shot" src="/N.jpg" alt="صورة">`), undefined, css);
+  for (const css of ['#other{position:absolute;width:10px;height:10px}', '.shot{width:100%}', '.card .shot{width:320px;height:240px}', 'img{max-width:100%;height:auto}']) assert.ok(await dims(`<style>${css}</style><img id="poster" class="wide shot" src="/N.jpg" alt="صورة">`), css);
 });
 
 test('"no specific numbers" and "no quote" say what a visitor can check', async () => {
