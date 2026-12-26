@@ -436,7 +436,7 @@ export function psiFromJson(j, strategy = 'mobile') {
   const fcls = pc('CUMULATIVE_LAYOUT_SHIFT_SCORE');
   return {
     strategy, performance: sc('performance'), accessibility: sc('accessibility'), bestPractices: sc('best-practices'), seo: sc('seo'),
-    lcp: nv('largest-contentful-paint'), cls: nv('cumulative-layout-shift'), tbt: nv('total-blocking-time'), fcp: nv('first-contentful-paint'), si: nv('speed-index'),
+    lcp: nv('largest-contentful-paint'), cls: nv('cumulative-layout-shift'), tbt: nv('total-blocking-time'), fcp: nv('first-contentful-paint'), si: nv('speed-index'), weight: nv('total-byte-weight'),
     field: { lcp: pc('LARGEST_CONTENTFUL_PAINT_MS'), inp: pc('INTERACTION_TO_NEXT_PAINT'), cls: fcls == null ? null : fcls / 100, overall: (j.loadingExperience && j.loadingExperience.overall_category) || null },
   };
 }
@@ -853,6 +853,7 @@ export const RULES = {
   // speed: one lab run of the home page from a Google data centre, not the visits of real customers
   lcp_slow: ['speed', 'medium', 'site', 2, 'Main content loads slowly in the mobile lab test (LCP {x} s)', 'المحتوى الرئيسي يُحمَّل ببطء في اختبار الجوال (LCP {x} ثانية)', 'Compress the main image (WebP), preload it and cut render-blocking CSS/JS.', 'اضغطوا الصورة الرئيسية (WebP) وحمّلوها مسبقاً وقلّلوا ملفات CSS/JS المعيقة.'],
   cls_high: ['speed', 'low', 'site', 2, 'Page jumps while loading (CLS {x})', 'الصفحة تهتز أثناء التحميل (CLS {x})', 'Set image sizes and reserve space for banners and fonts.', 'حددوا أبعاد الصور واحجزوا مساحة للبانرات والخطوط.'],
+  page_heavy: ['speed', 'low', 'site', 2, 'A phone has to download {x} MB to load the start page (mobile lab test)', 'يحمّل الجوال {x} ميغابايت ليفتح الصفحة الأولى (اختبار الجوال)', 'Open the PageSpeed report and look at the largest files. A video should load only when the visitor presses play (preload="none" with a small picture in front of it), and pictures should be saved as WebP in the size they are shown.', 'افتحوا تقرير PageSpeed وانظروا إلى أكبر الملفات. اجعلوا الفيديو يُحمَّل فقط عندما يضغط الزائر على زر التشغيل (preload="none" مع صورة صغيرة أمامه)، واحفظوا الصور بصيغة WebP وبالحجم الذي تُعرض به.'],
   tbt_high: ['speed', 'low', 'site', 2, 'Heavy JavaScript can slow taps and clicks (TBT {x} ms)', 'جافاسكربت ثقيل قد يبطئ الاستجابة للنقر (TBT {x} ms)', 'Remove unused plugins and scripts and defer the rest.', 'احذفوا الإضافات والسكربتات غير المستخدمة وأجّلوا تحميل الباقي.'],
   // GEO: trust and clarity of content pages, and text that manipulates search engines or AI tools
   geo_below_bar: ['geo', 'info', 'page', 3, 'Pages below 0.70 on our 16-point content checklist', 'صفحات أقل من 0.70 في قائمتنا من 16 نقطة للمحتوى', 'This is our own checklist, inspired by the GEO-16 study. It has not been shown to predict AI citations for sites like yours. Use the weakest points as ideas.', 'هذه قائمتنا الخاصة، مستوحاة من دراسة GEO-16، ولم يثبت أنها تتوقع ذكر مواقع مثل موقعكم في إجابات الذكاء الاصطناعي. استخدموا أضعف النقاط كأفكار للتحسين.'],
@@ -1065,7 +1066,10 @@ function analyze(R, rawPages) {
   // A second address of the same page is told as such (address_twice).
   const copies = new Set(wrong); const own = pages.filter((p) => !p.noindex && !PAGED.test(p.url) && !second.has(p) && (!p.canonical || copies.has(p) || stemOf(keyOf(p.canonical)) === stemOf(me(p))));
   const sample = (t) => LEFTOVER.some((re) => re.test(t || '')); // three empty posts called "Your blog post" are told as leftovers: they need no better title
-  const dup = (field) => { const said = (p) => (sample(p[field]) ? '' : (p[field] || '').trim().toLowerCase()); const m = new Map(); for (const p of own) { const v = said(p); if (v) m.set(v, [...(m.get(v) || []), p]); } const groups = [...m.values()].filter((g) => g.length > 1).sort((a, b) => b.length - a.length); const last = (p) => (p === home ? 2 : /\?/.test(p.url) ? 1 : 0); return { list: groups.flatMap((g) => [...g].sort((a, b) => last(a) - last(b))), same: groups.length ? groups[0][0][field].trim() : '' }; };
+  // An Arabic page that is not translated yet has the title and the description of its English original. It is told once, as untranslated, and is no
+  // second page here. Seen on 26 Dec 2026: 35 of 40 pages of one clinic "shared a title", and 33 of them were such pairs.
+  const waiting = new Set(notYet);
+  const dup = (field) => { const said = (p) => (sample(p[field]) ? '' : (p[field] || '').trim().toLowerCase()); const m = new Map(); for (const p of own) { const v = said(p); if (v && !waiting.has(p)) m.set(v, [...(m.get(v) || []), p]); } const groups = [...m.values()].filter((g) => g.length > 1).sort((a, b) => b.length - a.length); const last = (p) => (p === home ? 2 : /\?/.test(p.url) ? 1 : 0); return { list: groups.flatMap((g) => [...g].sort((a, b) => last(a) - last(b))), same: groups.length ? groups[0][0][field].trim() : '' }; };
   const told2 = (id, d, sev, variant) => { add(id, urls(d.list), {}, sev, variant); if (d.list.length) Object.assign(issues[issues.length - 1], { same: d.same.slice(0, 160), examples: urls(d.list).slice(0, 5) }); }; // the text they share, for the example in the report
   const titles = dup('title'); const sameTitle = titles.list; const among = new Set(sameTitle.map((p) => p.title.trim().toLowerCase())).size;
   // One title for (nearly) the whole website, or one for each language: no page says what it is about.
@@ -1224,6 +1228,7 @@ function analyze(R, rawPages) {
 }
 const safeDecode = (s) => { try { return decodeURIComponent(s); } catch (e) { return s; } };
 
+const HEAVY_BYTES = 5000 * 1024;
 function speedIssues(ps) {
   const out = [];
   if (!ps) return out;
@@ -1238,6 +1243,9 @@ function speedIssues(ps) {
   };
   check('lcp_slow', F.lcp, ps.lcp, 2500, 4000, sec); check('cls_high', F.cls, ps.cls, 0.1, 0.25, (v) => v.toFixed(2));
   check('tbt_high', F.inp, ps.tbt, 200, 500, Math.round, Math.round, 200, 600, ['info', 'low']); // the lab has no taps, so it measures how long the scripts keep the phone busy
+  // Everything the lab phone downloaded for the page. Lighthouse marks a page above 5,000 KiB; the middle page of the web has 1,700 to 1,900 KiB
+  // (developer.chrome.com/docs/lighthouse/performance/total-byte-weight, read 26 Dec 2026). Seen that day on two clinics in Amman: 61.7 and 70.0 MB, videos that load by themselves.
+  if (ps.weight != null && ps.weight > HEAVY_BYTES) out.push(makeIssue('page_heavy', { x: (ps.weight / 1e6).toFixed(1) }));
   return out;
 }
 // Add PageSpeed results measured separately (e.g., when a site's security policy blocks the in-page test).

@@ -103,7 +103,7 @@ The cloud workspace and the laptop sandbox cannot reach Serper, Google's APIs or
 
 - **The same audit can be played again.** Every answer of an audited website is saved, so an old and a changed engine can be compared later on exactly the same pages, without the network. Checked on made-up websites only: 8 of 8 on a local web server gave the same result again.
 - **The five clinics for Phase 4 are recorded now, not later**, into `data/later/`, so no second hour on the laptop is needed. Recording means that today's audit runs on them once. Nobody opens these files and no measurement reads them before Phase 4.
-- **`slow_server` cannot be judged from this data.** The collector reads one page at a time; the app reads four at once, which slows some servers down. In the tester's simulation 12 of 26 pages took longer than 1.5 seconds with four at once and none with one at a time. The false-alarm rate of this rule stays "not measured" until it is tested another way.
+- **`slow_server` cannot be judged from this data.** The collector reads one page at a time; the app reads four at once, which slows some servers down. In the tester's simulation 12 of 26 pages took longer than 1.5 seconds with four at once and none with one at a time. The false-alarm rate of this rule stays "not measured" until it is tested another way. **Since 26 Dec 2026** the engine asks up to five slow pages a second time, one after the other, and tells the finding only when they are slow again (`RULES-EVIDENCE.md`).
 - The sorting of the ranking websites into clinic, directory, hospital and so on is a first guess from names and titles. It is corrected by hand before anything is measured (`research/checks/sites.json`).
 
 ## 7. Engine problems found while preparing (23 Dec 2026)

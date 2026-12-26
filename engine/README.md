@@ -1,6 +1,6 @@
 # SEO MENA Engine v2.2 — محرك فحص المواقع (formerly Bayyen Engine)
 
-Our own website audit engine + technical SEO and GEO toolbox. The audit crawls a site like Google does and checks **technical SEO, on-page, content, local & trust signals, AI-search readiness, clear and honest content (GEO) and mobile speed** (92 rules), takes the points of every finding off 100 and writes a bilingual (Arabic / English) report with a "fix these first" list. The toolbox has single-purpose tools like technicalseo.com's, plus a GEO page checker and an AI visibility (share-of-voice) tracker.
+Our own website audit engine + technical SEO and GEO toolbox. The audit crawls a site like Google does and checks **technical SEO, on-page, content, local & trust signals, AI-search readiness, clear and honest content (GEO) and mobile speed** (93 rules), takes the points of every finding off 100 and writes a bilingual (Arabic / English) report with a "fix these first" list. The toolbox has single-purpose tools like technicalseo.com's, plus a GEO page checker and an AI visibility (share-of-voice) tracker.
 
 ## Install (Windows / Mac / Linux)
 1. Install Node.js 18+ (nodejs.org).
@@ -12,7 +12,7 @@ Our own website audit engine + technical SEO and GEO toolbox. The audit crawls a
 → `reports/<site>-<date>-report.html` (full), `-mini.html` (1-page check for prospects), `.json` (raw data).
 
 New in v2.2 (Dec 2026) — rules follow their sources (`../research/RULES-EVIDENCE.md`, read on 23 Dec 2026):
-- Every rule has a level that a source supports. 27 of 92 rules are now information only and take no points (word count, number of pages, a blog, title and description length, more than one H1, click depth, robots.txt, WhatsApp and map links, statistics and quotes, …). The **content** part has only such rules, so it is shown without a score.
+- Every rule has a level that a source supports. 27 of 93 rules are now information only and take no points (word count, number of pages, a blog, title and description length, more than one H1, click depth, robots.txt, WhatsApp and map links, statistics and quotes, …). The **content** part has only such rules, so it is shown without a score.
 - Fewer false alarms: refusals (403, 429, 503) and time-outs are "could not check", not errors; a server error is asked a second time; an error on HEAD is confirmed with GET; Arabic addresses are one address in every spelling, and `/about`, `/about.html` and `/about/index.php` are one page; empty `alt` is right for decoration; text that visitors see or can open is not hidden text; phone numbers are compared without their country code; author, date and sources are asked of articles only, and "Article" markup on every page does not make every page an article.
 - Reads websites as they are: addresses with a `?`, `<base href>`, pages that forward to another page, packed sitemaps, canonical and robots rules in HTTP headers, older Arabic encodings.
 - A website with more pages than the limit is read in turns (`src/turns.js`): every language on its own, main pages most often, then folders like /services/, then articles and products, lists of articles last. `crawl.turns` in the result says so.

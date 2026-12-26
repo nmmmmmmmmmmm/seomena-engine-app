@@ -8,7 +8,7 @@ How it was measured, and what was not measured: [`../research/PHASE-2.md`](../re
 
 | Part | Before (0.6.0) | Now | Code |
 | --- | --- | --- | --- |
-| Rules of the audit | Levels and triggers by hand | 92 rules, each with a source; 27 are notes without points. Every trigger was run on 855 saved pages of 29 clinic websites | `engine/src/engine.js`, `geo.js` |
+| Rules of the audit | Levels and triggers by hand | 93 rules, each with a source; 27 are notes without points. Every trigger was run on 855 saved pages of 29 clinic websites | `engine/src/engine.js`, `geo.js` |
 | Problems people found by hand and the engine had missed | Not told | Nine checks: pages that are almost empty, no page in Arabic, an Arabic part that is still in English, city missing in the title, wrong point on the map, English title on an Arabic page, one text under several titles, counters that say 0 in the code, call links on a few pages only | `engine/src/facts.js` |
 | Which pages are read, when a website has more than the limit | In the order of the sitemap: on 6 of 17 larger clinic websites next to nothing of the second language | The languages and the kinds of pages take turns, main pages first, lists of articles last | `engine/src/turns.js` |
 | Websites that cannot be read | Judged and graded | The audit stops and says why (a refusal, a check for robots, a password, a parking page, a frame, "coming soon", only a Facebook page). Most pages unread: no score, nothing is called missing | `notTheSite()`, `coverage` |

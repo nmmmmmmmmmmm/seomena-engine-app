@@ -157,6 +157,15 @@ test('slow pages: judged by the middle page of five or more, not by one slow ans
   assert.equal(of(await run(Array(40).fill(100)), 'slow_server'), undefined); const slow = of(await run(Array(40).fill(2500)), 'slow_server'); assert.equal(slow.sev, 'low'); assert.match(slow.en, /2\.5 seconds for the middle one of 5/);
 });
 
+test('speed: a heavy start page is told with its weight, from the same PageSpeed answer', () => {
+  // Lighthouse marks a page above 5,000 KiB (developer.chrome.com/docs/lighthouse/performance/total-byte-weight, read 26 Dec 2026).
+  const psi = (bytes, lcp = 2000) => psiFromJson({ lighthouseResult: { categories: { performance: { score: 0.7 } }, audits: { 'largest-contentful-paint': { numericValue: lcp }, 'cumulative-layout-shift': { numericValue: 0 }, 'total-blocking-time': { numericValue: 0 }, ...(bytes == null ? {} : { 'total-byte-weight': { numericValue: bytes } }) } } });
+  const told = (p) => applyPsi({ issues: [], geo: { pages: 1, avg: 1 } }, p).issues.map((i) => [i.id, i.sev, i.en]);
+  assert.equal(psi(61700000).weight, 61700000); assert.deepEqual(told(psi(61700000)), [['page_heavy', 'low', 'A phone has to download 61.7 MB to load the start page (mobile lab test)']]);
+  assert.deepEqual(told(psi(5000 * 1024)), [], 'the limit itself is not over it'); assert.deepEqual(told(psi(5000 * 1024 + 1)).map((x) => x[0]), ['page_heavy']); assert.deepEqual(told(psi(1800000)), []); assert.deepEqual(told(psi(null)), [], 'an answer without the weight says nothing');
+  const both = applyPsi({ issues: [], geo: { pages: 1, avg: 1 } }, psi(61700000, 90300)); assert.deepEqual(both.issues.map((i) => i.id), ['lcp_slow', 'page_heavy']); assert.match(both.issues[1].ar, /61\.7 ميغابايت/); assert.match(both.issues[1].fixEn, /preload="none"/); assert.equal(both.scores.overall, 100 - 9 - 4);
+});
+
 test('speed: what real visitors had decides, a lab run weighs less', () => {
   const R = () => ({ issues: [], geo: { pages: 1, avg: 1 } }); const audits = (lcp, cls, tbt) => ({ 'largest-contentful-paint': { numericValue: lcp }, 'cumulative-layout-shift': { numericValue: cls }, 'total-blocking-time': { numericValue: tbt } }); const psi = (a, field) => psiFromJson({ lighthouseResult: { categories: { performance: { score: 0.5 } }, audits: a }, ...(field ? { loadingExperience: { metrics: { LARGEST_CONTENTFUL_PAINT_MS: { percentile: field[0] }, CUMULATIVE_LAYOUT_SHIFT_SCORE: { percentile: field[1] }, ...(field[2] ? { INTERACTION_TO_NEXT_PAINT: { percentile: field[2] } } : {}) } } } : {}) });
   const lv = (r) => Object.fromEntries(r.issues.map((i) => [i.id, i.sev])); assert.deepEqual(lv(applyPsi(R(), psi(audits(5000, 0.3, 700)))), { lcp_slow: 'medium', cls_high: 'medium', tbt_high: 'low' }); assert.deepEqual(lv(applyPsi(R(), psi(audits(3000, 0.15, 300)))), { lcp_slow: 'low', cls_high: 'low', tbt_high: 'info' }); assert.deepEqual(lv(applyPsi(R(), psi(audits(2000, 0.05, 100)))), {});

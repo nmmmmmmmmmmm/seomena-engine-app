@@ -53,6 +53,14 @@ test('an Arabic part in English counts by its share of that part, and a language
   const none = of(await auditOf(site({})), 'no_arabic'); assert.equal(none.variant, undefined); assert.ok(!/button/.test(none.fixEn)); for (const nav of ['<button>AR</button>', '<a href="#" data-lang="ar">عربي</a>', '<span role="button">EN | AR</span>']) { const b = of(await auditOf(Object.fromEntries(URLS.map((u, i) => [u, E({ title: `Service ${LETTERS[i]} in Amman`, body: `<p>${en(90, LETTERS[i])}</p>` }).replace('</nav>', nav + '</nav>')]))), 'no_arabic'); assert.equal((b || {}).variant, 'button', nav); assert.match(b.ar, /زر للغة العربية/); }
 });
 
+test('an Arabic part that is not translated yet is told once: its pages are no second pages with the same title or description', async () => {
+  const E = (o) => page({ lang: 'en', ...o }).replace(/[\u0600-\u06ff]+/g, 'Page'); const links = URLS.map((u) => `<a href="/ar${u}">AR</a>`).join(' ');
+  const pair = (u, i, more = {}) => { const o = { title: `Service ${LETTERS[i]} in Amman`, body: `<p>${en(90, LETTERS[i])}</p>${links}`, ...more }; return [[u, E(o)], ['/ar' + u, E(o).replace('lang="en"', 'lang="ar"')]]; };
+  const R = await auditOf(Object.fromEntries(URLS.flatMap((u, i) => pair(u, i))), { maxPages: 40 }); assert.equal(of(R, 'untranslated').count, URLS.length); assert.deepEqual([of(R, 'title_duplicate'), of(R, 'desc_duplicate')], [undefined, undefined], 'every pair is an original and its copy');
+  // Two English pages with one title are still told, and only they are counted.
+  const S = await auditOf(Object.fromEntries(URLS.flatMap((u, i) => pair(u, i, i < 2 ? { title: 'Our services in Amman' } : {}))), { maxPages: 40 }); const t = of(S, 'title_duplicate'); assert.deepEqual([t.count, t.same, t.examples.map((x) => new URL(x).pathname).sort()], [2, 'Our services in Amman', URLS.slice(0, 2).sort()]);
+});
+
 test('sample pages of a theme: known by the text of the charter, more serious when they are many, not told as copies as well', async () => {
   const charter = '<p>In the first place we have granted to God, and by this our present charter confirmed for us and our heirs forever that the English Church shall be free.</p>'; const posts = (n) => ({ '/': page({ body: `<p>${ar(80, 'ا')}</p>` + Array.from({ length: n }, (_, i) => `<a href="/p${i}/">${i}</a>`).join(' ') }), ...Object.fromEntries(Array.from({ length: n }, (_, i) => [`/p${i}/`, page({ title: `مقال ${AR[i]}`, body: charter.repeat(6) })])) });
   const R = await auditOf(posts(4)); assert.deepEqual([level(R, 'leftovers'), of(R, 'leftovers').count], ['medium', 4]); assert.equal(of(R, 'copied_pages'), undefined); assert.match(of(R, 'leftovers').fixEn, /Delete the pages that came with the template/); assert.equal(of(R, 'leftovers').least, true, 'we know the usual samples, not all of them'); assert.equal(level(await auditOf(posts(1)), 'leftovers'), 'low');

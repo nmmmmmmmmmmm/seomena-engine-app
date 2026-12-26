@@ -239,6 +239,12 @@ All pages below were read on 24 and 25 December 2026.
 | `script_figures` | low | A counter whose code says 0 (or 1, or nothing) and keeps the real figure in an attribute | the sources of `js_only`: the robots of AI tools do not run JavaScript | 8 of 29 |
 | `few_call_links` | info | Less than half of the pages have a link to call or to WhatsApp. Not told when a chat box of another company could hold it | the source of `no_tel` | 1 of 29 |
 
+**Added on 26 December 2026, with the first speed data of real clinics.** PageSpeed was asked for 24 clinic websites of our own list on 25 December and for six of them again on 26 December (the key was saved in the app only on 25 December, so no check before had speed data).
+
+| Rule | Level | When | Source and the date on the page | How often |
+| --- | --- | --- | --- | --- |
+| `page_heavy` | low | The lab phone of PageSpeed downloaded more than 5,000 KiB for the start page. The number comes from the answer the engine asks for anyway (`total-byte-weight`); nothing more is requested | [Chrome Lighthouse: avoid enormous network payloads](https://developer.chrome.com/docs/lighthouse/performance/total-byte-weight) (read 26 Dec 2026): Lighthouse flags pages over 5,000 KiB; the middle page of the web has 1,700 to 1,900 KiB. Google ties no ranking to the weight itself, so the level is low; where the weight makes the main content late, `lcp_slow` says so | 7 of the 23 measured home pages were over the limit: 8.1, 8.9, 13.4, 24.3, 57.4, 61.7 and 70.0 MB. The three largest have videos on the home page (two of them start by themselves), and so has the 13.4 MB one. Two runs a day apart differed by 0.1 MB at most on the 5 pages measured twice |
+
 ## Rules changed after the first real websites (24 and 25 December 2026)
 
 Found on 24 clinic websites in Amman, by five checkers who judged 273 statements without knowing which engine made them, by two testers who showed 51 and 54 mistakes with scripts, and by a third who showed 42 in the newest checks. Each change has a test in `engine/test/`.
@@ -321,6 +327,9 @@ Found on 24 clinic websites in Amman, by five checkers who judged 273 statements
 | `leftovers`, `copied_pages` | Four sample articles (an old English charter, the text of many themes) were four "copied pages" | They are told once, as leftovers |
 | numbers in the report | "17 pages": of how many? Addresses that show an error were "pages checked"; the home page stood twice in the sitemap's number | "17 of 38"; each page and each address once |
 | the score | Ten cosmetic notes gave a C, a website that names another one as its original gave a B | A high finding about the website itself on a quarter of the pages or more holds the score at 74 or less; low findings together take at most 15 points. Our own choice, like all points |
+| `slow_server` | Called slow after one reading. On 25 Dec 2026 the pages of one clinic took 0.1 s (from its cache); on 26 Dec the same 11 pages took 2.2 s (cache empty), and Google's own test measured 0.07 s and 2.4 s for its home page on the two days. The app also reads four pages at once, which slows some servers down | When the page in the middle takes more than 1.8 s, up to five of the slow pages are asked a second time, one after the other. Quick then: nothing is told. Slow again: told with both times. The limit stays web.dev's 1.8 s ([Time to First Byte](https://web.dev/articles/ttfb)) |
+| `title_duplicate`, `desc_duplicate` | An Arabic part that is an untranslated copy made every page a "duplicate" of its English original: 35 of 40 pages of one clinic on 26 Dec 2026, although only 2 English pages really shared a title. The owner would have rewritten titles; the repair is the translation | A page told as `untranslated` is no second page with the same title or description |
+| Google's map results (Off the website) | "Not among the first three places" was a thing to fix. Three real answers for Amman on 26 Dec 2026: the same search with and without the centre of Amman as the place shared 6 of 10 places and none of the first three | A note, with the advice to look at the map on a phone near the business |
 
 ## Not verified (main points)
 
