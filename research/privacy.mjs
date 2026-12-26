@@ -25,10 +25,12 @@ const PAGES = ['facebook.com', 'instagram.com', 'tiktok.com', 'linkedin.com', 'y
  */
 export function privateTokens({ clinics = [], links = [], platforms = PLATFORMS } = {}) {
   const out = new Map(); const add = (t, why) => { const k = String(t).toLowerCase(); if (k.length >= 5 && !out.has(k)) out.set(k, why); };
-  for (const c of clinics) { const h = hostOf(/^https?:/i.test(c) ? c : `https://${c}`); if (h) add(siteOf(h), 'the website of a clinic'); }
+  const known = (h, url) => under(h, platforms) || under(siteOf(h), platforms) || ['reference', 'big', 'listing'].includes(kindOf({ url, title: '' }));
+  // The list of clinics from Google's results is a first guess: a directory in it that the engine names itself stays a directory.
+  for (const c of clinics) { const url = /^https?:/i.test(c) ? c : `https://${c}`; const h = hostOf(url); if (h && !known(h, url)) add(siteOf(h), 'the website of a clinic'); }
   for (const link of links) {
     let u; try { u = new URL(link); } catch { continue; } const h = hostOf(link); if (!h) continue;
-    if (!under(h, platforms) && !under(siteOf(h), platforms)) { if (!['reference', 'big', 'listing'].includes(kindOf({ url: link, title: '' }))) add(siteOf(h), 'a website from Google\'s first page'); continue; }
+    if (!under(h, platforms) && !under(siteOf(h), platforms)) { if (!known(h, link)) add(siteOf(h), 'a website from Google\'s first page'); continue; }
     let path = u.pathname; try { path = decodeURIComponent(path); } catch { /* as it is */ }
     for (const part of path.split('/').filter(Boolean)) {
       for (const n of part.match(/\d{5,}/g) || []) add(n, `a number in an address on ${h}`);
