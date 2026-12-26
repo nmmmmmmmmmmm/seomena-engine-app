@@ -90,7 +90,7 @@ export async function auditSite(site, { fetch: realFetch, store, area = 'audits'
     try {
       job = await runAuditJob({ url: home.href, maxPages: crawl.maxPages, psi: !!psiKey, psiKey, whatsapp: '', outDir: store.path(area, name), signal: AbortSignal.any([AbortSignal.timeout(limitMs), halt.signal]), engineOpts: { concurrency: crawl.concurrency, delay: Math.max(crawl.delay * (1 + before), pause > gap ? pause + 500 : 0) }, onProgress: () => {} });
     } catch (e) { error = turnedAway ? `the website turned our crawler away (HTTP ${turnedAway})` : e.name === 'AbortError' ? `stopped after ${Math.round(limitMs / 60000)} minutes` : String(e.message || e).slice(0, 200); }
-    await recorder.done(); const answers = recorder.answers;
+    await recorder.done(); const answers = recorder.answers; const speedOwn = recorder.psi.length; // PageSpeed answers the engine asked for itself: two when the first brought nothing
     const result = job && JSON.parse(store.clean(readFileSync(job.files.json, 'utf8')));
     if (job) for (const f of Object.values(job.files)) rmSync(f, { force: true }); // the app's own report files; the result is kept below, under one name
     if (result) {
@@ -112,13 +112,13 @@ export async function auditSite(site, { fetch: realFetch, store, area = 'audits'
     answers.length = asked; // the second look is not part of the recording
     if (polite.state.outages > outages) return no('our internet connection was down during this audit', true);
     store.gz(`${area}/${name}/result.json.gz`, result);
-    // PageSpeed fails now and then. Two more tries show how often a second try helps; the engine's own result stays as it is.
+    // PageSpeed fails now and then, and the engine asks a second time by itself. Two more tries show how often a later one helps; the engine's own result stays as it is.
     const tries = result.psi ? [result.psi.error || (result.scores.speed == null ? 'no speed score' : 'ok')] : [];
     if (tries.length && tries[0] !== 'ok') tries.push(...await trySpeed(result.site.final, { psiKey, times: 2, sleep, clean: store.clean })); await recorder.done();
     if (recorder.psi.length) store.gz(`${area}/${name}/pagespeed.json.gz`, recorder.psi); // all tries, in order
     const isPage = first.status === 200 && /html/.test((first.headers || {})['content-type'] || ''); const unsafe = healed ? ['pages_error', 'broken_links'] : [];
     const row = { ...head, ok: isPage, ...(isPage ? {} : { reason: `the home page answered HTTP ${first.status}${first.status === 200 ? ', but not with a web page' : ''}`, ...(mayPass(first) ? { again: true } : {}) }), seconds: seconds(started), finalUrl: result.site.final, engine: result.version, pages: result.crawl.fetched, complete: result.crawl.complete, scores: result.scores, grade: result.grade, issues: result.issues.length,
-      speed: !result.psi ? 'not measured (no PageSpeed key)' : tries[0] === 'ok' ? 'measured' : 'failed: ' + tries[0], speedTries: tries, notMeasured: [...new Set([...notMeasured(answers, result), ...unsafe])], closedByRobots: answers.filter((a) => a.closed).length };
+      speed: !result.psi ? 'not measured (no PageSpeed key)' : tries[0] === 'ok' ? 'measured' : 'failed: ' + tries[0], speedTries: tries, speedOwn, notMeasured: [...new Set([...notMeasured(answers, result), ...unsafe])], closedByRobots: answers.filter((a) => a.closed).length };
     return row;
   } catch (e) { if (e.message !== NO_INTERNET) throw e; return { ...no(NO_INTERNET, true), noInternet: true }; } finally { globalThis.fetch = old; onLog(polite.log); }
 }
@@ -168,9 +168,9 @@ export function withoutTwins(sites, leads = new Map(), taken = []) {
   return out;
 }
 
-/** What replay.mjs needs to play a saved audit again. all = also the PageSpeed replies the engine did not ask for itself. */
-export function recordingOf(store, file, row, { all = false } = {}) {
+/** What replay.mjs needs to play a saved audit again. The PageSpeed replies come in the order they were given: an engine that asks once takes the first, one that asks again takes the next. */
+export function recordingOf(store, file, row) {
   const psi = store.has(file('pagespeed.json.gz')) ? store.readGz(file('pagespeed.json.gz')) : [];
   const turns = store.has(file('result.json.gz')) && !!(store.readGz(file('result.json.gz')).crawl || {}).turns; // which pages it holds depends on the order of the engine that made it
-  return { url: new URL('/', row.origin).href, turns, records: store.readJsonl(file('answers.jsonl.gz')), psi: all ? psi : psi.slice(0, /^not measured/.test(row.speed) ? 0 : 1) };
+  return { url: new URL('/', row.origin).href, turns, records: store.readJsonl(file('answers.jsonl.gz')), psi: /^not measured/.test(row.speed) ? [] : psi };
 }

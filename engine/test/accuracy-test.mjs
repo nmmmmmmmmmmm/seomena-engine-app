@@ -152,6 +152,20 @@ test('report: says when speed is not in the score', async () => {
     for (const mini of [true, false]) { const said = mini ? 'Speed was not measured and is not part of this score' : note; assert.ok(renderReport(without, { mini }).includes(said)); assert.ok(!renderReport(with_, { mini }).includes(said)); }
   } finally { globalThis.fetch = real; }
 });
+test('speed: when the first test brings no answer, it is asked once more; a refusal is not', async () => {
+  const real = globalThis.fetch; const parse = (h) => new DOMParser().parseFromString(h, 'text/html'); const good = () => new Response(JSON.stringify({ lighthouseResult: { categories: { performance: { score: 0.5 } }, audits: {} } }));
+  const run = async (first) => { let asked = 0; const said = []; globalThis.fetch = async (u) => (/runPagespeed/.test(u) ? (++asked === 1 ? first() : good()) : new URL(u).pathname === '/' ? new Response('<html lang="en"><body><h1>Clinic</h1></body></html>', { headers: { 'content-type': 'text/html' } }) : new Response('no', { status: 404, headers: { 'content-type': 'text/html' } }));
+    const R = await runAudit({ url: 'https://clinic.example/', psi: true, psiKey: 'made-up-key-123', delay: 0, maxPages: 3 }, { runtime: 'node', parse, log: (m) => said.push(m) }); return { R, asked, said: said.filter((m) => /once more/.test(m)) }; };
+  try {
+    for (const [first, why] of [[() => { throw Object.assign(new Error('aborted'), { name: 'AbortError' }); }, 'timeout'], [() => { throw new TypeError('fetch failed'); }, 'fetch failed'], [() => new Response('{"error":{"code":500,"message":"Lighthouse returned error: NO_FCP"}}', { status: 500 }), 'Lighthouse returned error: NO_FCP'], [() => new Response('<html>502 Bad Gateway</html>', { status: 502 }), null]]) {
+      const x = await run(first); assert.deepEqual([x.asked, x.R.scores.speed, x.R.psi.passing, x.said.length], [2, 50, undefined, 1], String(why)); if (why) assert.equal(x.said[0], `PageSpeed gave no answer (${why}), asking once more`);
+    }
+    const no = await run(() => new Response('{"error":{"code":400,"message":"API key not valid."}}', { status: 400 })); assert.deepEqual([no.asked, no.R.scores.speed, no.R.psi, no.said], [1, null, { strategy: 'mobile', error: 'API key not valid.' }, []], 'a wrong key stays wrong');
+    let asked = 0; globalThis.fetch = async (u) => (/runPagespeed/.test(u) ? (asked++, new Response('{"error":{"code":500,"message":"no"}}', { status: 500 })) : new Response('<html lang="en"><body><h1>Clinic</h1></body></html>', { headers: { 'content-type': 'text/html' } }));
+    const twice = await runAudit({ url: 'https://clinic.example/', psi: true, psiKey: 'made-up-key-123', delay: 0, maxPages: 1 }, { runtime: 'node', parse }); assert.deepEqual([asked, twice.psi], [2, { strategy: 'mobile', error: 'no' }], 'never a third time');
+    assert.deepEqual(await pageSpeed('https://clinic.example/', 'made-up-key-123'), { strategy: 'mobile', error: 'no' }, 'asked directly, it is one test, as before'); assert.equal(asked, 3);
+  } finally { globalThis.fetch = real; }
+});
 test('browser build: the one-file engine starts and audits a page', async () => {
   const dir = fileURLToPath(new URL('..', import.meta.url)); execFileSync(process.execPath, ['build.mjs'], { cwd: dir, stdio: 'ignore' });
   for (const file of ['seomena-browser.js', 'seomena-core.min.js']) {

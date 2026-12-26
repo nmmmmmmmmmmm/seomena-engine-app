@@ -442,7 +442,16 @@ export function psiFromJson(j, strategy = 'mobile') {
 }
 export const psiUrl = (url, key, strategy = 'mobile') => 'https://www.googleapis.com/pagespeedonline/v5/runPagespeed?url=' + encodeURIComponent(url) + '&strategy=' + strategy +
   ['performance', 'accessibility', 'best-practices', 'seo'].map((c) => '&category=' + c).join('') + (key ? '&key=' + encodeURIComponent(key) : '');
-export async function pageSpeed(url, key, strategy = 'mobile') {
+/**
+ * One PageSpeed test. again: ask once more when no answer came (time ran out, the connection broke, a server error at Google).
+ * On 25 and 26 Dec 2026 the first try timed out for 1 of 24 and 1 of 6 clinic websites, both times the same heavy home page (8.1 MB), and a
+ * second try brought the answer: without it the heaviest pages are the ones whose speed stays unknown. A refusal (wrong key, quota) is not asked again.
+ */
+export async function pageSpeed(url, key, strategy = 'mobile', { again = false, wait = 5000, onAgain = () => {} } = {}) {
+  const first = await pageSpeedOnce(url, key, strategy); if (!again || !first.error || !first.passing) { delete first.passing; return first; }
+  onAgain(first.error); await sleep(wait); const second = await pageSpeedOnce(url, key, strategy); delete second.passing; return second;
+}
+async function pageSpeedOnce(url, key, strategy) {
   // Google can repeat the key in an error text, and that text goes into the report.
   const clean = (m) => { let s = String(m); if (key) for (const k of new Set([key, encodeURIComponent(key)])) s = s.split(k).join('[key]'); return s.replace(/([?&]key=)[^&\s"']+/g, '$1[key]').slice(0, 160); };
   const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
@@ -450,10 +459,10 @@ export async function pageSpeed(url, key, strategy = 'mobile') {
   try {
     const res = await fetch(psiUrl(url, key, strategy), ctrl ? { signal: ctrl.signal } : {});
     const j = await res.json();
-    if (!res.ok) return { strategy, error: clean((j && j.error && j.error.message) || 'HTTP ' + res.status) };
+    if (!res.ok) return { strategy, error: clean((j && j.error && j.error.message) || 'HTTP ' + res.status), passing: res.status >= 500 }; // passing: it may work a moment later
     const out = psiFromJson(j, strategy); return out.error ? { ...out, error: clean(out.error) } : out;
   } catch (e) {
-    return { strategy, error: e && e.name === 'AbortError' ? 'timeout' : clean((e && e.message) || e) };
+    return { strategy, error: e && e.name === 'AbortError' ? 'timeout' : clean((e && e.message) || e), passing: true };
   } finally { if (timer) clearTimeout(timer); }
 }
 
@@ -681,7 +690,7 @@ export async function runAudit(opts, env) {
 
   // speed
   let psi = null;
-  if (o.psi) { log('Running PageSpeed (mobile) — can take up to a minute'); psi = await pageSpeed(finalStart, o.psiKey); }
+  if (o.psi) { log('Running PageSpeed (mobile) — can take up to a minute'); psi = await pageSpeed(finalStart, o.psiKey, 'mobile', { again: true, wait: o.delay ? 5000 : 0, onAgain: (why) => log(`PageSpeed gave no answer (${why}), asking once more`) }); }
 
   const hostsOf = sm.urls.map((u) => { try { return new URL(u).host; } catch (e) { return ''; } }).filter(Boolean); const awayMap = hostsOf.length && !hostsOf.some((h) => sameSite(h, site.host)) ? hostsOf[0] : null; // a sitemap made for the old domain or for the copy for tests
   stop();
