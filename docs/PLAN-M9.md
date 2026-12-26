@@ -50,5 +50,5 @@ test on 12 others.
 - The websites in the sample are clinics in Amman that were found by web search. Shops, restaurants and other cities were not looked at.
 - JavaScript websites are recognised, not read.
 - Rules find what stands in the code. Wrong medical claims, a photo of the wrong treatment, opening hours that differ from Google Maps or a menu that
-  does not open on a phone need a person: five reviewers found 30 problems on each of five websites, and the engine finds 13 of these 150 (the old one 4).
+  does not open on a phone need a person: five reviewers found 30 problems on each of five websites, and the engine finds 12 of these 150 and names a part of 9 more (the old one 5 and 7).
   What to look at by hand: [`CHECK-BY-HAND.md`](CHECK-BY-HAND.md).
