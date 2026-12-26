@@ -19,7 +19,7 @@ export function psiAnswer(p) {
 
 export function createReplay(records, { psi = [] } = {}) {
   const by = new Map(); for (const r of records) { const k = keyOf(r.method, r.redirect || 'follow', r.url); if (!by.has(k)) by.set(k, []); by.get(k).push(r); }
-  const missing = []; let clock = 0; const speed = [...psi];
+  const missing = []; let clock = 0; const speed = [...psi]; const served = new Set(); let again = false; // again: the engine has said that it asks slow pages a second time
   const answer = (r) => {
     clock += r.total || 0; // the engine measures the page time it measured then
     if (r.closed) throw Object.assign(new Error('closed by robots.txt: ' + r.url), { name: 'AbortError', closedByRobots: true });
@@ -39,9 +39,12 @@ export function createReplay(records, { psi = [] } = {}) {
     // A HEAD the old engine did not send can be answered from the GET of the same address; the other way round has no page text.
     const list = by.get(keyOf(method, mode, url)) || (method === 'HEAD' && by.get(keyOf('GET', mode, url)));
     if (!list) { missing.push(`${method} ${url}`); throw new TypeError('not in the recording'); }
-    return answer(list.length > 1 ? list.shift() : list[0]);
+    // A recording made before the engine took a second look at slow pages (26 Dec 2026) holds one answer for each page. Playing that answer
+    // twice would let the engine say "slow again" about something nobody measured, so the second look gets no answer.
+    const r = list.length > 1 ? list.shift() : list[0]; if (again && served.has(r)) { missing.push(`${method} ${url} (the second look at a slow page)`); throw new TypeError('not in the recording'); }
+    served.add(r); return answer(r);
   }
-  return { fetch: replayFetch, now: () => clock, missing };
+  return { fetch: replayFetch, now: () => clock, missing, secondLook: () => { again = true; } };
 }
 
 /**
@@ -53,7 +56,7 @@ export async function replayAudit({ url, records, psi = [], maxPages = 40, turns
   const then = Date.parse((records[0] || {}).at) || Date.now(); Date.now = () => then + R.now(); // so the age of a page is its age on the day of the recording
   globalThis.fetch = R.fetch; Object.defineProperty(globalThis, 'performance', { configurable: true, writable: true, value: { now: R.now } });
   try {
-    const result = await run({ url, maxPages, turns, concurrency: 1, delay: 0, psi: psi.length > 0, psiKey: psi.length ? 'replay' : '' }, { runtime: 'node', parse: (h) => new DOMParser().parseFromString(h, 'text/html'), headers: { 'user-agent': UA } });
+    const result = await run({ url, maxPages, turns, concurrency: 1, delay: 0, psi: psi.length > 0, psiKey: psi.length ? 'replay' : '' }, { runtime: 'node', parse: (h) => new DOMParser().parseFromString(h, 'text/html'), headers: { 'user-agent': UA }, log: (m) => { if (/^Asking slow pages a second time/.test(m)) R.secondLook(); } });
     result.startedAt = new Date(then).toISOString(); // a report made from a recording carries the day the website was read
     return { result, missing: R.missing };
   } finally { globalThis.fetch = real.fetch; Date.now = real.now; Object.defineProperty(globalThis, 'performance', { configurable: true, writable: true, value: real.perf }); }
