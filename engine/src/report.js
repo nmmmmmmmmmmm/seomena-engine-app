@@ -50,7 +50,9 @@ export function renderReport(R, opts = {}) {
   const verdict = (v) => (v >= 90 ? ['مشاكل قليلة في الصفحات التي فحصناها', 'Few problems on the pages we checked'] : v >= 75 ? ['جيد، وفيه فرص واضحة للتحسين', 'Good, with clear things to improve'] : v >= 60 ? ['متوسط، وفيه فرص كبيرة للتحسين', 'Average, with a lot to improve'] : v >= 40 ? ['ضعيف، ويحتاج إلى إصلاح قريباً', 'Weak: it needs repairs soon'] : ['ضعيف جداً، ويحتاج إلى إصلاح عاجل', 'Poor: it needs repairs now']);
   const path = (u) => { try { const x = new URL(u); let p = x.pathname + x.search; try { p = decodeURIComponent(p); } catch (e) {} return p || '/'; } catch (e) { return u; } };
   // A day as people in Jordan write it (25/12/2026); in English with the name of the month, because 05/12 has two readings.
-  const day = (d) => { let iso; try { iso = /^\d{4}-\d\d-\d\d$/.test(d) ? d : new Date(d).toISOString().slice(0, 10); } catch (e) { return ''; } const [y, m, x] = iso.split('-'); return L(`<bdi dir="ltr">${x}/${m}/${y}</bdi>`, `${+x} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][m - 1]} ${y}`); };
+  // A moment is shown as the day on this computer's calendar: a check at 01:20 at night in Amman or Kaunas belongs to the new day, not to the day London still has.
+  const two = (n) => String(n).padStart(2, '0'); const localDay = (d) => { const t = new Date(d); if (Number.isNaN(t.getTime())) throw new Error('no date'); return `${t.getFullYear()}-${two(t.getMonth() + 1)}-${two(t.getDate())}`; };
+  const day = (d) => { let iso; try { iso = /^\d{4}-\d\d-\d\d$/.test(d) ? d : localDay(d); } catch (e) { return ''; } const [y, m, x] = iso.split('-'); return L(`<bdi dir="ltr">${x}/${m}/${y}</bdi>`, `${+x} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][m - 1]} ${y}`); };
   /** Counted things in Arabic: رابط واحد، رابطان، 3 روابط، 11 رابطاً، 100 رابط */
   const counted = (n, [one, two, few, many, hundred]) => { const r = n % 100; return n === 1 ? one : n === 2 ? two : `${n} ${r >= 3 && r <= 10 ? few : r >= 11 ? many : hundred}`; };
   const sc = R.scores || {};

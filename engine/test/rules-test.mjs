@@ -206,6 +206,16 @@ test('texts: brackets around English words in Arabic open and close on the same 
   const parts = [...report.matchAll(/<bdi>([^<]*)<\/bdi>/g)].map((m) => m[1]); assert.ok(parts.length > 60); assert.deepEqual(parts.filter((x) => x.split('(').length !== x.split(')').length), []); assert.match(report, /صفحات بدون عنوان لنتائج البحث \(<bdi>title<\/bdi>\)/);
 });
 
+test('report: the day of the check is the day on this computer, also shortly after midnight', () => {
+  const at = (startedAt) => renderReport({ version: 'x', startedAt, site: { host: 'h', final: O, https: true }, robots: {}, sitemap: { found: true, urls: 7 }, crawl: { fetched: 12 }, scores: { overall: 80, tech: 100, onpage: 74 }, grade: 'B', issues: [], quickWins: [], pages: [] }, { mini: true });
+  // Whatever the time zone of the computer that runs this test: the day its own calendar shows for that moment.
+  const late = new Date('2026-12-25T23:20:40.000Z'); const two = (n) => String(n).padStart(2, '0'); const here = `${two(late.getDate())}/${two(late.getMonth() + 1)}/${late.getFullYear()}`;
+  assert.ok(at(late.toISOString()).includes(`<bdi dir="ltr">${here}</bdi>`), here); assert.ok(at('2026-12-24T10:00:00Z').includes('<bdi dir="ltr">24/12/2026</bdi>')); assert.ok(at('2026-12-26').includes('<bdi dir="ltr">26/12/2026</bdi>'), 'a plain day stays that day');
+  // Where the time zone of the program can be set while it runs: Amman is on the 26th at that moment, London on the 25th.
+  const shown = (iso, tz) => { const old = process.env.TZ; process.env.TZ = tz; try { return [/<bdi dir="ltr">(\d\d\/\d\d\/\d{4})<\/bdi>/.exec(at(iso))[1], new Date(iso).getDate()]; } finally { if (old === undefined) delete process.env.TZ; else process.env.TZ = old; } };
+  const amman = shown('2026-12-25T23:20:40.000Z', 'Asia/Amman'); const utc = shown('2026-12-25T23:20:40.000Z', 'UTC'); if (amman[1] === 26 && utc[1] === 25) assert.deepEqual([amman[0], utc[0], shown('2026-12-25T21:59:00.000Z', 'Europe/Vilnius')[0]], ['26/12/2026', '25/12/2026', '25/12/2026']);
+});
+
 test('report: code and figures with a sign are one piece in Arabic; one example; a part without findings; no sitemap; checked by hand', () => {
   const make = (o = {}, opts = {}) => renderReport({ version: 'x', startedAt: '2026-12-24T10:00:00Z', site: { host: 'h', final: O, https: true }, robots: {}, sitemap: { found: true, urls: 7 }, crawl: { fetched: 12, twice: 2 }, scores: { overall: 80, tech: 100, onpage: 74 }, grade: 'B', issues: [], quickWins: [], pages: [], ...o }, { mini: true, brand: { whatsapp: '+962 79 000 0000' }, ...opts });
   const one = (ar, examples = [], en = 'text', more = {}) => make({ quickWins: ['a'], issues: [{ id: 'a', cat: 'tech', sev: 'low', scope: 'page', count: 9, of: 10, en, ar, fixEn: 'fix', fixAr: 'أصلح', examples, ...more }] });
