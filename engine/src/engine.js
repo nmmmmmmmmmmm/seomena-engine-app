@@ -11,6 +11,10 @@ export { finalize, SEV_POINTS, SCORING, comparable, overallOf } from './scoring.
 export const VERSION = '2.2.0';
 
 const now = () => (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now());
+// Slow answers: the page in the middle takes longer than this. web.dev calls a first byte after 1.8 s poor (web.dev/articles/ttfb, read 23 Dec 2026).
+const SLOW_MS = 1800; const SLOW_PAGES = 5;
+/** The time of the page in the middle, or null when fewer than five pages were timed. */
+const middleTime = (list) => { const t = list.filter((x) => x != null).sort((x, y) => x - y); return t.length >= SLOW_PAGES ? t[Math.floor(t.length / 2)] : null; };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const SKIP_EXT = /\.(jpe?g|png|gif|webp|avif|svg|ico|bmp|tiff?|pdf|zip|rar|7z|gz|mp4|mov|avi|webm|mp3|wav|ogg|css|js|mjs|json|xml|txt|rss|atom|woff2?|ttf|otf|eot|docx?|xlsx?|pptx?|csv|apk|exe|dmg)$/i;
 // ... and switches for language or country: without the page the visitor came from they answer with an error, for this checker only.
@@ -665,6 +669,16 @@ export async function runAudit(opts, env) {
     stop(); await Promise.all(fileList.slice(i, i + o.concurrency).map(async ([t, from]) => { let r = await fetchPage(t, env, { method: 'HEAD', timeout: 12000 }); if (r.status >= 400) { const g = await fetchPage(t, env, { timeout: 15000, from }); if (g.status) r = g; } if (isDead(r.status) || (r.status === 200 && r.isHtml && soft404)) goneFiles.push({ to: t, status: r.status, from }); }));
   }
 
+  // Slow answers are asked a second time, one page after the other, before they are called slow. Several pages at once can slow a small
+  // server down, and a page that was not in the website's cache is slow only once. Seen on 25 and 26 Dec 2026: the same pages of one
+  // clinic took 0.1 s from the cache on one day and 2.2 s without it on the next. At most five pages are asked again.
+  let slowAgain = null; const timed = readPages(pages).pages; const slowNow = middleTime(timed.map((pg) => pg.ms)); // the same pages the rule counts
+  if (slowNow != null && slowNow > SLOW_MS) {
+    log('Asking slow pages a second time'); const times = []; const urls = [];
+    for (const pg of timed.filter((p) => p.ms > SLOW_MS && p.status === 200).slice(0, SLOW_PAGES)) { stop(); if (o.delay) await sleep(o.delay); const r = await fetchPage(pg.url, env, { timeout: 20000 }); if (r.status === 200) { times.push(r.ms); urls.push(pg.url); } }
+    slowAgain = { times, urls };
+  }
+
   // speed
   let psi = null;
   if (o.psi) { log('Running PageSpeed (mobile) — can take up to a minute'); psi = await pageSpeed(finalStart, o.psiKey); }
@@ -674,7 +688,7 @@ export async function runAudit(opts, env) {
   const R = {
     engine: 'SEO MENA Engine', version: VERSION, runtime: env.runtime, startedAt: started.toISOString(), durationSec: Math.round((Date.now() - started.getTime()) / 1000),
     site, robots, sitemap: { found: sm.found, files: sm.files, urls: new Set(sm.urls.map((u) => { try { return keyOf(toSite(u)); } catch (e) { return u; } })).size, hreflang: sm.hreflang, away: awayMap }, soft404, llms: llms.status === 200 && !llms.isHtml,
-    hostChecks, crawl: { maxPages: o.maxPages, fetched: pages.length, skipped, complete: !waiting.size, turns: o.turns !== false, closedToUs: closedToUs.size }, closedToUs: [...closedToUs].slice(0, 50), linkCheck: { checked: checked.length, broken, redirectLinks: viaRedirect.size, redirects: [...viaRedirect].slice(0, 5), all: targets.length < o.linkCheck }, files: { checked: fileList.length, gone: goneFiles }, arabicUnread, psi,
+    hostChecks, crawl: { maxPages: o.maxPages, fetched: pages.length, skipped, complete: !waiting.size, turns: o.turns !== false, closedToUs: closedToUs.size }, closedToUs: [...closedToUs].slice(0, 50), linkCheck: { checked: checked.length, broken, redirectLinks: viaRedirect.size, redirects: [...viaRedirect].slice(0, 5), all: targets.length < o.linkCheck }, files: { checked: fileList.length, gone: goneFiles }, arabicUnread, psi, slowAgain,
   };
   // pages in the sitemap that no crawled page links to (only reliable when the whole site was crawled)
   const linked = new Set(pages.flatMap((pg) => (pg._internal || []).map((l) => keyOf(toSite(l)))));
@@ -863,6 +877,7 @@ export const RULES = {
 // Another text for a special case of a rule: [title en, title ar, fix en, fix ar].
 const VARIANTS = {
   'canonical_missing:astray': ['Pages with two canonical tags that contradict each other ({x})', 'صفحات فيها وسما canonical متعارضان ({x})', 'The tag tells Google which address is the original; with two different ones Google will likely ignore both. Two steps, both needed: delete one tag ({z}), and let the other one name the address of the page itself. After the first step alone these pages would ask Google to show another page in their place.', 'يخبر هذا الوسم جوجل أي رابط هو الأصل، ومع وسمين مختلفين تتجاهل جوجل الاثنين غالباً. المطلوب خطوتان معاً: حذف أحد الوسمين ({z})، وتعديل الوسم الباقي في كل صفحة ليشير إلى رابط الصفحة نفسها. الخطوة الأولى وحدها لا تكفي: عندها تطلب الصفحات من جوجل عرض صفحة أخرى مكانها.'],
+  'slow_server:again': ['Pages answer slowly ({x} seconds for the middle one of {n}; {m} of them, asked a second time one after the other: {y} seconds; measured from our computer)', 'الصفحات تستجيب ببطء ({x} ثانية للصفحة الوسطى من {n}؛ وعند طلب {m} منها مرة ثانية، واحدة بعد الأخرى: {y} ثانية؛ مقاسة من جهازنا)', RULES.slow_server[6], RULES.slow_server[7]],
   'untranslated:all': ['The Arabic part of the website is in English', 'القسم العربي من الموقع نصه بالإنجليزية', RULES.untranslated[6], RULES.untranslated[7]],
   'title_missing:arabic': ['None of the Arabic pages has a title for the search results', 'كل الصفحات العربية بدون عنوان لنتائج البحث (title)', RULES.title_missing[6], RULES.title_missing[7]],
   'title_duplicate:sample': [RULES.title_duplicate[4], RULES.title_duplicate[5], RULES.title_duplicate[6] + ' Pages that came with the template are better deleted.', RULES.title_duplicate[7] + ' أما الصفحات الباقية من القالب فالأفضل حذفها.'],
@@ -908,13 +923,18 @@ export function makeIssue(id, vars = {}, { sev, variant } = {}) {
   return { id, cat: r[0], sev: sev || r[1], scope: r[2], effort: r[3], count: 1, share: 1, ...(variant ? { variant } : {}), vars, en: fill(x[0], vars), ar: fill(x[1], vars), fixEn: fill(x[2], vars), fixAr: fill(x[3], vars), examples: [] };
 }
 
-function analyze(R, rawPages) {
-  const issues = [];
+/** The pages that opened, and among them those that were read: not the ones that are empty until JavaScript runs. */
+function readPages(rawPages) {
   const opened = rawPages.filter((p) => p.isHtml && p.status >= 200 && p.status < 400 && !p.offsite && !p.parseError && !p.dupOf);
-  // Pages that are empty until JavaScript runs, and pages that refused our checker, were not read. With most pages unread nothing is said about what the website lacks.
   // Some servers send an outline for robots (menu, heading, one sentence) and JavaScript builds the real page: what is not in the outline can still be on the page.
   const apps = opened.filter((p) => p.app && !p.shell); const outline = apps.length * 2 > opened.length && apps.filter((p) => p.seen < 120).length * 2 > apps.length; if (outline) for (const p of apps) p.outline = true;
-  const shells = opened.filter((p) => p.shell || p.outline); const pages = opened.filter((p) => !p.shell && !p.outline); const refused = rawPages.filter((p) => !p.offsite && REFUSED.has(p.status)).length + (R.crawl.closedToUs || 0);
+  return { opened, outline, shells: opened.filter((p) => p.shell || p.outline), pages: opened.filter((p) => !p.shell && !p.outline) };
+}
+
+function analyze(R, rawPages) {
+  const issues = [];
+  // Pages that are empty until JavaScript runs, and pages that refused our checker, were not read. With most pages unread nothing is said about what the website lacks.
+  const { opened, outline, shells, pages } = readPages(rawPages); const refused = rawPages.filter((p) => !p.offsite && REFUSED.has(p.status)).length + (R.crawl.closedToUs || 0);
   const known = pages.length > shells.length + refused; R.coverage = { read: pages.length, script: shells.length, refused, known };
   const second = new Set(); // the second address of a page that was already counted
   // A finding about pages needs at least one page; it counts by the share of pages it touches.
@@ -1010,8 +1030,10 @@ function analyze(R, rawPages) {
     if (forTests || (abroad.length >= 3 && abroad.length * 2 >= pages.length)) add('canonical_cross', urls(abroad), { x, y: mine }, forTests ? 'high' : 'medium', 'sub');
   }
   const twoTags = pages.filter((p) => p.canonicals > 1 && !p.noindex && !second.has(p)); const strays = twoTags.filter((p) => !p._canons.some((u) => stemOf(keyOf(u)) === stemOf(me(p)))); if (twoTags.length) add('canonical_missing', urls([...strays, ...twoTags.filter((p) => !strays.includes(p))]), { x: (strays[0] || twoTags[0])._canons.slice(0, 2).map(safeDecode).join(' · '), z: safeDecode(((p) => p._canons.find((u) => !sameSite(new URL(u).host, R.site.host)) || p._canons.find((u) => stemOf(keyOf(u)) !== stemOf(me(p))) || p._canons[1])(strays[0] || twoTags[0])) }, strays.length * 4 >= pages.length - second.size ? 'medium' : 'low', strays.length ? 'astray' : 'two'); else { const bare1 = pages.filter((p) => !p.canonical && !p.noindex && !second.has(p)); const hollow = bare1.filter((p) => p.emptyCanonical); if (hollow.length && hollow.length === bare1.length) add('canonical_missing', urls(hollow), {}, undefined, 'empty'); else add('canonical_missing', urls(bare1)); }
-  const times = pages.map((p) => p.ms).filter((x) => x != null).sort((x, y) => x - y); const middle = times[Math.floor(times.length / 2)];
-  if (times.length >= 5 && middle > 1800) addCount('slow_server', times.length, { x: (middle / 1000).toFixed(1), n: times.length });
+  // Slow the first time and quick the second: the pages were not in the website's cache, or our own reading slowed the server down. That is not told.
+  // A result without the second look (made before 26 Dec 2026) is told as it was.
+  const timedPages = pages.map((p) => p.ms).filter((x) => x != null).length; const middle = middleTime(pages.map((p) => p.ms)); const second2 = R.slowAgain && R.slowAgain.times.length >= 3 ? [...R.slowAgain.times].sort((x, y) => x - y)[Math.floor(R.slowAgain.times.length / 2)] : null;
+  if (middle != null && middle > SLOW_MS && !(second2 != null && second2 <= SLOW_MS)) issues.push(Object.assign(makeIssue('slow_server', { x: (middle / 1000).toFixed(1), n: timedPages, y: second2 == null ? '' : (second2 / 1000).toFixed(1), m: second2 == null ? '' : R.slowAgain.times.length }, second2 == null ? {} : { variant: 'again' }), { count: timedPages, examples: [] }));
   const active = pick((p) => p.mixedActive > 0); if (active.length) add('mixed_content', active); else add('mixed_content', pick((p) => p.mixed > 0), {}, 'low', 'media');
   const wide = (list, sev = 'high') => (list.length < 3 && list.length * 10 < pages.length ? 'low' : list.length * 4 < pages.length ? 'medium' : sev); // a page or two of many are a small repair
   const deskOnly = pick((p) => !p.viewport); add('no_viewport', deskOnly, {}, wide(deskOnly)); if (!issues.some((i) => i.id === 'no_viewport')) add('no_viewport', pick((p) => p.fixedWidth), {}, 'high', 'fixed');

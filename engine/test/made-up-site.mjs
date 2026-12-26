@@ -8,8 +8,8 @@ export const page = ({ lang = 'ar', title = 'عيادة النور لطب الأ
 export const ld = (o) => `<script type="application/ld+json">${JSON.stringify(o)}</script>`;
 export const html = (h, status = 200, headers = {}) => ({ h, status, headers: { 'content-type': 'text/html; charset=utf-8', ...headers } });
 
-/** Audit a made-up website. routes: path → html text, { h, status, headers } or a function (method, count) that gives one of them. hosts: the same for whole addresses. */
-export async function auditOf(routes, { hosts = {}, start = O + '/', maxPages = 20, ...opts } = {}) {
+/** Audit a made-up website. routes: path → html text, { h, status, headers } or a function (method, count) that gives one of them. hosts: the same for whole addresses. log: gets the engine's progress lines. */
+export async function auditOf(routes, { hosts = {}, start = O + '/', maxPages = 20, log = null, ...opts } = {}) {
   const real = globalThis.fetch; const seen = new Map(); const base = { '/': page(), '/a/': page({ title: 'زراعة الأسنان في عيادة النور' }), '/b/': page({ title: 'تقويم الأسنان في عيادة النور' }), '/c/': page({ title: 'تبييض الأسنان في عيادة النور' }) };
   const all = { ...base, ...routes };
   globalThis.fetch = async (input, init = {}) => {
@@ -21,7 +21,7 @@ export async function auditOf(routes, { hosts = {}, start = O + '/', maxPages = 
     if (r.to) { const t = all[r.to]; const res = new Response(method === 'HEAD' ? null : t, { headers: { 'content-type': 'text/html; charset=utf-8' } }); Object.defineProperty(res, 'url', { value: O + encodeURI(r.to) }); Object.defineProperty(res, 'redirected', { value: true }); return res; }
     const res = new Response(method === 'HEAD' || r.status === 301 ? null : r.h, { status: r.status || 200, headers: r.headers || {} }); Object.defineProperty(res, 'url', { value: u.href }); return res;
   };
-  try { return await runAudit({ url: start, psi: false, delay: 0, maxPages, ...opts }, { runtime: 'node', parse: (h) => new DOMParser().parseFromString(h, 'text/html') }); } finally { globalThis.fetch = real; }
+  try { return await runAudit({ url: start, psi: false, delay: 0, maxPages, ...opts }, { runtime: 'node', parse: (h) => new DOMParser().parseFromString(h, 'text/html'), ...(log ? { log } : {}) }); } finally { globalThis.fetch = real; }
 }
 export const of = (R, id) => R.issues.find((i) => i.id === id);
 export const level = (R, id) => (of(R, id) || {}).sev;

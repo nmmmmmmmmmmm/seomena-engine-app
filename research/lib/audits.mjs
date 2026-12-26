@@ -97,6 +97,8 @@ export async function auditSite(site, { fetch: realFetch, store, area = 'audits'
       // The page times as the engine measured them, so a replay gives exactly the same findings.
       const ms = new Map(result.pages.map((p) => [p.url, p.ms])); if (result.pages[0]) ms.set(answers[0].url, result.pages[0].ms); // the home page is listed under the address it led to
       for (const a of answers) if (a.method === 'GET' && a.redirect === 'follow' && ms.has(a.url)) { a.total = ms.get(a.url); ms.delete(a.url); }
+      // The slow pages the engine asked a second time are the last answer of their address.
+      const again = result.slowAgain || { urls: [], times: [] }; again.urls.forEach((u, i) => { const list = answers.filter((a) => a.method === 'GET' && a.redirect === 'follow' && a.url === u); if (list.length > 1) list[list.length - 1].total = again.times[i]; });
     }
     store.jsonl(`${area}/${name}/answers.jsonl.gz`, answers); const asked = answers.length;
     if (!result) return no(error, !/refused our checker \(answer (401|403|405|451)\)/.test(error)); // a firewall does not change its mind in an hour

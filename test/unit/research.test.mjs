@@ -269,6 +269,22 @@ test('audits: the recording plays the audit again with exactly the same result',
   assert.equal(globalThis.fetch, real); assert.equal(Date.now, now);
 });
 
+test('audits: slow pages are asked a second time, and the recording plays both answers again', async () => {
+  // A clock that moves only when a page is answered: 2.2 seconds the first time, and `second` when the same page is asked once more.
+  // The made-up clinic gets two more pages, so that six can be timed (under five the engine says nothing about slow answers).
+  const w = W.makeResearchWeb(); const real = globalThis.performance; let clock = 0; let second = 100; let seen = new Map(); const home = w.sites['clinic01.example']['/'].body; const more = (n) => w.sites['clinic01.example']['/contact/'].body.replace(/<title>[^<]*/, `<title>فرع العيادة رقم ${n} في عمان`).replace(/content="[^"]*"><\/head>/, `content="فرع العيادة رقم ${n}: العنوان وساعات العمل وطريقة الوصول إلى العيادة في عمان، مع رقم الهاتف وواتساب للحجز."></head>`);
+  const f = async (u, i = {}) => { const p = new URL(u); const mine = p.host === 'clinic01.example' && (i.method || 'GET') === 'GET'; const res = mine && /^\/branch-[12]\/$/.test(p.pathname) ? text(more(p.pathname[8])) : mine && p.pathname === '/' ? text(home.replace('</nav>', ' <a href="/branch-1/">الفرع الأول</a> <a href="/branch-2/">الفرع الثاني</a></nav>')) : await w.fetch(u, i);
+    const html = /text\/html/.test(res.headers.get('content-type') || ''); if (html && (i.method || 'GET') === 'GET') { const n = (seen.get(u) || 0) + 1; seen.set(u, n); clock += n === 1 ? 2200 : second; } return res; };
+  Object.defineProperty(globalThis, 'performance', { configurable: true, writable: true, value: { now: () => clock } });
+  const run = async (ms) => { const S = createStore(tmp()); clock = 0; second = ms; seen = new Map(); await audit(S, f, [site('https://' + w.clinicHost(1))], { psiKey: '' }); const row = S.readJson('audits/index.json')[0]; assert.ok(row.ok, row.reason); return { S, row, first: S.readGz('audits/clinic01.example/result.json.gz'), answers: S.readJsonl('audits/clinic01.example/answers.jsonl.gz') }; };
+  try {
+    const cache = await run(100); assert.equal(cache.first.issues.find((x) => x.id === 'slow_server'), undefined, 'quick the second time: not called slow'); assert.deepEqual([cache.first.pages.filter((p) => p.status === 200).length, cache.first.slowAgain.times], [6, [100, 100, 100, 100, 100]], 'five of the six pages were asked once more');
+    for (const u of cache.first.slowAgain.urls) assert.deepEqual(cache.answers.filter((a) => a.url === u && a.method === 'GET' && a.redirect === 'follow').map((a) => a.total), [2200, 100], 'both answers are kept, each with its time');
+    const slow = await run(2000); const told = slow.first.issues.find((x) => x.id === 'slow_server'); assert.equal(told.variant, 'again'); assert.match(told.en, /2\.2 seconds for the middle one of \d+; \d of them, asked a second time one after the other: 2\.0 seconds/);
+    for (const x of [cache, slow]) { const { result, missing } = await replayAudit(recordingOf(x.S, (file) => `audits/${x.row.host}/${file}`, x.row)); assert.deepEqual(missing, []); assert.deepEqual([result.slowAgain, result.issues.map((i) => [i.id, i.count, i.en])], [x.first.slowAgain, x.first.issues.map((i) => [i.id, i.count, i.en])], 'the same result from the recording'); }
+  } finally { Object.defineProperty(globalThis, 'performance', { configurable: true, writable: true, value: real }); }
+});
+
 test('audits: PageSpeed is tried again when it fails; a site without an answer is tried again, a finished one is not', async () => {
   const w = W.makeResearchWeb(); const S = createStore(tmp(), { secrets: [PSI] }); let psi = 0; let dead = true;
   const f = async (u, i) => { if (/runPagespeed/.test(u) && ++psi < 3) return text(JSON.stringify({ error: { code: 500, message: 'Lighthouse returned error: NO_FCP ' + PSI } }), 'application/json', 500); if (dead && /clinic02/.test(u)) throw new TypeError('fetch failed'); return w.fetch(u, i); };

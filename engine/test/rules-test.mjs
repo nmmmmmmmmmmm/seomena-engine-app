@@ -139,6 +139,19 @@ test('articles: author, date and sources are asked of articles only', async () =
   const who = await auditOf({ '/a/': page({ title: 'زراعة الأسنان', body: text }) }); assert.equal(level(who, 'geo_no_author'), 'low'); assert.equal(of(await auditOf({ '/a/': page({ title: 'زراعة الأسنان', body: text + '<a href="/%d9%85%d9%86-%d9%86%d8%ad%d9%86/">من نحن</a>' }) }), 'geo_no_author'), undefined);
 });
 
+test('slow pages: asked a second time, one after the other, before they are called slow', async () => {
+  // The clock moves only when a page is answered: first by `first` milliseconds, and by `second` once the engine has said that it asks again.
+  const real = globalThis.performance; let clock = 0; let again = false; let asked = []; Object.defineProperty(globalThis, 'performance', { configurable: true, writable: true, value: { now: () => clock } });
+  const site = (first, second) => Object.fromEntries(['/', '/a/', '/b/', '/c/', '/d/', '/e/', '/f/'].map((path, i) => [path, (method) => { if (method === 'GET') { clock += again ? second : first; if (again) asked.push(path); } return page({ title: `صفحة العلاج رقم ${i} في عيادة النور`, body: '<a href="/d/">د</a> <a href="/e/">ه</a> <a href="/f/">و</a>' }); }]));
+  const run = async (first, second, opts = {}) => { clock = 0; again = false; asked = []; return auditOf(site(first, second), { concurrency: 1, log: (m) => { if (/second time/.test(m)) again = true; }, ...opts }); };
+  try {
+    const cache = await run(2200, 100); assert.equal(of(cache, 'slow_server'), undefined, 'slow once, quick the second time: the cache was empty'); assert.deepEqual([cache.slowAgain.times, cache.slowAgain.urls.map((u) => new URL(u).pathname), asked], [[100, 100, 100, 100, 100], ['/', '/a/', '/b/', '/c/', '/d/'], ['/', '/a/', '/b/', '/c/', '/d/']], 'five pages, each asked once more');
+    const slow = await run(2200, 2000); const s = of(slow, 'slow_server'); assert.deepEqual([s.sev, s.variant, s.count], ['low', 'again', 7]); assert.match(s.en, /^Pages answer slowly \(2\.2 seconds for the middle one of 7; 5 of them, asked a second time one after the other: 2\.0 seconds; measured from our computer\)$/); assert.match(s.ar, /2\.2 ثانية للصفحة الوسطى من 7؛ وعند طلب 5 منها مرة ثانية، واحدة بعد الأخرى: 2\.0 ثانية/);
+    const quick = await run(300, 300); assert.deepEqual([of(quick, 'slow_server'), quick.slowAgain, asked.length], [undefined, null, 0], 'a quick website is not asked twice');
+    const few = await run(2200, 2000, { maxPages: 4 }); assert.deepEqual([of(few, 'slow_server'), few.slowAgain], [undefined, null], 'four pages are too few to say it');
+  } finally { Object.defineProperty(globalThis, 'performance', { configurable: true, writable: true, value: real }); }
+});
+
 test('slow pages: judged by the middle page of five or more, not by one slow answer', async () => {
   const real = globalThis.performance; let clock = 0; const run = async (ms) => { const list = [...ms]; clock = 0; let open = false; Object.defineProperty(globalThis, 'performance', { configurable: true, writable: true, value: { now: () => { open = !open; if (!open) clock += list.length ? list.shift() : 10; return clock; } } }); try { return await auditOf({ '/': page({ body: '<a href="/d/">د</a>' }), '/d/': page({ title: 'علاج العصب في عيادة النور' }) }, { concurrency: 1 }); } finally { Object.defineProperty(globalThis, 'performance', { configurable: true, writable: true, value: real }); } };
   assert.equal(of(await run(Array(40).fill(100)), 'slow_server'), undefined); const slow = of(await run(Array(40).fill(2500)), 'slow_server'); assert.equal(slow.sev, 'low'); assert.match(slow.en, /2\.5 seconds for the middle one of 5/);
