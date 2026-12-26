@@ -63,3 +63,8 @@ Keys stay in the app's Settings, encrypted by Windows. They are never in the cod
 - The points (35, 18, 9, 4), the grades, and the two limits (40 and 74).
 - "No page in Arabic" is a high finding since 25 December (it was medium). Google says that it looks for pages in the language of the search, and in our 28 Arabic searches 31 of the 32 clinic pages that could be read are in Arabic.
 - Words like "best" and "number one" are a note, not a fault: what Jordan's rules for medical advertising say about them was not verified.
+- Added on 26 December, with the first speed data ([PHASE-4.md](PHASE-4.md), section 3):
+  - A home page that makes a phone download more than 5,000 KiB is a new finding, level low. The limit is Lighthouse's own; Google ties no ranking to the weight.
+  - Without data of real visitors a slow main content is told from 3.0 s (Google's limit is 2.5 s) and a long blocking time only over 600 ms, because one lab run is not exact.
+  - Pages that answer slowly are asked a second time and told only when they are slow again (the middle page over 1.8 s both times).
+  - "Not among the first three places on Google's map" is a note, not a fault: the list follows the place of the searcher.
