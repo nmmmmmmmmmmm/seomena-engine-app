@@ -111,7 +111,7 @@ high or critical finding. None is repaired in this version, so the 3.4% of line 
 - The line "Pages below 0.70 on our 16-point content checklist" names no fact. Checkers could not judge it (5 of 150 in the last check, 6 of 121 on the known clinics). It is a note without points.
 - A piece of leftover code that another block covers is still told (one of the two false findings on the known clinics, 26 December).
 - Pages that are slow only while they are not in the server's cache are not told any more (section 4, real problems).
-- On 12 of 29 websites a few requests for a picture or a link got no answer in 12 seconds and worked a moment later. The app writes "could not check" for such an address and blames nobody.
+- On 12 of the 29 websites of the last reading a few requests got no answer the first time (mostly a time-out on a link or a picture) and worked a moment later. The app writes "could not check" for such an address and blames nobody.
 - Real problems found: no gain on clinics the engine was not built with (line 4). Most of what a careful person finds needs a person.
 - The audit score and the Content Score do not go with the place on Google (lines 7 and 10).
 - Not measured: real clicks (Search Console needs the sign-in) and AI visibility (paid, not approved).
