@@ -52,6 +52,8 @@ What the app does with it: winnability counts the places that a small business c
 
 ## 3. Found in Phase 4 and repaired
 
+The last nine lines come from 26 December, when the finished work was gone through once more and speed was measured for the first time.
+
 | What | How it was found | What it did |
 | --- | --- | --- |
 | The Content editor lost the text of page builders (boxes named "widget"), of pages inside one form and of plain divs | 144 saved pages from the first results | Pages of competitors were left out of the guidelines, and your own page looked empty |
@@ -63,6 +65,14 @@ What the app does with it: winnability counts the places that a small business c
 | 54 more mistakes, from a tester who tried to break the repairs, three times: the opening of a page or the answers of a FAQ were not read, menus in plain boxes and the foot of small websites were; photo galleries went with the menus; words were torn or joined; Amazon, Booking and brands counted as places a small shop can take; a client's website was not found with ar. in front; a doctor with a page in a directory was "found" in 14 of the 40 searches; an AI answer that names facebook.com counted for every client with a page there | his own inputs, 144 saved pages and 40 saved searches | What happens on real pages is repaired and has a test. A few rare inputs of his own stay as they are |
 | The number of a real Facebook page and the numbers of two doctors in a directory stood in a test | a check of every commit against the collected data, on 26 December, before the first push | They would have been published with the branch. Taken out of the test and out of the commits; `research/privacy.mjs` repeats the check before every push |
 | "Not among the first three places on Google's map" was marked as something to fix | the first three real answers of the list of places, 26 December | The list follows the place of the searcher, and the search names none. A clinic far from the point Google assumes would have been told to fix something that is not broken. Now a note |
+| A page was called slow after one reading | the pages of one clinic answered in 0.1 s on 25 December and in 2.2 s on 26 December: the second time its cache was empty, and the engine asks four pages at once | "Pages answer slowly" stood under a server that is quick. Slow pages are now asked a second time, one after the other. The finding stays only if they are slow again, and it shows both times |
+| A home page of 60 or 70 MB was only "main content loads slowly", with the advice to compress the main picture | the first speed data, 25 December: 7 of 23 home pages weigh more than 5,000 KiB, two of them more than 60 MB (videos that load by themselves) | The owner would have compressed a picture and changed nothing. New finding with the weight in MB (low, because Google ties no ranking to the weight itself). On such a page the advice for the slow main content starts with the weight |
+| Every untranslated Arabic copy of a page counted as a second page with the same title | a report named 35 pages with the same title where a person sees 2 | One cause was told twice and took points twice. Pages already named as "not translated" are left out of the same titles and descriptions |
+| Google's speed test gave no answer for the heaviest home page, on two days | the logs of 25 and 26 December | "Speed not measured" for the page that needs it most. The test is asked once more, and the second try answered |
+| One lab run decided at Google's limit | the same 7 home pages measured on two days: the main content up to 22% apart, one page 2.85 s and then 2.28 s | A finding that comes and goes with the run. Without data of real visitors the main content is told from 3.0 s and the blocking time over 600 ms. Where Google has data of real visitors, they decide at Google's own limits, as before |
+| An image without width and height in its tag was "can cause layout shift", although the page's own style block gives it a fixed place | one of the two false findings of the check of 26 December | Repaired: such an image keeps its place and is not counted |
+| The day of the check on a report was the day in London | a report made after midnight in Amman carried the day before | The report shows the day on the computer's own calendar |
+| The privacy check called two directories "websites of clinics" | its first run over all commits | Nothing private was there. The check now knows the directories that the engine itself names |
 
 ## 4. How it was measured
 
