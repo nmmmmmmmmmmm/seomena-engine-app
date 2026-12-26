@@ -1248,13 +1248,17 @@ function speedIssues(ps, tested = '') {
   // What real visitors had in the last 28 days (75th percentile) decides wherever Google has it: good means no finding, whatever the lab
   // run says, and poor is told even when the lab run is fine. Google's limits, good and poor: LCP 2.5 and 4 s, INP 200 and 500 ms, CLS
   // 0.1 and 0.25 (web.dev/articles/defining-core-web-vitals-thresholds, 7 May 2025). A lab run is one visit from a slow test phone, so it counts one step less.
+  // One lab run is also not the next one: Google says to judge by the middle of several runs (Lighthouse, docs/variability.md, read 26 Dec 2026). The same 7 clinic
+  // home pages, tested on 25 and on 26 Dec 2026: the main content came up to 22% earlier or later (one page fell from 2.9 s to 2.3 s, under the limit), and the blocking
+  // time differed by half or more on 3 of the 4 pages that had any. So the lab run speaks of the main content only from a fifth over the limit (3.0 s), and of the
+  // blocking time only where Lighthouse calls it slow (over 600 ms); 200 to 600 ms was a note until then.
   const F = ps.field || {}; const sec = (v) => (v / 1000).toFixed(1);
   const check = (id, field, lab, good, poor, show, labShow = show, labGood = good, labPoor = poor, labSev = ['low', 'medium']) => {
     if (field != null) { if (field > good) out.push(makeIssue(id, { x: show(field) }, { sev: field > poor ? 'high' : 'medium', variant: 'field' })); }
     else if (lab > labGood) out.push(makeIssue(id, { x: labShow(lab) }, { sev: labSev[lab > labPoor ? 1 : 0] }));
   };
-  check('lcp_slow', F.lcp, ps.lcp, 2500, 4000, sec); check('cls_high', F.cls, ps.cls, 0.1, 0.25, (v) => v.toFixed(2));
-  check('tbt_high', F.inp, ps.tbt, 200, 500, Math.round, Math.round, 200, 600, ['info', 'low']); // the lab has no taps, so it measures how long the scripts keep the phone busy
+  check('lcp_slow', F.lcp, ps.lcp, 2500, 4000, sec, sec, 3000); check('cls_high', F.cls, ps.cls, 0.1, 0.25, (v) => v.toFixed(2));
+  check('tbt_high', F.inp, ps.tbt, 200, 500, Math.round, Math.round, 600, 600, ['low', 'low']); // the lab has no taps, so it measures how long the scripts keep the phone busy
   // Everything the lab phone downloaded for the page. Lighthouse marks a page above 5,000 KiB; the middle page of the web has 1,700 to 1,900 KiB
   // (developer.chrome.com/docs/lighthouse/performance/total-byte-weight, read 26 Dec 2026). Seen that day on two clinics in Amman: 61.7 and 70.0 MB, videos that load by themselves.
   // The audit starts at the home page nearly always (also /ar/ or /en/); when it was started at another page, the text does not call that one the home page.
