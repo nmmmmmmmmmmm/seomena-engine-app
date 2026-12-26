@@ -1076,8 +1076,9 @@ function analyze(R, rawPages) {
   const copies = new Set(wrong); const own = pages.filter((p) => !p.noindex && !PAGED.test(p.url) && !second.has(p) && (!p.canonical || copies.has(p) || stemOf(keyOf(p.canonical)) === stemOf(me(p))));
   const sample = (t) => LEFTOVER.some((re) => re.test(t || '')); // three empty posts called "Your blog post" are told as leftovers: they need no better title
   // An Arabic page that is not translated yet has the title and the description of its English original. It is told once, as untranslated, and is no
-  // second page here. Seen on 26 Dec 2026: 35 of 40 pages of one clinic "shared a title", and 33 of them were such pairs.
-  const waiting = new Set(notYet);
+  // second page here. Seen on 26 Dec 2026: 35 of 40 pages of one clinic "shared a title", and 33 of them were such pairs. Where that finding is told,
+  // the short pages of the Arabic part (under 40 words, too few to be named there) are left out as well.
+  const waiting = new Set(notYet.length ? pages.filter((p) => speaks(p) === 'ar' && untranslated(p)) : []);
   const dup = (field) => { const said = (p) => (sample(p[field]) ? '' : (p[field] || '').trim().toLowerCase()); const m = new Map(); for (const p of own) { const v = said(p); if (v && !waiting.has(p)) m.set(v, [...(m.get(v) || []), p]); } const groups = [...m.values()].filter((g) => g.length > 1).sort((a, b) => b.length - a.length); const last = (p) => (p === home ? 2 : /\?/.test(p.url) ? 1 : 0); return { list: groups.flatMap((g) => [...g].sort((a, b) => last(a) - last(b))), same: groups.length ? groups[0][0][field].trim() : '' }; };
   const told2 = (id, d, sev, variant) => { add(id, urls(d.list), {}, sev, variant); if (d.list.length) Object.assign(issues[issues.length - 1], { same: d.same.slice(0, 160), examples: urls(d.list).slice(0, 5) }); }; // the text they share, for the example in the report
   const titles = dup('title'); const sameTitle = titles.list; const among = new Set(sameTitle.map((p) => p.title.trim().toLowerCase())).size;

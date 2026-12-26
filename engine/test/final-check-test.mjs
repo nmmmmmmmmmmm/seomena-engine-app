@@ -57,6 +57,9 @@ test('an Arabic part that is not translated yet is told once: its pages are no s
   const E = (o) => page({ lang: 'en', ...o }).replace(/[\u0600-\u06ff]+/g, 'Page'); const links = URLS.map((u) => `<a href="/ar${u}">AR</a>`).join(' ');
   const pair = (u, i, more = {}) => { const o = { title: `Service ${LETTERS[i]} in Amman`, body: `<p>${en(90, LETTERS[i])}</p>${links}`, ...more }; return [[u, E(o)], ['/ar' + u, E(o).replace('lang="en"', 'lang="ar"')]]; };
   const R = await auditOf(Object.fromEntries(URLS.flatMap((u, i) => pair(u, i))), { maxPages: 40 }); assert.equal(of(R, 'untranslated').count, URLS.length); assert.deepEqual([of(R, 'title_duplicate'), of(R, 'desc_duplicate')], [undefined, undefined], 'every pair is an original and its copy');
+  // A short page of that part (under 40 words) is not named as untranslated, and is no second page either. Without the finding it still counts.
+  const few = (u, i) => pair(u, i, i === 0 ? { body: `<p>${en(20, 'z')}</p>${links}` } : {}); const T = await auditOf(Object.fromEntries(URLS.flatMap(few)), { maxPages: 40 }); assert.deepEqual([of(T, 'untranslated').count, of(T, 'title_duplicate')], [URLS.length - 1, undefined]);
+  const only = await auditOf(Object.fromEntries(URLS.flatMap((u, i) => (i === 0 ? few(u, i) : [pair(u, i)[0]]))), { maxPages: 40 }); assert.deepEqual([of(only, 'untranslated'), of(only, 'title_duplicate').count], [undefined, 2], 'nothing is told about the Arabic part, so the two pages with one title are');
   // Two English pages with one title are still told, and only they are counted.
   const S = await auditOf(Object.fromEntries(URLS.flatMap((u, i) => pair(u, i, i < 2 ? { title: 'Our services in Amman' } : {}))), { maxPages: 40 }); const t = of(S, 'title_duplicate'); assert.deepEqual([t.count, t.same, t.examples.map((x) => new URL(x).pathname).sort()], [2, 'Our services in Amman', URLS.slice(0, 2).sort()]);
 });
