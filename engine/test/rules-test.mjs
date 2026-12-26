@@ -356,3 +356,21 @@ test('the documents name the right number of rules, and every rule has its evide
   assert.match(read('../../README.md'), new RegExp(`- ${all.length} rules .*\\b${notes} of them are notes`)); assert.match(read('../README.md'), new RegExp(`\\(${all.length} rules\\)`)); assert.match(read('../README.md'), new RegExp(`${notes} of ${all.length} rules are now information only`));
   const evidence = read('../../research/RULES-EVIDENCE.md'); assert.deepEqual(all.filter((id) => !evidence.includes('`' + id + '`')), []);
 });
+
+test('26 Dec 2026, the last check: a link of a page to itself is no link to it, links through redirects are the least there is, and a builder that sends phones another page', async () => {
+  const map = (list) => ({ h: `<urlset>${list.map((p) => `<url><loc>${O}${p}</loc></url>`).join('')}</urlset>`, headers: { 'content-type': 'application/xml' } });
+  const self = await auditOf({ '/': page({ body: '<a href="/a/">a</a>' }), '/a/': page({ title: 'صفحة أولى عن العلاج في العيادة' }), '/x/': page({ title: 'صفحة ثانية عن نتائج العلاج', body: '<a href="/x/#share">شارك</a> <a href="/x/">هذه الصفحة</a>' }), '/sitemap.xml': map(['/', '/a/', '/x/']) });
+  assert.deepEqual([of(self, 'orphan_pages').count, of(self, 'orphan_pages').examples.map((u) => new URL(u).pathname)], [1, ['/x/']]); assert.match(of(self, 'orphan_pages').en, /\(1\)$/); assert.match(of(self, 'orphan_pages').ar, /\(1\)$/);
+  // A long page that a list of articles may lead to is left out of the count, so the count is the least there is.
+  const long = '<p>' + 'نشرح في هذه الصفحة خطوات العلاج وما ينتظره المريض بعده. '.repeat(20) + '</p>';
+  const listed = await auditOf({ '/': page({ body: '<a href="/a/">a</a> <a href="/blog/">المدونة</a>' }), '/blog/': page({ title: 'المدونة: مقالات العيادة', body: '<a href="/a/">a</a>' }), '/x/': page({ title: 'صفحة قصيرة لا يربط إليها أحد' }), '/long/': page({ title: 'صفحة طويلة لا يربط إليها أحد', body: long }), '/sitemap.xml': map(['/', '/a/', '/blog/', '/x/', '/long/']) });
+  assert.equal(of(listed, 'orphan_pages').count, 1); assert.match(of(listed, 'orphan_pages').en, /\(at least 1\)$/); assert.match(of(listed, 'orphan_pages').ar, /\(1 على الأقل\)$/);
+  const old = await auditOf({ '/': page({ body: '<a href="/old1/">1</a> <a href="/old2/">2</a>' }), '/old1/': { to: '/a/' }, '/old2/': { to: '/b/' } });
+  assert.match(of(old, 'redirect_links').en, /\(at least 2\)$/); assert.match(of(old, 'redirect_links').ar, /\(2 على الأقل\)$/); assert.equal(of(old, 'redirect_links').count, 2);
+  const builder = await auditOf({ '/': page().replace('</head>', '<meta name="generator" content="Wix.com Website Builder"></head>') }); const plain = await auditOf({});
+  assert.equal(of(builder, 'no_tel').variant, 'desktop'); assert.match(of(builder, 'no_tel').en, /in the page a computer gets/); assert.match(of(builder, 'no_tel').fixAr, /من الجوال/); assert.equal(level(builder, 'no_tel'), 'info');
+  assert.equal(of(plain, 'no_tel').variant, undefined); assert.equal(of(plain, 'no_tel').en, 'No click-to-call phone link');
+  // Sample numbers of a table (one digit seven times in a row) are not lines of the clinic.
+  const table = 'هاتف العيادة 0795551234 و 065551234. جدول: 00962790000000 ثم 00962791111111 ثم 00962792222222'; const four = 'فروعنا: 0795551234، 0785551234، 0775551234، 065551234';
+  assert.equal(of(await auditOf({ '/': page({ body: `<p>${table}</p>` }) }), 'phones_many'), undefined); assert.equal(of(await auditOf({ '/': page({ body: `<p>${four}</p>` }) }), 'phones_many').vars.x, 4);
+});

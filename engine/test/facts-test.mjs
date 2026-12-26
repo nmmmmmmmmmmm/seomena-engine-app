@@ -96,3 +96,10 @@ test('call links on a few pages only, preview pictures, alt texts and counters o
   const M = await auditOf({ '/a/': page({ title: 'زراعة', head: ld({ '@type': 'MedicalWebPage', headline: '{title|escape}' }) }) }); assert.deepEqual([of(M, 'leftovers').vars.x, of(M, 'leftovers').variant], ['{title|escape}', 'markup']);
   const map = '<iframe src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3385.1!2d35.843!3d31.9783!2m3"></iframe>'; const G = await auditOf({ '/': page({ head: ld({ '@type': 'Dentist', name: 'النور', geo: { '@type': 'GeoCoordinates', latitude: 31.963158, longitude: 35.930359 } }), body: map }) }); assert.deepEqual([level(G, 'map_point'), of(G, 'map_point').vars.x], ['low', '8.4']);
 });
+
+test('26 Dec 2026: counters in a block that is switched off on every device are not figures a visitor misses', () => {
+  const f = (h) => counterFigures(doc(h)); const c = '<span class="elementor-counter-number" data-to-value="30" data-from-value="0">0</span>';
+  assert.deepEqual(f(`<section class="elementor-section elementor-hidden-desktop elementor-hidden-tablet elementor-hidden-mobile"><div class="elementor-widget">${c}</div></section>`), []);
+  assert.deepEqual(f(`<section class="elementor-section elementor-hidden-mobile"><div class="elementor-widget">${c}</div></section>`), ['30'], 'hidden on phones only: a visitor at a computer sees it');
+  assert.deepEqual(f(`<section class="elementor-section"><div class="elementor-widget">${c}</div></section>`), ['30']);
+});

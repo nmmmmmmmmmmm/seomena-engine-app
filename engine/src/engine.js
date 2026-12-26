@@ -377,6 +377,7 @@ function extractPage(doc, pageUrl, res, site) {
   p._ways = [...new Set([...all.filter(([a, to]) => { const own = sameSite(new URL(to).host, site.host); const name = nameOfLink(a); if (FILE_LINK.test(new URL(to).pathname)) return false; if (flag(a) || (LANG_NAME.test(name) && !ENGLISH_NAME.test(name))) return true; return own ? arabicWay(to) || (name.match(/[\u0620-\u064A]{2,}/g) || []).length >= 2 : /^(ar|arabic)\./i.test(new URL(to).host) && siteName(new URL(to).host) === siteName(site.host); }).map(([, to]) => to), ...p._alt.filter((x) => /^ar\b/.test(x.code)).map((x) => x.url)])].slice(0, 60);
   p.widget = /elfsight-app|getbutton\.io|chaty|tidio|tawk\.to|crisp\.chat|callbell|respond\.io|manychat|smartsupp|livechat/i.test(raw); // may hold a WhatsApp button we cannot see
   p.intLinks = internal.size; p.extLinks = ext; p.tel = tel; p.wa = wa; p.map = map; p.hostMix = hostMix;
+  p.otherOnPhone = /content=["']Wix\.com Website Builder["']/i.test(raw) ? 1 : 0; // this builder sends a phone another page than the one we read
   // mixed content
   p.mixed = 0; p.mixedActive = 0; // browsers block scripts, styles and frames; images they switch to https
   const upgrades = /upgrade-insecure-requests/i.test((res.csp || '') + Array.from(doc.querySelectorAll('meta')).filter((m) => /^content-security-policy$/i.test(attr(m, 'http-equiv'))).map((m) => attr(m, 'content')).join()); // the browser then asks for every file over https
@@ -704,7 +705,8 @@ export async function runAudit(opts, env) {
     hostChecks, crawl: { maxPages: o.maxPages, fetched: pages.length, skipped, complete: !waiting.size, turns: o.turns !== false, closedToUs: closedToUs.size }, closedToUs: [...closedToUs].slice(0, 50), linkCheck: { checked: checked.length, broken, redirectLinks: viaRedirect.size, redirects: [...viaRedirect].slice(0, 5), all: targets.length < o.linkCheck }, files: { checked: fileList.length, gone: goneFiles }, arabicUnread, psi, slowAgain,
   };
   // pages in the sitemap that no crawled page links to (only reliable when the whole site was crawled)
-  const linked = new Set(pages.flatMap((pg) => (pg._internal || []).map((l) => keyOf(toSite(l)))));
+  // A page's link to itself (a share button, "back to top") leads nobody to it. 26 Dec 2026: two pages of a sitemap that only they themselves linked to counted as linked.
+  const linked = new Set(pages.flatMap((pg) => { const self = new Set([stemOf(keyOf(pg.url)), stemOf(keyOf(pg.final || pg.url))]); return (pg._internal || []).map((l) => keyOf(toSite(l))).filter((k) => !self.has(stemOf(k))); }));
   // A home page with almost no links has a menu made by JavaScript, which this crawler does not run: then nothing can be said.
   const menuSeen = pages.length > 0 && (pages[0].intLinks || 0) >= 3;
   // /about, /about/, /about.html and /about/index.html are one page: it is linked when one of its addresses is. A page that does not open is reported as an error.
@@ -712,8 +714,10 @@ export async function runAudit(opts, env) {
   R.orphans = !waiting.size && menuSeen ? sm.urls.map(toSite).filter((u) => { const k = keyOf(u); return sameSite(new URL(u).host, site.host) && k !== keyOf(finalStart) && opened.has(k) && !linkedStems.has(stemOf(k)) && !linkedStems.has(leadsTo.get(k)) && leadsTo.get(k) !== stemOf(keyOf(finalStart)) && !(otherName.get(k) && linkedStems.has(otherName.get(k))); }) : [];
   // A blog overview that links to nothing but the menu fills its list with JavaScript: whether it links to a page with text of its own cannot be seen from here.
   const onHome = new Set([finalStart, ...((pages[0] || {})._internal || [])].map((l) => stemOf(keyOf(toSite(l))))); const byKey = new Map(pages.map((pg) => [keyOf(pg.url), pg]));
+  const orphansFirst = R.orphans.length; // pages left out below because a list may lead to them are still unlinked as far as we read: the number told is then the least (26 Dec 2026: "1" where three stood)
   if (R.orphans.length && pages.some((pg) => LIST_PAGE.test(safeDecode(pg.url) + ' ' + (pg.title || '')) && (pg._internal || []).every((l) => { const k = stemOf(keyOf(toSite(l))); return onHome.has(k) || k === stemOf(keyOf(pg.url)); }))) R.orphans = R.orphans.filter((u) => { const pg = byKey.get(keyOf(u)) || {}; return (pg.words || 0) < 120 && !(pg.schema || []).some((t) => ARTICLE_TYPES.includes(t)); });
   R.orphans = R.orphans.filter((u) => !ARCHIVE.test(safeDecode(u)) && !isUtilityPage(u, (byKey.get(keyOf(u)) || {}).title)).slice(0, 50); // lists a system makes by itself, legal pages, the page after a form
+  R.orphansLeast = R.orphans.length < orphansFirst;
   // Pages the website links to or lists, and robots.txt closes to Google.
   const wanted = new Set([...sm.urls.map(toSite), ...pages.flatMap((pg) => (pg._internal || []).map(toSite))].filter((u) => !SKIP_EXT.test(new URL(u).pathname))); R.closedPages = [];
   if (robotsTxt) for (const u of wanted) { const x = new URL(u); if (!sameSite(x.host, site.host) || SKIP_EXT.test(x.pathname) || SKIP_PATH.test(x.pathname) || (x.search && !ownPage(x)) || ARCHIVE.test(safeDecode(x.pathname) + x.search) || PRIVATE.test(x.pathname) || isUtilityPage(u)) continue; if (!robotsAllowed(googleRules, x.pathname + x.search)) R.closedPages.push(u); }
@@ -818,7 +822,7 @@ export const RULES = {
   broken_files: ['tech', 'low', 'site', 1, 'Pictures or files that do not open ({x})', 'صور أو ملفات لا تفتح ({x})', 'Upload them again or remove them. Visitors see an empty place or an error, and Google and WhatsApp show no picture.', 'ارفعوها من جديد أو احذفوها. يرى الزائر مكاناً فارغاً أو خطأً، ولا تظهر الصورة في جوجل ولا في واتساب.'],
   no_hreflang: ['tech', 'low', 'site', 2, 'Arabic and English versions of the same page without hreflang tags', 'نسخ عربية وإنجليزية من الصفحة نفسها بدون وسوم hreflang', 'Add hreflang tags: each page names itself and its version in the other language, and both pages must point to each other.', 'أضيفوا وسوم hreflang: كل صفحة تذكر نفسها ونسختها باللغة الأخرى، ويجب أن تشير كل منهما إلى الأخرى.'],
   deep_pages: ['tech', 'info', 'page', 2, 'Pages more than 3 clicks from the home page', 'صفحات تبعد أكثر من 3 نقرات عن الصفحة الرئيسية', 'Google sets no limit. Check only that every important page (services, booking) is linked from the menu, the home page or a service page.', 'لا تضع جوجل حداً لذلك. تأكدوا فقط من وجود رابط لكل صفحة مهمة (الخدمات، الحجز) في القائمة أو الرئيسية أو صفحة خدمة.'],
-  orphan_pages: ['tech', 'medium', 'site', 1, 'Pages in the sitemap that no page we read links to ({x})', 'صفحات في ملف sitemap لا يوجد أي رابط إليها في الصفحات التي قرأناها ({x})', 'Open each of these pages. If visitors need it, link to it from the menu or from another page. If it came with the template, it is better deleted.', 'افتحوا كل صفحة منها: إذا كان الزائر يحتاجها فأضيفوا رابطاً إليها في القائمة أو في صفحة أخرى، وإذا كانت باقية من القالب فالأفضل حذفها.'],
+  orphan_pages: ['tech', 'medium', 'site', 1, 'Pages in the sitemap that no page we read links to ({x})', 'صفحات في ملف sitemap لا يوجد أي رابط إليها في الصفحات التي قرأناها ({y})', 'Open each of these pages. If visitors need it, link to it from the menu or from another page. If it came with the template, it is better deleted.', 'افتحوا كل صفحة منها: إذا كان الزائر يحتاجها فأضيفوا رابطاً إليها في القائمة أو في صفحة أخرى، وإذا كانت باقية من القالب فالأفضل حذفها.'],
   resources_blocked: ['tech', 'medium', 'site', 1, 'robots.txt blocks CSS or JavaScript that Google needs to render pages ({x})', 'ملف robots.txt يمنع ملفات CSS أو JavaScript يحتاجها جوجل لعرض الصفحات ({x})', 'Allow the CSS and JavaScript folders in robots.txt.', 'اسمحوا بمجلدات CSS وJavaScript في ملف robots.txt.'],
   host_mixed_links: ['tech', 'low', 'page', 1, 'Internal links mix www and non-www addresses', 'الروابط الداخلية تخلط بين www وبدونها', 'Use the same host in all internal links.', 'استخدموا نفس صيغة النطاق في كل الروابط الداخلية.'],
   // on-page
@@ -892,6 +896,7 @@ export const RULES = {
 const VARIANTS = {
   'canonical_missing:astray': ['Pages with two canonical tags that contradict each other ({x})', 'صفحات فيها وسما canonical متعارضان ({x})', 'The tag tells Google which address is the original; with two different ones Google will likely ignore both. Two steps, both needed: delete one tag ({z}), and let the other one name the address of the page itself. After the first step alone these pages would ask Google to show another page in their place.', 'يخبر هذا الوسم جوجل أي رابط هو الأصل، ومع وسمين مختلفين تتجاهل جوجل الاثنين غالباً. المطلوب خطوتان معاً: حذف أحد الوسمين ({z})، وتعديل الوسم الباقي في كل صفحة ليشير إلى رابط الصفحة نفسها. الخطوة الأولى وحدها لا تكفي: عندها تطلب الصفحات من جوجل عرض صفحة أخرى مكانها.'],
   'page_heavy:start': ['A phone has to download {x} MB to load the page this audit started at (mobile lab test)', 'يحمّل الجوال {x} ميغابايت ليفتح الصفحة التي بدأ منها هذا الفحص (اختبار الجوال)', RULES.page_heavy[6], RULES.page_heavy[7]],
+  'no_tel:desktop': ['No click-to-call phone link in the page a computer gets (this website builder sends a phone another page, which we did not read)', 'لا يوجد رابط اتصال مباشر في الصفحة التي تصل إلى الحاسوب (منصة هذا الموقع ترسل إلى الجوال صفحة أخرى لم نقرأها)', 'Open the website on a phone and tap the number. If the phone does not offer to call, add a call button in the phone view of the website builder.', 'افتحوا الموقع من الجوال واضغطوا على الرقم. إذا لم يعرض الجوال الاتصال فأضيفوا زر اتصال في نسخة الجوال داخل منصة الموقع.'],
   'slow_server:again': ['Pages answer slowly ({x} seconds for the middle one of {n}; {m} of them, asked a second time one after the other: {y} seconds; measured from our computer)', 'الصفحات تستجيب ببطء ({x} ثانية للصفحة الوسطى من {n}؛ وعند طلب {m} منها مرة ثانية، واحدة بعد الأخرى: {y} ثانية؛ مقاسة من جهازنا)', RULES.slow_server[6], RULES.slow_server[7]],
   'untranslated:all': ['The Arabic part of the website is in English', 'القسم العربي من الموقع نصه بالإنجليزية', RULES.untranslated[6], RULES.untranslated[7]],
   'title_missing:arabic': ['None of the Arabic pages has a title for the search results', 'كل الصفحات العربية بدون عنوان لنتائج البحث (title)', RULES.title_missing[6], RULES.title_missing[7]],
@@ -993,7 +998,7 @@ function analyze(R, rawPages) {
   if (broken.length && !many) addCount('broken_links', broken.length, least(broken.length), broken.map((b) => b.to + '  ←  ' + b.from), broken.length < 3 ? 'low' : undefined);
   const lostFiles = (R.files && R.files.gone) || []; if (lostFiles.length) addCount('broken_files', lostFiles.length, { x: lostFiles.length }, lostFiles.map((b) => b.to + '  ←  ' + b.from));
   add('pages_unchecked', [...rawPages.filter((p) => !p.offsite && REFUSED.has(p.status)).map((p) => p.url), ...(R.closedToUs || [])]);
-  const plainLinks = hc && hc.httpRedirects ? [...new Set(pages.flatMap((p) => p._plain || []))] : []; const hops = R.linkCheck.redirectLinks + plainLinks.length; if (hops >= 2) addCount('redirect_links', hops, least(hops), [...(R.linkCheck.redirects || []), ...plainLinks]);
+  const plainLinks = hc && hc.httpRedirects ? [...new Set(pages.flatMap((p) => p._plain || []))] : []; const hops = R.linkCheck.redirectLinks + plainLinks.length; if (hops >= 2) addCount('redirect_links', hops, { x: `at least ${hops}`, y: `${hops} على الأقل` }, [...(R.linkCheck.redirects || []), ...plainLinks]); // always the least: links on pages we did not read and links that only lack the last slash are not counted (26 Dec 2026: "32" where a checker counted 37 to 45)
   if (R.closedPages.length && !R.robots.blocksAll) { const all = R.closedShare > 0.6 && (R.closedPages.length >= 3 || R.robots.blocksRest); if (all || R.closedListed || R.closedPages.length >= 3) add('robots_blocks_pages', R.closedPages, { x: R.closedCount || R.closedPages.length }, all ? 'critical' : R.closedListed ? 'high' : 'medium'); }
   // noindex: closing legal pages and tag lists is normal. It is the main finding when the home page or most of the other pages are closed.
   const hidden = opened.filter((p) => p.noindex); const useful = (p) => p === home || (!isUtility(p) && !ARCHIVE.test(safeDecode(p.url))); const matter = opened.filter(useful); const shut = matter.filter((p) => p.noindex); const listed = shut.filter((p) => p.inSitemap);
@@ -1071,7 +1076,9 @@ function analyze(R, rawPages) {
   else if (!R.sitemap.hreflang && inArabic.some((p) => { const o = partner(p); return o && !tagged(p) && !tagged(o); })) add('no_hreflang');
   if (!issues.some((i) => i.id === 'host_duplicate' || i.id === 'redirect_links')) add('host_mixed_links', pick((p) => p.hostMix > 0)); // the same cause is told once
   if (R.crawl.complete) add('deep_pages', pick((p) => p.depth != null && p.depth > 3)); // with pages left unread there may be a shorter way over one of them
-  if (R.orphans) R.orphans = R.orphans.filter((u) => !strange.has(keyOf(u))); if (R.orphans && R.orphans.length) addCount('orphan_pages', R.orphans.length, { x: R.orphans.length }, R.orphans, R.orphans.length < 3 ? 'low' : undefined);
+  if (R.orphans) R.orphans = R.orphans.filter((u) => !strange.has(keyOf(u))); 
+  const orphanVars = (n) => (R.orphansLeast ? { x: `at least ${n}`, y: `${n} على الأقل` } : { x: n, y: n });
+  if (R.orphans && R.orphans.length) addCount('orphan_pages', R.orphans.length, orphanVars(R.orphans.length), R.orphans, R.orphans.length < 3 ? 'low' : undefined);
   if (R.blockedResources && R.blockedResources.length) addCount('resources_blocked', R.blockedCount || R.blockedResources.length, { x: R.blockedCount || R.blockedResources.length }, R.blockedResources.map((r) => R.site.origin + r));
   // on-page
   const untitled = pick((p) => !p.title); const arabic1 = pages.filter((p) => !second.has(p) && (p.ar > 0.5 || speaks(p) === 'ar')); // often one language is the one that was forgotten
@@ -1183,9 +1190,10 @@ function analyze(R, rawPages) {
   // The contact page can hold all three. When there is one and none was read, nothing is called missing.
   const contacts = [...new Set(pages.flatMap((p) => p._contact || []))]; const contactUnread = contacts.length > 0 && !contacts.some((u) => at.has(keyOf(u))) && !pages.some((p) => CONTACT_PATH.test(pathOf(p)));
   const each = pages.filter((p) => !second.has(p)); const canCall = each.filter((p) => p.tel > 0 || p.wa > 0); if (known && each.length >= 5 && canCall.length && canCall.length * 2 < each.length && !each.some((p) => p.widget)) add('few_call_links', pick((p) => !p.tel && !p.wa), { x: canCall.length, y: each.length });
-  if (!contactUnread) { if (!pages.some((p) => p.tel > 0)) siteWide('no_tel'); if (!pages.some((p) => p.wa > 0)) siteWide('no_whatsapp'); if (!pages.some((p) => p.map > 0)) siteWide('no_map'); }
+  if (!contactUnread) { if (!pages.some((p) => p.tel > 0)) siteWide('no_tel', {}, undefined, pages.some((p) => p.otherOnPhone) ? 'desktop' : undefined); if (!pages.some((p) => p.wa > 0)) siteWide('no_whatsapp'); if (!pages.some((p) => p.map > 0)) siteWide('no_map'); }
   const phones = new Set(pages.flatMap((p) => p.phones || []));
-  if (phones.size > 3) add('phones_many', null, { x: phones.size });
+  const callable = [...phones].filter((n) => !/(\d)\1{6}/.test(n)); // one digit seven times in a row is a sample in a table, not a line (26 Dec 2026: three of the eight "different numbers" of one website)
+  if (callable.length > 3) add('phones_many', null, { x: callable.length });
   // AI readiness. The search crawlers decide whether a site can be found; the "-user" ones only open a page someone asked about.
   if (R.robots.aiBlocked.length) add('ai_bots_blocked', null, { x: R.robots.aiBlocked.join(', ') }, R.robots.aiBlocked.some((b) => !/-user$/.test(b)) ? 'high' : 'medium');
   if (!pages.some((p) => p.faq || p.faqLink)) siteWide('no_faq');

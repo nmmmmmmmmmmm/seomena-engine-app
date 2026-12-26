@@ -345,3 +345,13 @@ Found on 24 clinic websites in Amman, by five checkers who judged 273 statements
 ## Full reports
 
 Four files, about 175 KB: technical and on-page (R1), content, local, AI and speed (R2), GEO and the papers (R3), models, prices and API limits (R4). They hold every link, the date on each page, the false-alarm notes for each trigger and the arithmetic. They are in `research/evidence/`.
+
+## Repairs after the last blind check (26 December 2026)
+
+Five lines were false on 27 clinics the engine had never seen ([PHASE-4.md](PHASE-4.md), section 5). What changed in the rules, each with a test:
+
+- `orphan_pages`: says "at least" when long pages were left out because a list of articles may lead to them; a page's link to itself is no link to it (`rules-test.mjs`).
+- `redirect_links`: always "at least": links that only lack the last slash and links on pages that were not read are not counted (`rules-test.mjs`).
+- `script_figures`: counters inside a block that Elementor hides on desktop, tablet and phone are left out; seen on two clinic websites (`facts-test.mjs`).
+- `no_tel`: on a website built with Wix, which sends a phone another page, the note says "in the page a computer gets" (`rules-test.mjs`).
+- `phones_many`: a number with one digit seven times in a row is a sample, and the visible end of a number hidden behind stars is no number (`rules-test.mjs`, `offsite-test.mjs`).

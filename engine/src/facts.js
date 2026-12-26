@@ -123,12 +123,14 @@ function firstLetters(e, max = 60) {
   let out = ''; const open = [e]; for (let n = 0; open.length && out.length < max && n < 80; n++) { const x = open.pop(); if (x.nodeType === 3) out += x.textContent || ''; else if (x.nodeType === 1 && !/^(script|style|template)$/i.test(x.tagName)) { out += ' '; const kids = Array.from(x.childNodes).slice(0, 40); for (let i = kids.length - 1; i >= 0; i--) open.push(kids[i]); } }
   return out.replace(/\s+/g, ' ').trim().slice(0, max);
 }
+/** A block that Elementor's switch hides on desktop, tablet and phone: it stands in the code and no visitor sees it (26 Dec 2026: counters in such a block were told as figures a script fills in). */
+const hiddenEverywhere = (e) => { for (let x = e, n = 0; x && x.nodeType === 1 && n < 25; x = x.parentElement, n++) { const c = factAttr(x, 'class'); if (c.includes('elementor-hidden-desktop') && c.includes('elementor-hidden-tablet') && c.includes('elementor-hidden-mobile')) return true; } return false; };
 /** The real figures of counters whose code says 0, another start value or nothing: ["1200", "15"]. Each one once. */
 export function counterFigures(doc) {
   const out = new Set();
   for (const e of Array.from(doc.querySelectorAll(FACT_GOALS.map((a) => `[${a}]`).join(','))).slice(0, 2000)) {
     const goal = FACT_GOALS.map((a) => factAttr(e, a).slice(0, 20).replace(/[,٬\s]/g, '')).find((v) => /^\d{1,9}(?:\.\d+)?$/.test(v) && Number(v) > 1); if (!goal || /^(input|select|option|textarea|button|form|li)$/i.test(e.tagName)) continue;
-    const mine = factAttr(e, 'class').slice(0, 300); const cls = mine + ' ' + factAttr(e.parentElement || e, 'class').slice(0, 300); const counter = FACT_COUNTER.test(mine); if (FACT_OTHER.test(cls) || (!counter && FACT_BARS.test(cls))) continue;
+    const mine = factAttr(e, 'class').slice(0, 300); const cls = mine + ' ' + factAttr(e.parentElement || e, 'class').slice(0, 300); const counter = FACT_COUNTER.test(mine); if (FACT_OTHER.test(cls) || (!counter && FACT_BARS.test(cls)) || hiddenEverywhere(e)) continue;
     const said = firstLetters(e); if (/^(?:0+(?:\.0+)?|٠+)(?![\d٠-٩.,])/.test(said) || ((counter || FACT_FIGURE.test(cls)) && (!/[\d٠-٩]/.test(said) || said === '1'))) out.add(goal);
   }
   return [...out];

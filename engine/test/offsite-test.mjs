@@ -116,3 +116,8 @@ test('helpers: phone numbers and names in every spelling', () => {
   assert.equal(phoneOf('+962 6 551 0555'), phoneOf('06-5510555')); assert.equal(phoneOf('0096279 000 0001'), phoneOf('٠٧٩٠٠٠٠٠٠١')); assert.equal(phoneOf('123'), '');
   assert.ok(namesIt('حجز موعد في عياده الياسمين لطب الاسنان، عمان', ['عيادة الياسمين لطب الأسنان'])); assert.ok(!namesIt('عيادة الورد', ['عيادة الياسمين']));
 });
+
+test('26 Dec 2026: the visible end of a number hidden behind stars is no phone number', () => {
+  assert.deepEqual(phonesInText('د. فلان +963 933 12 34** سورية، د. علان +963***123456 سورية، العيادة +962 77 ***1234 الأردن'), []);
+  assert.deepEqual(phonesInText('اتصلوا 0795551234 أو +963 11 222 3344'), ['795551234', '112223344']);
+});

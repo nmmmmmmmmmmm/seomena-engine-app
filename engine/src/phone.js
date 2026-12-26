@@ -14,4 +14,6 @@ const IN_TEXT = /(?<![\d+])(?:(?:\+|00)?962[\s\-‐-―./()]{0,3}(?:0[\s\-‐-�
 const IS_DATE = /\d{1,2}[/.-]\d{1,2}[/.-]\d{4}|\d{4}[/.-]\d{1,2}[/.-]\d{1,2}/;
 // A line in Amman is also written without its 06, right after the word for telephone: «هاتف: 5510555».
 const SHORT = /(?:هاتف|تلفون|tel|phone)\s*[:.]?\s*([45]\d{2}[\s-]?\d{4})(?!\d)/gi;
-export const phonesInText = (text) => { const t = westernDigits(text); return [...new Set([...[...t.matchAll(IN_TEXT)].filter((m) => !IS_DATE.test(m[0])).map((m) => phoneOf(m[0])), ...[...t.matchAll(SHORT)].map((m) => phoneOf('06' + m[1]))].filter(Boolean))]; };
+// Nobody can call the visible part of a number that is hidden behind stars (+963 933 12 34**). 26 Dec 2026: four of the eight "different numbers" of one website were such.
+const starred = (t, m) => /\*\s?$/.test(t.slice(Math.max(0, m.index - 2), m.index)) || /^\s?\*/.test(t.slice(m.index + m[0].length, m.index + m[0].length + 2));
+export const phonesInText = (text) => { const t = westernDigits(text); return [...new Set([...[...t.matchAll(IN_TEXT)].filter((m) => !IS_DATE.test(m[0]) && !starred(t, m)).map((m) => phoneOf(m[0])), ...[...t.matchAll(SHORT)].map((m) => phoneOf('06' + m[1]))].filter(Boolean))]; };

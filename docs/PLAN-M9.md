@@ -34,9 +34,9 @@ points; tests in `content-test.mjs`, `serp-test.mjs` and `test/unit`. On 26 Dece
 ([`../research/PHASE-4.md`](../research/PHASE-4.md), section 3), each with a test in `rules-test.mjs`, `accuracy-test.mjs`, `final-check-test.mjs`, `offsite-test.mjs` or `test/unit/research.test.mjs`. Kept on purpose: two short pages with the same 95 words are not
 told, an alt text like "icon-tooth-white" passes, and a counter whose figure stands only in a script is not seen.
 
-State on 26 December 2026, 06:00 Kaunas: 197 engine tests, 184 unit tests, the four older engine scripts, the app screens (187 checks) and
-the collector (31 checks) pass on Linux and on Windows (`npm test`; Windows: commit de7b7e1, Node 26.14, and only documents changed after it). The installer was built there,
-and the built app passes the 187 checks of the screens too. `npm audit` names `domutils` inside `linkedom` (very deeply nested pages can cost much time). Tried: a page with 100,000
+State on 26 December 2026, 09:30 Kaunas: 200 engine tests, 184 unit tests, the four older engine scripts, the app screens (187 checks) and
+the collector (31 checks) pass on Linux (`npm test`). On Windows the same passed at commit de7b7e1 (197 engine tests, Node 26.14), and the installer of 05:55 was built from it;
+the repairs of the five false lines came after it and are tested on Windows by the next run of `out\2-test-and-build.cmd`. `npm audit` names `domutils` inside `linkedom` (very deeply nested pages can cost much time). Tried: a page with 100,000
 nested elements took 18 seconds and broke nothing. There is no newer `linkedom` without it.
 
 ## Tools of the measurement (not part of the app)
