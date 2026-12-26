@@ -1,6 +1,7 @@
 // Every rule that was corrected in December 2026 (research/RULES-EVIDENCE.md): when it fires, when it must stay quiet, and at which level.
 // No network: the websites are made up and answered by a stand-in for fetch.
 import test from 'node:test';
+import { createServer } from 'node:http';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DOMParser } from 'linkedom';
@@ -150,6 +151,19 @@ test('slow pages: asked a second time, one after the other, before they are call
     const quick = await run(300, 300); assert.deepEqual([of(quick, 'slow_server'), quick.slowAgain, asked.length], [undefined, null, 0], 'a quick website is not asked twice');
     const few = await run(2200, 2000, { maxPages: 4 }); assert.deepEqual([of(few, 'slow_server'), few.slowAgain], [undefined, null], 'four pages are too few to say it');
   } finally { Object.defineProperty(globalThis, 'performance', { configurable: true, writable: true, value: real }); }
+});
+
+test('slow pages: a real local server that is slow only while four pages are asked at once is not called slow', async () => {
+  // Real time, on this computer only: the engine reads four pages at once, as the app does. Until 26 Dec 2026 this server was "slow".
+  const paths = ['/', '/a/', '/b/', '/c/', '/d/', '/e/', '/f/', '/g/']; let open = 0; let most = 0;
+  const srv = createServer((req, res) => { const p = new URL(req.url, 'http://x').pathname; if (!paths.includes(p)) { res.writeHead(404, { 'content-type': 'text/html' }); res.end('<h1>404</h1>'); return; } open++; most = Math.max(most, open);
+    setTimeout(() => { open--; res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end(page({ lang: 'en', title: `Made-up clinic page ${p} in Amman`, body: paths.map((x) => `<a href="${x}">${x}</a>`).join(' ') + `<p>${words(60)}</p>` })); }, open > 1 ? 2000 : 20); });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r)); const real = globalThis.fetch; const proxyFree = (u, i) => real(u, i);
+  try {
+    globalThis.fetch = proxyFree; const R = await runAudit({ url: `http://127.0.0.1:${srv.address().port}/`, maxPages: 8, psi: false, concurrency: 4, delay: 20, linkCheck: 0 }, { runtime: 'node', parse: (h) => new DOMParser().parseFromString(h, 'text/html') });
+    const slow = R.pages.filter((p) => p.ms >= 1900).length; assert.ok(most >= 2 && slow >= 5, `${slow} of ${R.pages.length} pages took 2 seconds while ${most} were asked at once`);
+    assert.equal(R.slowAgain.times.length, 5); assert.ok(R.slowAgain.times.every((t) => t < 1000), `asked alone: ${R.slowAgain.times.join(', ')} ms`); assert.equal(of(R, 'slow_server'), undefined);
+  } finally { globalThis.fetch = real; await new Promise((r) => srv.close(r)); }
 });
 
 test('slow pages: judged by the middle page of five or more, not by one slow answer', async () => {
