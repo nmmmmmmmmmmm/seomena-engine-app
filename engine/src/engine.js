@@ -862,7 +862,7 @@ export const RULES = {
   // speed: one lab run of the home page from a Google data centre, not the visits of real customers
   lcp_slow: ['speed', 'medium', 'site', 2, 'Main content loads slowly in the mobile lab test (LCP {x} s)', 'المحتوى الرئيسي يُحمَّل ببطء في اختبار الجوال (LCP {x} ثانية)', 'Compress the main image (WebP), preload it and cut render-blocking CSS/JS.', 'اضغطوا الصورة الرئيسية (WebP) وحمّلوها مسبقاً وقلّلوا ملفات CSS/JS المعيقة.'],
   cls_high: ['speed', 'low', 'site', 2, 'Page jumps while loading (CLS {x})', 'الصفحة تهتز أثناء التحميل (CLS {x})', 'Set image sizes and reserve space for banners and fonts.', 'حددوا أبعاد الصور واحجزوا مساحة للبانرات والخطوط.'],
-  page_heavy: ['speed', 'low', 'site', 2, 'A phone has to download {x} MB to load the start page (mobile lab test)', 'يحمّل الجوال {x} ميغابايت ليفتح الصفحة الأولى (اختبار الجوال)', 'Open the PageSpeed report and look at the largest files. A video should load only when the visitor presses play (preload="none" with a small picture in front of it), and pictures should be saved as WebP in the size they are shown.', 'افتحوا تقرير PageSpeed وانظروا إلى أكبر الملفات. اجعلوا الفيديو يُحمَّل فقط عندما يضغط الزائر على زر التشغيل (preload="none" مع صورة صغيرة أمامه)، واحفظوا الصور بصيغة WebP وبالحجم الذي تُعرض به.'],
+  page_heavy: ['speed', 'low', 'site', 2, 'A phone has to download {x} MB to load the home page (mobile lab test)', 'يحمّل الجوال {x} ميغابايت ليفتح الصفحة الرئيسية (اختبار الجوال)', 'Open the PageSpeed report and look at the largest files. A video should load only when the visitor presses play (preload="none" with a small picture in front of it), and pictures should be saved as WebP in the size they are shown.', 'افتحوا تقرير PageSpeed وانظروا إلى أكبر الملفات. اجعلوا الفيديو يُحمَّل فقط عندما يضغط الزائر على زر التشغيل (preload="none" مع صورة صغيرة أمامه)، واحفظوا الصور بصيغة WebP وبالحجم الذي تُعرض به.'],
   tbt_high: ['speed', 'low', 'site', 2, 'Heavy JavaScript can slow taps and clicks (TBT {x} ms)', 'جافاسكربت ثقيل قد يبطئ الاستجابة للنقر (TBT {x} ms)', 'Remove unused plugins and scripts and defer the rest.', 'احذفوا الإضافات والسكربتات غير المستخدمة وأجّلوا تحميل الباقي.'],
   // GEO: trust and clarity of content pages, and text that manipulates search engines or AI tools
   geo_below_bar: ['geo', 'info', 'page', 3, 'Pages below 0.70 on our 16-point content checklist', 'صفحات أقل من 0.70 في قائمتنا من 16 نقطة للمحتوى', 'This is our own checklist, inspired by the GEO-16 study. It has not been shown to predict AI citations for sites like yours. Use the weakest points as ideas.', 'هذه قائمتنا الخاصة، مستوحاة من دراسة GEO-16، ولم يثبت أنها تتوقع ذكر مواقع مثل موقعكم في إجابات الذكاء الاصطناعي. استخدموا أضعف النقاط كأفكار للتحسين.'],
@@ -887,6 +887,7 @@ export const RULES = {
 // Another text for a special case of a rule: [title en, title ar, fix en, fix ar].
 const VARIANTS = {
   'canonical_missing:astray': ['Pages with two canonical tags that contradict each other ({x})', 'صفحات فيها وسما canonical متعارضان ({x})', 'The tag tells Google which address is the original; with two different ones Google will likely ignore both. Two steps, both needed: delete one tag ({z}), and let the other one name the address of the page itself. After the first step alone these pages would ask Google to show another page in their place.', 'يخبر هذا الوسم جوجل أي رابط هو الأصل، ومع وسمين مختلفين تتجاهل جوجل الاثنين غالباً. المطلوب خطوتان معاً: حذف أحد الوسمين ({z})، وتعديل الوسم الباقي في كل صفحة ليشير إلى رابط الصفحة نفسها. الخطوة الأولى وحدها لا تكفي: عندها تطلب الصفحات من جوجل عرض صفحة أخرى مكانها.'],
+  'page_heavy:start': ['A phone has to download {x} MB to load the page this audit started at (mobile lab test)', 'يحمّل الجوال {x} ميغابايت ليفتح الصفحة التي بدأ منها هذا الفحص (اختبار الجوال)', RULES.page_heavy[6], RULES.page_heavy[7]],
   'slow_server:again': ['Pages answer slowly ({x} seconds for the middle one of {n}; {m} of them, asked a second time one after the other: {y} seconds; measured from our computer)', 'الصفحات تستجيب ببطء ({x} ثانية للصفحة الوسطى من {n}؛ وعند طلب {m} منها مرة ثانية، واحدة بعد الأخرى: {y} ثانية؛ مقاسة من جهازنا)', RULES.slow_server[6], RULES.slow_server[7]],
   'untranslated:all': ['The Arabic part of the website is in English', 'القسم العربي من الموقع نصه بالإنجليزية', RULES.untranslated[6], RULES.untranslated[7]],
   'title_missing:arabic': ['None of the Arabic pages has a title for the search results', 'كل الصفحات العربية بدون عنوان لنتائج البحث (title)', RULES.title_missing[6], RULES.title_missing[7]],
@@ -1221,7 +1222,7 @@ function analyze(R, rawPages) {
     hits: gp.length ? Math.round((gp.reduce((s, p) => s + p.geo.hits, 0) / gp.length) * 10) / 10 : null, pillars: pillarAvg, risks: pages.reduce((s, p) => s + (p.geo ? p.geo.risks.length : 0), 0),
     weakest: Object.entries(pillarAvg).filter(([, v]) => v != null).sort((a, b) => a[1] - b[1]).slice(0, 4).map(([k]) => k) };
   for (const p of pages) { delete p.twin; delete p.twinOf; }
-  R.issues = issues.concat(speedIssues(R.psi));
+  R.issues = issues.concat(speedIssues(R.psi, R.site && R.site.final));
   finalize(R);
   const avg = (f) => Math.round(pages.reduce((s, p) => s + (f(p) || 0), 0) / Math.max(1, pages.length));
   R.crawl.twice = second.size; // of the addresses read, those that are the second one of a page
@@ -1239,7 +1240,8 @@ function analyze(R, rawPages) {
 const safeDecode = (s) => { try { return decodeURIComponent(s); } catch (e) { return s; } };
 
 const HEAVY_BYTES = 5000 * 1024;
-function speedIssues(ps) {
+/** tested: the address PageSpeed was asked for, the page the audit started at. */
+function speedIssues(ps, tested = '') {
   const out = [];
   if (!ps) return out;
   if (ps.error) { out.push(makeIssue('psi_failed', { x: ps.error })); return out; }
@@ -1255,13 +1257,15 @@ function speedIssues(ps) {
   check('tbt_high', F.inp, ps.tbt, 200, 500, Math.round, Math.round, 200, 600, ['info', 'low']); // the lab has no taps, so it measures how long the scripts keep the phone busy
   // Everything the lab phone downloaded for the page. Lighthouse marks a page above 5,000 KiB; the middle page of the web has 1,700 to 1,900 KiB
   // (developer.chrome.com/docs/lighthouse/performance/total-byte-weight, read 26 Dec 2026). Seen that day on two clinics in Amman: 61.7 and 70.0 MB, videos that load by themselves.
-  if (ps.weight != null && ps.weight > HEAVY_BYTES) out.push(makeIssue('page_heavy', { x: (ps.weight / 1e6).toFixed(1) }));
+  // The audit starts at the home page nearly always (also /ar/ or /en/); when it was started at another page, the text does not call that one the home page.
+  let home = true; try { home = !tested || /^\/(?:(?:ar|en|arabic|english)\/?)?$/i.test(new URL(tested).pathname); } catch (e) { /* no address: the usual case is assumed */ }
+  if (ps.weight != null && ps.weight > HEAVY_BYTES) out.push(makeIssue('page_heavy', { x: (ps.weight / 1e6).toFixed(1) }, home ? {} : { variant: 'start' }));
   return out;
 }
 // Add PageSpeed results measured separately (e.g., when a site's security policy blocks the in-page test).
 export function applyPsi(R, psi) {
   R.psi = psi;
-  R.issues = R.issues.filter((i) => i.cat !== 'speed').concat(speedIssues(psi));
+  R.issues = R.issues.filter((i) => i.cat !== 'speed').concat(speedIssues(psi, R.site && R.site.final));
   return finalize(R);
 }
 
